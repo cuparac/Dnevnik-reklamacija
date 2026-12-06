@@ -1,0 +1,61 @@
+# Portable build-ovi za svih 5 platformi. Svaka arhitektura se gradi NATIVNO
+# (PyInstaller ne radi cross-compile). Status: PRIPREMLJENO, JOŠ NIJE POKRENUTO.
+name: portable
+
+# Pokreće se samo ručno ili za tag verzije (ne na svaki push), da ne troši minute.
+# Ručno pokretanje podrazumevano gradi samo Windows (macOS se gradi lokalno;
+# macOS runner-i su na privatnim repozitorijumima 10x skuplji).
+on:
+  workflow_dispatch:
+    inputs:
+      platforme:
+        description: "Koje platforme"
+        type: choice
+        options: [windows, sve]
+        default: windows
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.platforme == 'windows' && '[{"name":"Windows-x86","os":"windows-latest","arch":"x86"},{"name":"Windows-x64","os":"windows-latest","arch":"x64"},{"name":"Windows-ARM64","os":"windows-11-arm","arch":"arm64"}]' || '[{"name":"Windows-x86","os":"windows-latest","arch":"x86"},{"name":"Windows-x64","os":"windows-latest","arch":"x64"},{"name":"Windows-ARM64","os":"windows-11-arm","arch":"arm64"},{"name":"macOS-Intel","os":"macos-15-intel","arch":"x64"},{"name":"macOS-ARM64","os":"macos-latest","arch":"arm64"}]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: py
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          architecture: ${{ matrix.arch }}
+      - uses: astral-sh/setup-uv@v7
+      - name: Zavisnosti (zaključane verzije iz uv.lock)
+        run: uv sync --locked --python "${{ steps.py.outputs.python-path }}"
+      - name: Provera arhitekture interpretera
+        run: uv run --no-sync python -c "import platform,struct;print(platform.machine(),struct.calcsize('P')*8)"
+      - name: Testovi
+        run: uv run --no-sync pytest -q
+      - name: Provera tipova
+        run: uv run --no-sync pyright
+      - name: Portable build
+        run: uv run --no-sync python installers/pyinstaller/build_portable.py
+      - name: Smoke test zamrznute aplikacije (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:DNEVNIK_DATA_ROOT = "$env:RUNNER_TEMP\dr-data"
+          $exe = "dist\${{ matrix.name }}\portable\DnevnikReklamacija\DnevnikReklamacija\DnevnikReklamacija.exe"
+          $p = Start-Process $exe -ArgumentList "--smoke-test","--report","$env:RUNNER_TEMP\smoke.json" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\smoke.json"
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Smoke test zamrznute aplikacije (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          export DNEVNIK_DATA_ROOT="$RUNNER_TEMP/dr-data"
+          "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --smoke-test
+      - uses: actions/upload-artifact@v5
+        with:
+          name: DnevnikReklamacija-${{ matrix.name }}-Portable
+          path: dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip

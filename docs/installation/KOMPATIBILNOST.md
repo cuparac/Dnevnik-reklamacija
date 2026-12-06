@@ -1,0 +1,72 @@
+# Izveštaj o kompatibilnosti – Faza 1
+
+Datum provere: 06.12.2026. Izvor podataka o paketima: PyPI JSON API i python.org/ftp.
+Razvojni računar: macOS 27.2.1, Apple Silicon (arm64), Rosetta 2 dostupna.
+
+## 1. Python
+
+| Verzija | Windows x86 | Windows x64 | Windows ARM64 | macOS Intel | macOS ARM64 | Napomena |
+|---|---|---|---|---|---|---|
+| **3.14.10 (izabrano)** | da (zip / Python Install Manager) | da | da | da (universal2) | da (universal2) | Klasični `.exe` instaler za win32 više ne postoji od 3.14; 32-bit Python se dobija preko Install Manager-a, zip paketa ili `actions/setup-python` |
+| 3.13.18 | da | da | da | da | da | Rezervna opcija, nije bila potrebna |
+| 3.15.2 | da | da | da | da | da | Objavljen pre ~2 meseca; svi paketi imaju cp315 wheel. Kandidat za kasniji prelazak |
+
+## 2. Paketi (wheel za cp314)
+
+| Paket | Verzija | Win x86 | Win x64 | Win ARM64 | mac Intel | mac ARM64 | Source build | Poznata ograničenja | Test |
+|---|---|---|---|---|---|---|---|---|---|
+| wxPython | 4.3.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | 4.3.2 postoji, ali bezuslovno zahteva numpy (+~30 MB); ostajemo na 4.3.1 do procene | ✅ arm64, ✅ x86_64 (Rosetta) |
+| SQLAlchemy | 2.1.10 | ✅ | ✅ | ✅ | ⚠️ čist Python | ✅ | ne | Za macOS Intel nema C ubrzanja (radi sporije, funkcionalno isto) | ✅ arm64, ✅ x86_64 |
+| SQLite (stdlib) | 3.x uz Python | ✅ | ✅ | ✅ | ✅ | ✅ | ne | — | ✅ |
+| alembic | 1.20.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Čist Python | instaliran, koristi se u Fazi 2 |
+| reportlab | 5.1.3 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Zahteva pillow ≥ 13 | ✅ PDF sa latinicom i ćirilicom |
+| pillow | 13.0.0 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | — | ✅ (posredno) |
+| openpyxl | 3.1.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Čist Python | ✅ |
+| PyInstaller | 6.22.3 | ✅ | ✅ | ✅ | ✅ (universal2) | ✅ | ne | Nema cross-compile: svaka arhitektura se gradi na svojoj mašini | ✅ arm64, ✅ x86_64 |
+| sqlcipher3-wheels (kandidat za enkripciju) | 0.5.7 (SQLCipher 4.12.0) | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Projekat zajednice (manji broj održavalaca) – rizik održavanja | ✅ arm64 (probni kod, nije u aplikaciji) |
+| cryptography | 51.0.1 | ❌ | ✅ | ✅ | ❌ | ✅ | da (Rust) | **Nema wheel-a za Win x86 ni macOS Intel → ne koristiti** | — |
+| pytest | 9.2.0 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Samo razvoj | ✅ |
+
+Sve verzije su zaključane u `pyproject.toml` (direktne) i `uv.lock` (sve, sa heš vrednostima,
+za sve platforme – provereno da lock sadrži wxPython wheel za svih 5 arhitektura).
+
+## 3. Rezultati testiranja
+
+| Platforma | Build | pytest | Smoke test zamrznute aplikacije | GUI otvaranje | Premeštanje/brisanje foldera | Status |
+|---|---|---|---|---|---|---|
+| macOS ARM64 | ✅ napravljen | ✅ 15/15 | ✅ | ✅ | ✅ podaci ostaju | **Fizički testirano** |
+| macOS Intel | ✅ napravljen | ✅ 14/14* | ✅ | ✅ | — | **Testirano pod Rosetta 2 na Apple Silicon – NIJE testirano na fizičkom Intel Mac-u** |
+| Windows x64 | pripremljen (CI) | — | — | — | — | **Nije izgrađeno ni testirano** |
+| Windows x86 | pripremljen (CI) | — | — | — | — | **Nije izgrađeno ni testirano** |
+| Windows ARM64 | pripremljen (CI) | — | — | — | — | **Nije izgrađeno ni testirano** |
+
+\* Intel test je pokrenut pre dodavanja 15. testa (izveštaj u fajl); Intel build je posle toga
+ponovo napravljen i smoke test sa izveštajem u fajl je prošao.
+
+Windows build-ovi su pripremljeni u `.github/workflows/portable.yml` (GitHub Actions, nativni
+runner za svaku arhitekturu, uključujući `windows-11-arm` za ARM64 i 32-bitni Python za x86).
+Workflow još nije pokrenut; nazivi runner-a `windows-11-arm` i `macos-15-intel` moraju se
+potvrditi pri prvom pokretanju.
+
+## 4. Otkriveni problemi
+
+1. **cryptography nema wheel za Win x86 i macOS Intel** → enkripcija priloga ne sme zavisiti
+   od nje. Predlog u `docs/architecture/ODLUKE.md` (ADR-006).
+2. **Nema klasičnog win32 instalera za Python 3.14** – rešeno korišćenjem zip/Install Manager
+   distribucije u CI-ju; potvrditi prvim CI pokretanjem.
+3. **Font za PDF** – rešeno: ugrađen Noto Sans (OFL 1.1), test proverava sva slova srpske
+   latinice i ćirilice; sistemski fontovi se više ne koriste.
+4. **Potpisivanje aplikacija**: macOS paketi nisu potpisani ni notarizovani – Gatekeeper će
+   blokirati pokretanje preuzetog ZIP-a (desni klik → Open ili `xattr -dr com.apple.quarantine`).
+   Za komercijalnu distribuciju potreban je Apple Developer ID; za Windows sertifikat za
+   potpisivanje koda (SmartScreen).
+5. **Bug pronađen i ispravljen**: `with sqlite3.connect(...)` u Python-u ne zatvara konekciju;
+   backup sada koristi `contextlib.closing`.
+6. **Windows GUI build nema stdout** – smoke test zato podržava `--report fajl.json`.
+
+## 5. Veličina paketa
+
+| Paket | ZIP | Raspakovano |
+|---|---|---|
+| macOS ARM64 | ~29,5 MB | ~65 MB |
+| macOS Intel | ~31,2 MB | — |

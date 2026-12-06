@@ -1,0 +1,1 @@
+"""Resursi aplikacije (fontovi)."""

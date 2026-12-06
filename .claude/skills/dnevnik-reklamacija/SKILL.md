@@ -1,0 +1,185 @@
+---
+name: dnevnik-reklamacija
+description: Obavezna arhitektonska pravila projekta "Dnevnik reklamacija" (wxPython desktop, B2B/B2C reklamacije, multi-tenant, lokalni podaci, kasnije FastAPI/PostgreSQL/Flutter). Učitaj PRE svakog planiranja, pisanja ili izmene koda, šeme baze, zavisnosti, build-a ili dokumentacije u ovom repozitorijumu, i pre svakog predloga koji menja tehnologiju, strukturu, bezbednost, uloge ili način čuvanja podataka.
+---
+
+# Dnevnik reklamacija – obavezna pravila projekta
+
+Vlasnik softverskog proizvoda, izvornog koda i platforme je korisnik ovog repozitorijuma
+("vlasnik proizvoda"). Ovaj skill je sažetak dogovorene arhitekture. Detalji i obrazloženja:
+`docs/architecture/ODLUKE.md` (ADR), `docs/installation/KOMPATIBILNOST.md`,
+`docs/architecture/FAZA-1-IZVESTAJ.md`. Ako se ovaj fajl i ADR razlikuju, važi novija
+odluka vlasnika – a razliku prijavi.
+
+## 0. Kontrola izmena – NAJVAŽNIJE PRAVILO
+
+Nijedno odstupanje od ovog dokumenta ne sme se uraditi tiho. Pre nego što:
+- promeniš tehnologiju, biblioteku, verziju Pythona ili zaključanu verziju paketa,
+- promeniš strukturu projekta, šemu baze van Alembic migracije, lokaciju podataka,
+- uvedeš novu zavisnost (posebno nativnu), mrežnu komunikaciju ili spoljni servis,
+- oslabiš bezbednost, tenant izolaciju, audit ili integritet podataka,
+- preskočiš fazu ili implementiraš buduću funkcionalnost pre vremena,
+- protumačiš nejasan ili kontradiktoran zahtev,
+
+**STANI** i vlasniku proizvoda prikaži: šta predlažeš, zašto, koje su posledice (platforme,
+podaci, migracije, licence, bezbednost), alternative – i sačekaj izričitu saglasnost.
+Odobrenu odluku upiši kao novi ADR u `docs/architecture/ODLUKE.md`.
+
+Nikad ne tvrdi da je nešto testirano, podržano ili završeno ako nije stvarno pokrenuto i
+provereno. Platformu koju nisi fizički testirao označi "pripremljeno, nije testirano"
+(Rosetta/emulacija se posebno navodi).
+
+## 1. Vlasništvo i uloge
+
+- **Platform Owner** (vlasnik platforme) – sistemska uloga van tenanata. Upravlja firmama,
+  licencama, verzijama, globalnim podešavanjima, obaveštenjima, uređajima, stanjem sistema.
+  **Nema podrazumevani pristup** sadržaju reklamacija i ličnim podacima klijenata; pristup
+  radi podrške samo uz posebno, vremenski ograničeno odobrenje i upis u audit.
+- **Tenant Administrator**, **Manager**, **Operator**, **Read Only** – unutar firme.
+- Ovlašćenja = radnja (pregled, unos, izmena, odobravanje, izvoz, brisanje) × opseg
+  (tenant, pravno lice, prodavnica, B2B/B2C). Provera **u servisnom sloju**, nikad samo
+  sakrivanjem dugmadi.
+- **Zabranjeno**: podrazumevane lozinke, nalozi ugrađeni u kod, skriveni/backdoor pristup,
+  lozinke ili ključevi u običnom tekstu. Vlasnički nalog se kreira postupkom prvog
+  pokretanja i ne može se obrisati/deaktivirati običnom administracijom. Lozinke: spori heš
+  (`hashlib.scrypt`). MFA, opoziv sesija/uređaja, brute-force zaštita – serverska faza,
+  šema se priprema ranije.
+- Klijent je vlasnik svojih poslovnih podataka i mora moći da ih izveze.
+
+## 2. Platforme i tehnologije (zaključano)
+
+| Platforma | Arhitektura | Napomena |
+|---|---|---|
+| Windows 10 32-bit | x86 | pravi 32-bitni exe, bez 64-bit zavisnosti |
+| Windows 10/11 | x64 | |
+| Windows ARM | ARM64 | nativno, bez x64 emulacije |
+| macOS Intel | x86_64 | |
+| macOS Apple Silicon | ARM64 | |
+
+Python 3.14; wxPython 4.3.1; SQLAlchemy 2.1.10; Alembic 1.20.1; ReportLab 5.1.3;
+openpyxl 3.1.5; PyInstaller 6.22.3; pytest 9.2.0. Upravljanje: `uv` + `uv.lock`.
+Svaka nova zavisnost mora imati binarni paket (wheel) za **svih 5** arhitektura – proveri
+na PyPI pre predloga. `cryptography` je isključena (nema Win x86 ni macOS Intel).
+Enkripcija: `sqlcipher3-wheels` za bazu i za zasebnu bazu priloga (ADR-006, odobreno).
+Budućnost (ne raditi sada): FastAPI + PostgreSQL (RLS), Flutter mobilna aplikacija preko API-ja.
+wxPython se nikad ne pokreće na mobilnim uređajima.
+
+## 3. Struktura i slojevi
+
+```
+src/reklamacije/core/            poslovna logika – NE uvozi wx; domen ne zavisi od GUI-ja
+src/reklamacije/infrastructure/  baza, putanje, backup, dokumenti, bezbednost, sinhronizacija
+src/reklamacije/apps/desktop/    wxPython – samo prikaz i pozivi servisa
+tests/{unit,integration,platform}
+installers/pyinstaller/          jedan spec, build NATIVNO po arhitekturi
+.github/workflows/portable.yml   matrica za svih 5 platformi
+```
+Tipizacija, jasna imena, bez nepotrebne složenosti, bez lažnih funkcija i dugmadi koja
+ništa ne rade.
+
+## 4. Podaci, lokacija i offline
+
+- Podaci **nikada** pored exe-a, u Portable folderu, na Desktopu, u Downloads ili javnim
+  folderima. Lokacija:
+  - Windows: `%LOCALAPPDATA%\MJ\DnevnikReklamacija\` (`Data\`, `Backups\`, `Config\`, `Logs\`)
+  - macOS: `~/Library/Application Support/MJ/DnevnikReklamacija/` (dozvole 700)
+- Bez administratorskih privilegija. Ako lokacija nije upisiva: jasna poruka, **bez tihog
+  premeštanja**. Brisanje/zamena/premeštanje foldera aplikacije ne sme dirati podatke.
+- Lokalna kopija sadrži sve potrebno za rad bez interneta: baza + fizički svi prilozi,
+  fotografije, PDF-ovi, generisani dokumenti, šifarnici, stanje sinhronizacije. Sme da
+  sadrži samo podatke za koje korisnik/uređaj ima pravo.
+- Prva verzija radi potpuno lokalno, bez obavezne mreže; ništa se ne šalje na internet bez
+  izričitog zahteva. Status na ekranu: Online / Offline / Sinhronizacija u toku / Potrebna
+  sinhronizacija + vreme poslednje uspešne sinhronizacije (dok nema servera: "Lokalni režim").
+- Lokalni režim bez servera = pun unos i izmene (ADR-011). Kada se uvede server: offline je u
+  prvoj verziji samo za pregled.
+- Priprema za sinhronizaciju (ne implementirati server/sync sada): UUID (v7), `created_at`,
+  `updated_at`, `version`, `updated_by`, meko brisanje, `sync_state`, `pending_changes`,
+  delta-sinhronizacija sa nastavkom prekida, kontrola konflikata – stariji podaci nikad ne
+  prepisuju novije. Ograničeno trajanje offline pristupa; opoziv važi pri sledećem
+  povezivanju (ne predstavljati ga kao trenutno brisanje).
+
+## 5. Baza i integritet
+
+- SQLite: `foreign_keys=ON`, WAL, `busy_timeout`; šemu vodi **isključivo Alembic**.
+- Multi-tenant od početka: Platforma → Tenant → Pravno lice → Prodavnica → Reklamacija.
+  Svaka poslovna tabela ima `tenant_id`; složeni strani ključevi `(tenant_id, id)` sprečavaju
+  mešanje tenanata; UUID ključevi; indeksi za pretragu.
+- Snimak podataka prodavnice/firme čuva se u reklamaciji (istorija se ne menja).
+- Reklamacija se **nikad** ne prijavljuje kao sačuvana ako podaci ili obavezni prilozi nisu
+  zaista upisani (transakciono). Svaki prilog ima ispravnu vezu sa reklamacijom.
+- Provera integriteta pri pokretanju i periodično; oštećena baza se čuva za dijagnostiku,
+  nikad se automatski ne prepisuje; ponuditi oporavak iz kopije.
+- Praćenje prostora na disku i upozorenje. Ne brisati priloge/kopije bez definisanog pravila.
+
+## 6. Backup, migracije, nadogradnja
+
+- Backup isključivo SQLite Backup API-jem (WAL-bezbedno) + kopija priloga, provera
+  integriteta svake kopije, čuvanje više kopija, ručno i automatski, izvoz na eksterni disk,
+  vraćanje iz kopije, jasna poruka o neuspehu.
+- Obavezan backup pre svake migracije i nadogradnje; neuspela migracija čuva original.
+- Nova verzija nikad ne sme prepisati bazu praznom bazom; proverava verziju baze/aplikacije.
+
+## 7. Bezbednost i privatnost
+
+- Enkripcija baze i poverljivih priloga; ključ odvojen od baze (Windows DPAPI, macOS
+  Keychain); zaključavanje posle neaktivnosti; otključavanje autentifikacijom.
+- Minimizacija ličnih podataka; **bez ličnih podataka u logovima**; parametrizovani upiti
+  (bez SQL injection-a); bezbedno rukovanje prilozima i putanjama.
+- Audit log je append-only (trigeri zabranjuju UPDATE/DELETE, heš lanac): korisnik, vreme
+  (UTC), vrsta aktivnosti, tip i ID objekta. Beleži: reklamacije, statuse, rokove, priloge,
+  prava, prijave/odjave, izvoz/uvoz, administratorske radnje, sinhronizaciju.
+- Kontrolisano uklanjanje lokalne kopije samo uz upozorenje i potvrdu administratora.
+- Usklađenost sa propisima RS o zaštiti podataka o ličnosti – tehnika sama ne garantuje
+  pravnu usklađenost; nejasno označi za pravnu proveru.
+
+## 8. Poslovna pravila
+
+- **Numeracija**: nezavisna po prodavnici (B2C) i po pravnom licu (B2B); nikad globalna.
+  Podešavanja: početni/sledeći broj, prefiks, sufiks, broj cifara, format, godišnji reset.
+  Dodela transakciono, bez duplikata; storno/brisanje ne oslobađa broj.
+- **B2C**: podaci prodavnice se popunjavaju automatski; zahtevi potrošača po zakonu.
+  **B2B**: ugovorni rokovi po partneru/ugovoru – potrošački rokovi se ne primenjuju automatski.
+- **Statusi**: Primljena, Čeka se pregled, U obradi, Čeka se dodatna dokumentacija, Čeka se
+  izjašnjenje potrošača, Prihvaćena, Delimično prihvaćena, Odbijena, Čeka se realizacija,
+  Realizovana, Zatvorena, Stornirana – samo dozvoljeni prelazi, svaka promena u istoriji.
+- **Zakonski rokovi**: nikad hardkodovani; tabela `legal_rules` (osnov i član, vrednost,
+  način računanja, kalendarski/radni dani, važenje od-do, kategorija). Izvori isključivo
+  zvanični (pravno-informacioni-sistem.rs, nadležno ministarstvo). Nejasnoće se dokumentuju i
+  šalju na pravnu proveru – **nikad ne izmišljaj pravilo**. Testovi sa unapred proverenim
+  očekivanim rezultatima.
+- Dokumenti: PDF sa Unicode fontom (latinica i ćirilica), podaci pravnog lica i prodavnice.
+  Datum `DD.MM.YYYY`, valuta RSD, jezik srpski latinica (priprema za ćirilicu).
+- Izvoz kompletnih podataka firme (verzionisan, dokumentovan format, sa prilozima i vezama) i
+  kontrolisan uvoz sa proverom integriteta i bez dupliranja.
+- Licenciranje/pretplate/uređaji: samo šema i priprema, odvojeno od logike reklamacija.
+
+## 9. Portable distribucija
+
+ZIP po arhitekturi: `DnevnikReklamacija-{Windows-x86|Windows-x64|Windows-ARM64|macOS-Intel|macOS-ARM64}-Portable.zip`.
+Bez instalacije Pythona. Build samo nativno (CI matrica). Klasični instaleri – kasnije.
+Pre komercijalne distribucije: potpisivanje (Apple Developer ID / Windows sertifikat) i
+THIRD-PARTY-NOTICES.
+
+## 10. Faze (ne preskakati)
+
+1. Analiza i tehnički prototip – **završeno na macOS-u**; Windows build-ovi samo pripremljeni.
+2. Baza i poslovna logika (počinje istraživanjem propisa).
+3. Desktop interfejs. 4. Dokumenti i izveštaji. 5. Portable za svih 5 platformi.
+6. Završna provera.
+Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
+
+Odobreno 06.12.2026: ADR-002 (struktura), ADR-006 (SQLCipher baza + zasebna SQLCipher baza
+priloga, ključ u DPAPI/Keychain), ADR-011 (lokalni režim bez servera = pun unos), ADR-013 (Noto Sans),
+ADR-014 (Pyright).
+
+## 11. Radni postupak
+
+- Testovi se pišu uz funkcionalnost i **pokreću** posle svake značajne izmene:
+  `uv run pytest`. Test koji je samo napisan nije uspešan test.
+- Sve korisničke poruke i greške na srpskom, razumljive korisniku.
+- Licence novih zavisnosti proveriti pre uvođenja (bez nejasnih licenci).
+- Git: commit/push samo na zahtev vlasnika; tajne se nikad ne commit-uju.
+- Trošak: ne povećavati potrošnju (sub-agenti, plaćeni dodaci, automatski LLM pregledi,
+  spoljni servisi) ako nije neophodno; pregled koda/bezbednosti pokretati ručno po potrebi.
+- Aplikacija mora ostati upotrebljiva sa velikim brojem reklamacija (indeksi, paginacija).

@@ -1,0 +1,101 @@
+# Provera zahteva vlasnika – stanje 06.12.2026
+
+Oznake: ✅ urađeno i testirano · 🟡 delimično · 📄 dokumentovano za kasniju fazu (tako je i
+traženo) · ❌ nije urađeno, a trebalo je ili treba odluka.
+
+Vlasnik je poslao 7 dokumenata: (1) glavni prompt, (2) lokalno čuvanje i offline,
+(3) dodatni zahtev za lokalne podatke i sinhronizaciju, (4) zaštita, uređaji, prenosivost,
+(5) vlasnik platforme, (6) završni arhitektonski zahtevi, (7) pluginovi i projektni skill.
+
+## (1) Glavni prompt – obavezna Faza 1 (pogl. 3 i 21)
+
+| Zahtev | Stanje | Dokaz / napomena |
+|---|---|---|
+| Provera Python verzija | ✅ | 3.13 / 3.14 / 3.15, KOMPATIBILNOST.md §1 |
+| wxPython wheel za 5 arhitektura | ✅ | provereno na PyPI i u `uv.lock` |
+| SQLAlchemy, SQLite, ReportLab, openpyxl, PyInstaller | ✅ | KOMPATIBILNOST.md §2 |
+| Mogućnost nativnog Windows ARM64 build-a | 🟡 | paketi postoje za sve; **build nije napravljen** (nema Windows računara; CI pripremljen, nije pokrenut) |
+| Mogućnost Windows x86 build-a | 🟡 | isto kao gore |
+| Minimalna wxPython aplikacija | ✅ | `prototype_window.py`, pokrenuta (izvorni kod i zamrznuta verzija) |
+| Veza sa SQLite bazom | ✅ | testovi `test_database.py` |
+| Probni PDF i Excel | ✅ | testovi `test_documents.py` |
+| Probni Portable build | 🟡 | ✅ macOS ARM64 (fizički), ✅ macOS Intel (samo Rosetta), ❌ 3 Windows paketa |
+| Tabela kompatibilnosti sa traženim kolonama | ✅ | KOMPATIBILNOST.md |
+| Netestirano jasno označeno | ✅ | KOMPATIBILNOST.md §3 |
+| Struktura projekta | 🟡 | izmenjena (`src/` raspored, jedan spec umesto 5 foldera); obrazloženo u ADR-002, **čeka vašu saglasnost** |
+| Zaključane verzije | ✅ | `pyproject.toml` + `uv.lock` |
+| Izveštaj na kraju faze | ✅ | FAZA-1-IZVESTAJ.md |
+
+## (1) Glavni prompt – ostala poglavlja (Faze 2–6)
+
+| Poglavlje | Stanje |
+|---|---|
+| 5 multi-tenant, 7 firme/prodavnice, 8 numeracija, 9 B2C, 10 B2B, 11 statusi | 📄 Faza 2 (ADR-007, skill §8) |
+| 12 zakonski rokovi – **istraživanje propisa** | ❌ još nije rađeno; prvi korak Faze 2, pre koda za rokove |
+| 6 glavni prozor, 15 pretraga | 📄 Faza 3 (prototip ima samo ekran stanja sistema) |
+| 13 dokumenti, 14 izveštaji | 📄 Faza 4; ❌ nedostaje slobodan font za distribuciju |
+| 16 Portable: struktura `Data/` pored exe-a | zamenjeno kasnijim zahtevom (ADR-003) |
+| 16.4 Nadogradnja ne briše podatke | 🟡 testirano premeštanje i brisanje foldera; zamena **novijom** verzijom nije testirana (postoji samo 0.1.0) |
+| 17 baza i backup | 🟡 ✅ backup baze (Backup API, WAL, provera, rotacija); ❌ vraćanje iz kopije, backup priloga, Alembic – Faza 2 |
+| 18 bezbednost | 📄 Faza 2 |
+| 20 testovi (22 stavke) | 🟡 od relevantnih za Fazu 1 urađeni: PDF, Excel, backup, Portable režim (lokacija); ostalo uz Faze 2–5 |
+
+## (2) i (3) Lokalno čuvanje, offline, sinhronizacija
+
+| Zahtev | Stanje |
+|---|---|
+| Lokacija `%LOCALAPPDATA%\MJ\DnevnikReklamacija` / `~/Library/Application Support/MJ/...` | ✅ implementirano i testirano (Windows putanja testirana simulacijom, ne na Windows-u) |
+| Ne pored exe-a, ne Desktop/Downloads, bez admin prava | ✅ |
+| Brisanje/premeštanje Portable foldera ne dira podatke | ✅ testirano na macOS-u |
+| Provera upisa, bez tihog premeštanja | ✅ test `test_not_writable_raises_clear_error` |
+| Zaštita, a ne samo skrivanje foldera | 🟡 dozvole 700 na macOS-u; enkripcija – ADR-006 čeka odluku |
+| Backup Backup API-jem uz WAL | ✅ test `test_backup_includes_wal_data` |
+| Kompletna lokalna kopija priloga, offline pregled, pretraga, izveštaji | 📄 Faze 2–4 |
+| Prikaz statusa veze | 🟡 prototip prikazuje "Lokalni režim – server još nije podešen"; četiri statusa – Faza 3 |
+| Priprema za sinhronizaciju (UUID, verzije, red izmena, konflikti) | 📄 ADR-010; UUID v7 proveren u Python 3.14 |
+| 11 test-scenarija iz dokumenta (3) | 📄 većina zahteva reklamacije i priloge (Faza 2–5); urađeni: 7 (premeštanje foldera), delimično 8 i 9 |
+| Offline režim samo za pregled | ❌ kontradikcija bez servera – ADR-011 čeka odluku |
+
+## (4) Zaštita, uređaji, prenosivost
+
+| Zahtev | Stanje |
+|---|---|
+| Enkripcija baze | 🟡 SQLCipher testiran samostalno na macOS ARM64; nije u aplikaciji; ADR-006 |
+| Enkripcija priloga, čuvanje ključeva (DPAPI/Keychain) | ❌ samo predlog; nije testirano |
+| Zaključavanje posle neaktivnosti, ograničen offline pristup | 📄 Faza 2 / serverska faza |
+| Upravljanje uređajima | 📄 serverska faza (šema u Fazi 2) |
+| Slobodan prostor na disku | ✅ osnovna provera pri pokretanju; upozorenje u GUI-ju za malo prostora |
+| Integritet baze pri pokretanju | ✅ |
+| Integritet priloga, nema nepotpunog čuvanja | 📄 Faza 2 (predlog: prilozi u transakcionoj SQLCipher bazi) |
+| Izvoz/uvoz kompletnih podataka | 📄 Faza 4 |
+| Neizmenjiv audit | 📄 ADR-009 (append-only trigeri + heš lanac) |
+| Oporavak: čuvanje oštećene baze | 📄 Faza 2; ✅ backup ne pravi kopiju od oštećene baze (test) |
+
+## (5) i (6) Vlasnik platforme, uloge, komercijalizacija
+
+| Zahtev | Stanje |
+|---|---|
+| Platform Owner odvojen od Tenant Administratora, bez podrazumevanog pristupa podacima | 📄 ADR-008, skill §1 |
+| Uloge Manager / Operator / Read Only, ovlašćenja po pravnom licu, prodavnici i B2B/B2C | 📄 ADR-008 |
+| Bez podrazumevanih lozinki i backdoor-a, bezbedno kreiranje vlasničkog naloga | 📄 ADR-008 (u kodu do sada nema nikakvih naloga) |
+| Licence/pretplate odvojene od logike | 📄 ADR-008, skill §8 |
+| Git repozitorijum | 🟡 `git init` urađen; **nijedan commit** (commit samo na vaš zahtev) |
+| Redovna rezervna kopija koda, nezavisnost od jednog računara | ❌ nema udaljenog repozitorijuma; CI ne može da radi bez GitHub-a (ili druge usluge) |
+| Provera licenci | ✅ LICENCE-ZAVISNOSTI.md (nije pravni savet) |
+| Dokumentovan build za sve platforme | 🟡 README + `portable.yml`; Windows postupak nije isproban |
+| Pravna usklađenost sa zaštitom podataka | 📄 za pravnu proveru; tehnika je ne garantuje |
+
+## (7) Pluginovi i projektni skill
+
+| Zahtev | Stanje |
+|---|---|
+| Procena Superpowers, Security Guidance, Context7, Code Review, Pyright LSP | ✅ ALATI-ZA-RAZVOJ.md (poreklo, održavanje, dozvole, rizici) |
+| Ništa neprovereno nije instalirano | ✅ ništa nije instalirano |
+| Skill `.claude/skills/dnevnik-reklamacija/SKILL.md` | ✅ |
+| Skill sprečava odstupanje bez obrazloženja | ✅ pravilo 0; `CLAUDE.md` ga učitava u svakoj sesiji |
+| Bez povećanja troška | ✅ Security Guidance odbijen; pravilo upisano u skill |
+
+## Odluke vlasnika (06.12.2026)
+Odobreno: struktura (ADR-002), enkripcija (ADR-006), lokalni režim (ADR-011), font Noto Sans
+(ADR-013 – ugrađen i testiran), Pyright (ADR-014 – u projektu; globalna instalacija za
+pyright-lsp i izmena PATH-a nisu urađene), prvi commit i GitHub repozitorijum.
