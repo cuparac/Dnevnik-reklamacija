@@ -1,0 +1,72 @@
+"""Neizmenjiva evidencija aktivnosti sa heš lancem (bez ličnih podataka u detaljima)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from reklamacije.core.errors import PermissionDenied
+from reklamacije.core.security.permissions import Action, AuthContext
+from reklamacije.core.services.base import ServiceBase
+from reklamacije.infrastructure.database.models import AuditLog
+
+GENESIS = "0" * 64
+
+
+def _naive(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=None)
+
+
+def _digest(prev: str, occurred_at: datetime, tenant_id: uuid.UUID | None,
+            user_id: uuid.UUID | None, action: str, object_type: str, object_id: str | None,
+            details: dict[str, Any]) -> str:
+    payload = json.dumps({
+        "t": _naive(occurred_at).isoformat(), "tenant": str(tenant_id) if tenant_id else None,
+        "user": str(user_id) if user_id else None, "a": action, "ot": object_type,
+        "oid": object_id, "d": details,
+    }, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256((prev + payload).encode()).hexdigest()
+
+
+def record(s: Session, at: datetime, *, user_id: uuid.UUID | None, tenant_id: uuid.UUID | None,
+           action: str, object_type: str, object_id: object = None,
+           details: dict[str, Any] | None = None) -> None:
+    """Upisuje zapis u istoj transakciji kao i sama radnja (ili oba ili nijedan)."""
+    s.flush()
+    prev = s.scalar(select(AuditLog.hash).order_by(AuditLog.seq.desc()).limit(1)) or GENESIS
+    oid = str(object_id) if object_id is not None else None
+    det = details or {}
+    at = _naive(at)
+    s.add(AuditLog(occurred_at=at, tenant_id=tenant_id, user_id=user_id, action=action,
+                   object_type=object_type, object_id=oid, details=det, prev_hash=prev,
+                   hash=_digest(prev, at, tenant_id, user_id, action, object_type, oid, det)))
+
+
+class AuditService(ServiceBase):
+    def verify_chain(self) -> list[str]:
+        """Prazna lista = lanac je neprekinut i nijedan zapis nije izmenjen."""
+        problems, prev = [], GENESIS
+        with self.store.session() as s:
+            for e in s.scalars(select(AuditLog).order_by(AuditLog.seq)):
+                if e.prev_hash != prev:
+                    problems.append(f"zapis {e.seq}: prekinut lanac")
+                expected = _digest(e.prev_hash, e.occurred_at, e.tenant_id, e.user_id, e.action,
+                                   e.object_type, e.object_id, e.details)
+                if expected != e.hash:
+                    problems.append(f"zapis {e.seq}: sadržaj je izmenjen")
+                prev = e.hash
+        return problems
+
+    def list_for_tenant(self, ctx: AuthContext, tenant_id: uuid.UUID, limit: int = 200) -> list[AuditLog]:
+        ctx.require_tenant(tenant_id)
+        if not ctx.can(Action.MANAGE_USERS):
+            raise PermissionDenied("Evidenciju aktivnosti može da pregleda samo administrator firme.")
+        with self.store.session() as s:
+            return list(s.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant_id)
+                                  .order_by(AuditLog.seq.desc()).limit(limit)))

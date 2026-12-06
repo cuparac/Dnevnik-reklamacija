@@ -19,7 +19,6 @@ from pathlib import Path
 def smoke_test(report_file: Path | None = None) -> int:
     from reklamacije import __version__
     from reklamacije.apps.desktop.bootstrap import bootstrap
-    from reklamacije.infrastructure.backups.sqlite_backup import backup_database
     from reklamacije.infrastructure.documents.excel_probe import create_probe_xlsx
     from reklamacije.infrastructure.documents.pdf_probe import create_probe_pdf
 
@@ -34,19 +33,31 @@ def smoke_test(report_file: Path | None = None) -> int:
     try:
         import wx
 
+        from reklamacije.infrastructure.backups.service import BackupService
+        from reklamacije.infrastructure.database.datastore import DataStore
+        from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+        from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
         report["wx"] = wx.version()
-        ctx = bootstrap()
+        ctx = bootstrap(keystore=MemoryKeyStore())  # stvarna lokacija mora biti upisiva
         report["data_root"] = str(ctx.paths.root)
-        report["integrity"] = ctx.integrity
+        report["data_state"] = ctx.state.value
         report["free_gb"] = round(ctx.disk.free_gb, 2)
         with tempfile.TemporaryDirectory() as tmp:
+            # Baza se proverava u privremenom folderu: smoke test ne dira korisničke podatke
+            # ni sistemsko skladište ključeva.
+            store = DataStore(ensure_layout(AppPaths(Path(tmp) / "data")), MemoryKeyStore())
+            store.create_new()
+            report["encrypted"] = not store.db_file.read_bytes()[:16].startswith(b"SQLite format")
+            bk = BackupService(store).create("rucno")
+            report["backup_ok"] = not BackupService(store).verify(bk.folder)
+            store.close()
             pdf = create_probe_pdf(Path(tmp) / "probni.pdf")
             xlsx = create_probe_xlsx(Path(tmp) / "probni.xlsx")
             report["pdf_bytes"] = pdf.stat().st_size
             report["xlsx_bytes"] = xlsx.stat().st_size
-            bk = backup_database(ctx.paths.database_file, Path(tmp) / "bk")
-            report["backup_ok"] = bk.exists()
-        ctx.engine.dispose()
+        if not (report["encrypted"] and report["backup_ok"]):
+            raise RuntimeError("Provera baze ili rezervne kopije nije uspela.")
         report["result"] = "OK"
         code = 0
     except Exception as exc:  # noqa: BLE001 – smoke test prijavljuje sve

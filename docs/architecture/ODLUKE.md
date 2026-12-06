@@ -111,12 +111,12 @@ jednog računara – GitHub Actions matrica za svih 5 platformi.
 |---|---|
 | Lokacija podataka van foldera aplikacije, provera upisa | 1 ✅ |
 | Provera integriteta pri pokretanju, slobodan prostor | 1 ✅ (osnovno), 2–3 (upozorenja u GUI-ju, prilozi) |
-| Backup preko Backup API-ja, rotacija, provera | 1 ✅ (baza), 2 (prilozi, vraćanje, izvoz na USB) |
-| Enkripcija baze i priloga, ključevi, zaključavanje | 2 (posle odluke ADR-006) |
-| Tenant/uloge/Platform Owner/vlasnički nalog | 2 |
-| Audit log (append-only) | 2 |
+| Backup preko Backup API-ja, rotacija, provera | 1 ✅ (baza), 2 ✅ (prilozi, vraćanje, izvoz na spoljni disk) |
+| Enkripcija baze i priloga, ključevi, zaključavanje | 2 ✅ (servisni sloj; ekran zaključavanja u 3) |
+| Tenant/uloge/Platform Owner/vlasnički nalog | 2 ✅ |
+| Audit log (append-only) | 2 ✅ |
 | Izvoz/uvoz kompletnih podataka firme (verzionisan format) | 4 |
-| Oporavak od oštećenja (čuvanje oštećene baze) | 2 |
+| Oporavak od oštećenja (čuvanje oštećene baze) | 2 ✅ |
 | Status Online/Offline/Sinhronizacija | 3 (prikaz), server kasnije |
 | Uređaji, opoziv, ograničen offline pristup, licence, MFA | Serverska faza (priprema šeme u 2) |
 
@@ -128,3 +128,34 @@ licenca u `src/reklamacije/assets/fonts/`. Sistemski fontovi se više ne koriste
 ## ADR-014 Pyright – P (odobrio vlasnik 06.12.2026)
 `pyright[nodejs]` (Node dolazi kao Python paket, bez globalne instalacije) u `dev` grupi za
 proveru tipova u CI-ju i lokalno kao alat za pyright-lsp plugin. Ne povećava trošak.
+
+## ADR-015 Servisni sloj i modeli – P (Faza 2, tehnička odluka u okviru dogovorene arhitekture)
+- Čista pravila domena (statusi i prelazi, računanje rokova, format broja, ovlašćenja) su u
+  `core/complaints`, `core/deadlines`, `core/numbering`, `core/security` i ne zavise od baze.
+- Servisi (`core/services`) koriste SQLAlchemy modele iz `infrastructure/database/models.py`
+  direktno (bez dodatnog sloja repozitorijuma) – manje koda, a ista logika kasnije radi i u
+  FastAPI serveru. `core` i dalje nikad ne uvozi wx.
+- Svaka provera prava je u servisu (`AuthContext.require`), nikad samo u GUI-ju.
+- `user_permissions`: bez redova = korisnik vidi celu firmu u okviru svoje uloge; jedan ili
+  više redova = vidi samo zbir navedenih opsega (pravno lice / prodavnica / modul).
+- Šema baze priloga (`prilozi.db`) verzioniše se preko `PRAGMA user_version`, ne Alembic-om –
+  ima dve jednostavne tabele i odvojena je od glavne baze (ADR-006).
+- Vreme prijema reklamacije (`received_at`) je lokalno vreme kako ga unosi radnik; tehnička
+  vremena (`created_at`, audit) su UTC.
+
+## ADR-016 Zaobilaženje greške SQLite 3.51.1 – P (Faza 2)
+`sqlcipher3-wheels` 0.5.7 sadrži SQLite 3.51.1. Testovi su pokazali da korelisani
+`EXISTS (... AND kolona IN (...))` nad složenim jedinstvenim indeksom vraća duplirane redove
+(greška optimizatora). Pravilo: u upitima pretrage koristi se `id IN (podupit)` umesto
+korelisanog `EXISTS`. Test `test_search_and_dashboard` čuva ovo ponašanje. Pri nadogradnji
+`sqlcipher3-wheels` proveriti da li je greška ispravljena.
+
+## ADR-017 Rezervne kopije – P (Faza 2)
+Kompletna kopija = folder `Backups/<oznaka>-<vreme>/` sa `reklamacije.db`, `prilozi.db` i
+`manifest.json` (format, revizija šeme, verzija programa, sha256 i veličina fajlova). Oznake:
+`rucno` (ne briše se automatski), `auto` (čuva se poslednjih 10), `pre-nadogradnje`; pre svake
+migracije se pravi i kopija glavne baze `pre-migracije-<revizija>`. Kopije su šifrovane istim
+ključem – za vraćanje na drugom računaru potreban je ključ za oporavak. Vraćanje: provera
+kopije → dotadašnji fajlovi se premeštaju (ne brišu) u `Data/database/pre-vracanja-<vreme>/` →
+otvaranje i migracija → zapis u audit; ako ne uspe, vraćaju se prethodni fajlovi. Baza koju je
+napravila novija verzija programa se ne otvara i ne menja.

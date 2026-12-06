@@ -15,10 +15,15 @@ import wx
 
 from reklamacije import APP_DISPLAY_NAME, __version__
 from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap
-from reklamacije.infrastructure.backups.sqlite_backup import BackupError, backup_database
+from reklamacije.infrastructure.backups.service import BackupService
+from reklamacije.infrastructure.backups.sqlite_backup import BackupError
+from reklamacije.infrastructure.database import migrate
+from reklamacije.infrastructure.database.datastore import DataState, DataStoreError
+from reklamacije.infrastructure.database.migrate import MigrationError
 from reklamacije.infrastructure.documents.excel_probe import create_probe_xlsx
 from reklamacije.infrastructure.documents.pdf_probe import create_probe_pdf
 from reklamacije.infrastructure.paths import DataLocationError
+from reklamacije.infrastructure.security.keystore import KeyStoreError
 
 NAVY = wx.Colour(31, 58, 95)
 SIDEBAR_BG = wx.Colour(24, 33, 46)
@@ -52,7 +57,7 @@ class PrototypeFrame(wx.Frame):
         logo.SetForegroundColour(wx.WHITE)
         logo.SetFont(wx.Font(wx.FontInfo(14).Bold()))
         sb.Add(logo, 0, wx.ALL, 18)
-        note = wx.StaticText(sidebar, label="Faza 1 – provera platforme")
+        note = wx.StaticText(sidebar, label="Tehnički prototip – pravi ekrani u Fazi 3")
         note.SetForegroundColour(wx.Colour(160, 174, 192))
         sb.Add(note, 0, wx.LEFT | wx.RIGHT, 18)
         sidebar.SetSizer(sb)
@@ -70,12 +75,13 @@ class PrototypeFrame(wx.Frame):
         content.Add(status, 0, wx.LEFT | wx.BOTTOM, 20)
 
         cards = wx.WrapSizer(wx.HORIZONTAL)
-        integ = "ispravna" if ctx.integrity == "ok" else f"PROBLEM: {ctx.integrity}"
+        assert ctx.store.engine is not None
+        rev = migrate.current_revision(ctx.store.engine) or "?"
         space = f"{ctx.disk.free_gb:.1f} GB" + (" – MALO PROSTORA" if ctx.disk.low else "")
         for title, value in [
-            ("Baza podataka", integ),
+            ("Baza podataka", "šifrovana, ispravna"),
             ("Slobodan prostor", space),
-            ("Verzija baze kreirana sa", ctx.meta.get("created_with_version", "?")),
+            ("Revizija šeme", rev),
             ("wxPython", wx.version().split(" ")[0]),
         ]:
             cards.Add(self._card(root, title, value), 0, wx.ALL, 8)
@@ -127,7 +133,7 @@ class PrototypeFrame(wx.Frame):
                   "Excel dokument je napravljen.")
 
     def on_backup(self, _evt: wx.CommandEvent) -> None:
-        self._run(lambda: backup_database(self.ctx.paths.database_file, self.ctx.paths.backups),
+        self._run(lambda: BackupService(self.ctx.store).create("rucno").folder,
                   "Rezervna kopija je napravljena i proverena.", open_after=False)
 
     def _run(self, action, ok_message: str, open_after: bool = True) -> None:  # noqa: ANN001
@@ -141,20 +147,73 @@ class PrototypeFrame(wx.Frame):
             open_file(path)
 
     def on_close(self, evt: wx.CloseEvent) -> None:
-        self.ctx.engine.dispose()
+        self.ctx.store.close()
         evt.Skip()
+
+
+def show_recovery_key(key_text: str) -> None:
+    dlg = wx.Dialog(None, title="Ključ za oporavak podataka")
+    sz = wx.BoxSizer(wx.VERTICAL)
+    sz.Add(wx.StaticText(dlg, label=(
+        "Podaci su šifrovani. Ključ je sačuvan u zaštićenom skladištu ovog računara.\n"
+        "Zapišite ključ za oporavak i čuvajte ga na sigurnom mestu – potreban je za vraćanje\n"
+        "podataka na drugom računaru ili posle reinstalacije sistema. Bez njega se podaci\n"
+        "ne mogu povratiti.")), 0, wx.ALL, 16)
+    txt = wx.TextCtrl(dlg, value=key_text, style=wx.TE_READONLY | wx.TE_MULTILINE, size=wx.Size(560, 60))
+    sz.Add(txt, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 16)
+    sz.Add(dlg.CreateButtonSizer(wx.OK), 0, wx.ALL | wx.ALIGN_RIGHT, 16)
+    dlg.SetSizerAndFit(sz)
+    dlg.ShowModal()
+    dlg.Destroy()
+
+
+def open_data(ctx: AppContext) -> bool:
+    """Otvara bazu prema stanju; prvo pokretanje prikazuje ključ za oporavak."""
+    try:
+        if ctx.state is DataState.NEW:
+            show_recovery_key(ctx.store.create_new())
+        elif ctx.state is DataState.KEY_MISSING:
+            dlg = wx.TextEntryDialog(None, "Ključ baze nije pronađen na ovom računaru.\n"
+                                     "Unesite ključ za oporavak:", "Ključ za oporavak")
+            ok = dlg.ShowModal() == wx.ID_OK
+            text = dlg.GetValue()
+            dlg.Destroy()
+            if not ok:
+                return False
+            ctx.store.open_with_recovery_key(text)
+        else:
+            ctx.store.open()
+    except (DataStoreError, MigrationError, KeyStoreError, BackupError) as exc:
+        wx.MessageBox(str(exc), "Podaci nisu dostupni", wx.OK | wx.ICON_ERROR)
+        return False
+    return True
 
 
 def run(auto_close_ms: int | None = None) -> int:
     app = wx.App(False)
+    if auto_close_ms:  # provera GUI-ja: privremeni podaci, bez dijaloga i bez sistemskog skladišta ključeva
+        import tempfile
+
+        from reklamacije.infrastructure.paths import AppPaths
+        from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
+        tmp = tempfile.TemporaryDirectory()
+        ctx = bootstrap(AppPaths(Path(tmp.name)), MemoryKeyStore())
+        ctx.store.create_new()
+        frame = PrototypeFrame(ctx)
+        frame.Show()
+        wx.CallLater(auto_close_ms, frame.Close)
+        app.MainLoop()
+        tmp.cleanup()
+        return 0
     try:
         ctx = bootstrap()
-    except DataLocationError as exc:
+    except (DataLocationError, KeyStoreError) as exc:
         wx.MessageBox(str(exc), "Podaci nisu dostupni", wx.OK | wx.ICON_ERROR)
+        return 2
+    if not open_data(ctx):
         return 2
     frame = PrototypeFrame(ctx)
     frame.Show()
-    if auto_close_ms:
-        wx.CallLater(auto_close_ms, frame.Close)
     app.MainLoop()
     return 0

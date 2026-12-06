@@ -1,0 +1,290 @@
+import threading
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import func, select
+
+from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory
+from reklamacije.core.complaints.status import Status
+from reklamacije.core.errors import ConflictError, ValidationError
+from reklamacije.core.services import numbering
+from reklamacije.core.services.audit import AuditService
+from reklamacije.core.services.complaints import (
+    AttachmentInput, B2BInput, B2CInput, ComplaintSaveError, ConsumerData, ItemInput, SearchFilter,
+)
+from reklamacije.core.services.org import NumberingSettings, StoreData
+from reklamacije.infrastructure.database.models import Complaint, ComplaintStatusHistory, Notification
+
+RECEIVED = datetime(2026, 12, 7, 10, 30)  # lokalno vreme prijema (unosi ga radnik)
+
+
+def b2c(world, store=None, received=RECEIVED, **kw):
+    d = B2CInput(store_id=store or world.store_a, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
+                 items=[ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123")],
+                 received_at=received, purchase_date=date(2026, 11, 20), **kw)
+    return world.svc["complaints"].create_b2c(world.admin, d)
+
+
+def b2b(world, **kw):
+    d = B2BInput(business_entity_id=world.entity, partner_id=world.partner,
+                 items=[ItemInput(name="Paleta pločica", quantity=Decimal(10))], received_at=RECEIVED,
+                 invoice_number="F-100", **kw)
+    return world.svc["complaints"].create_b2b(world.admin, d)
+
+
+def count(world, model):
+    with world.store.session() as s:
+        return s.scalar(select(func.count()).select_from(model))
+
+
+# ------------------------------------------------------------ unos i snimak podataka
+def test_b2c_create_with_store_snapshot_and_legal_deadlines(world):
+    r = b2c(world)
+    got = world.svc["complaints"].get(world.admin, r.complaint_id)
+    c = got["complaint"]
+    assert r.number == "1" and c.status == Status.PRIMLJENA
+    assert c.store_snapshot["name"] == "Prodavnica Centar"
+    assert c.entity_snapshot["pib"] == "123456789"
+    assert got["deadlines"]["odgovor"].due_date == date(2026, 12, 15)
+    assert got["deadlines"]["resavanje"].due_date == date(2026, 12, 22)
+    assert got["deadlines"]["resavanje"].requires_legal_review
+    assert len(got["history"]) == 1
+    # izmena prodavnice ne menja već evidentiranu reklamaciju
+    world.svc["org"].update_store(world.admin, world.store_a, StoreData(name="Novi naziv"))
+    c2 = world.svc["complaints"].get(world.admin, r.complaint_id)["complaint"]
+    assert c2.store_snapshot["name"] == "Prodavnica Centar"
+
+
+def test_technical_goods_get_30_days(world):
+    r = b2c(world, goods_category=GoodsCategory.TEHNICKA_ROBA)
+    dl = world.svc["complaints"].get(world.admin, r.complaint_id)["deadlines"]
+    assert dl["resavanje"].due_date == date(2027, 1, 6)
+
+
+def test_b2b_uses_contract_days_not_consumer_law(world):
+    r = b2b(world)
+    got = world.svc["complaints"].get(world.admin, r.complaint_id)
+    assert got["complaint"].store_id is None
+    assert got["deadlines"]["odgovor"].due_date == date(2026, 12, 12)  # 5 ugovorenih dana
+    assert got["deadlines"]["resavanje"].due_date == date(2026, 12, 27)  # 20 ugovorenih dana
+    assert got["deadlines"]["resavanje"].rule_code == "UGOVOR"
+
+
+def test_validation(world):
+    with pytest.raises(ValidationError):
+        b2c(world, consumer_request=ConsumerRequest.DRUGO)  # bez obrazloženja
+    d = B2CInput(store_id=world.store_a, consumer=ConsumerData(name=""), items=[ItemInput(name="x")],
+                 received_at=RECEIVED)
+    with pytest.raises(ValidationError):
+        world.svc["complaints"].create_b2c(world.admin, d)
+    d.consumer.name, d.items = "Ana", []
+    with pytest.raises(ValidationError):
+        world.svc["complaints"].create_b2c(world.admin, d)
+    assert count(world, Complaint) == 0
+
+
+def test_request_warning_does_not_block(world):
+    r = b2c(world, consumer_request=ConsumerRequest.RASKID_UGOVORA,
+            received=datetime(2027, 2, 1, 9, 0))
+    assert any("čl. 56" in w for w in r.warnings)
+
+
+# ------------------------------------------------------------ numeracija
+def test_numbering_independent_per_store_and_b2b(world):
+    assert [b2c(world).number for _ in range(3)] == ["1", "2", "3"]
+    assert b2c(world, store=world.store_b).number == "1"
+    assert b2b(world).number == "1"
+    assert b2c(world).number == "4"
+
+
+def test_numbering_format_and_no_reuse(world):
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    org.set_numbering(world.admin, seq.id, NumberingSettings(pattern="{prefix}{broj}/{godina}", prefix="P1-",
+                                                            digits=4, next_number=100))
+    r = b2c(world)
+    assert r.number == "P1-0100/2026"
+    with pytest.raises(ValidationError):
+        org.set_numbering(world.admin, seq.id, NumberingSettings(next_number=100))
+    # storno ne oslobađa broj
+    world.svc["complaints"].change_status(world.admin, r.complaint_id, Status.STORNIRANA, "greška u unosu")
+    assert b2c(world).number == "P1-0101/2026"
+
+
+def test_yearly_reset_respects_manual_start(world):
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    org.set_numbering(world.admin, seq.id, NumberingSettings(pattern="{broj}/{godina}", yearly_reset=True,
+                                                            next_number=50))
+    assert b2c(world).number == "50/2026"
+    assert b2c(world).number == "51/2026"
+    assert b2c(world, received=datetime(2027, 1, 2, 8, 0)).number == "1/2027"
+    assert b2c(world, received=datetime(2027, 1, 3, 8, 0)).number == "2/2027"
+
+
+def test_rolled_back_transaction_does_not_consume_number(world, monkeypatch):
+    from reklamacije.core.services import deadlines
+
+    def boom(*a, **k):
+        raise RuntimeError("simulirana greška")
+
+    monkeypatch.setattr(deadlines, "recompute", boom)
+    with pytest.raises(ComplaintSaveError, match="NIJE sačuvana"):
+        b2c(world)
+    monkeypatch.undo()
+    assert count(world, Complaint) == 0
+    assert b2c(world).number == "1"
+
+
+def test_concurrent_allocation_has_no_duplicates(world):
+    numbers, errors = [], []
+
+    def worker():
+        try:
+            for _ in range(5):
+                numbers.append(b2c(world).number)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    assert sorted(int(n) for n in numbers) == list(range(1, 21))
+
+
+def test_allocate_direct(world):
+    with world.store.session() as s, s.begin():
+        seq = numbering.sequence_for(s, world.tenant, "B2B", world.entity, None)
+        assert numbering.allocate(s, seq.id, 2026)[0] == 1
+        assert numbering.allocate(s, seq.id, 2026)[0] == 2
+
+
+# ------------------------------------------------------------ statusi i zakonski događaji
+def test_status_flow_history_and_audit(world):
+    svc = world.svc["complaints"]
+    r = b2c(world)
+    svc.change_status(world.admin, r.complaint_id, Status.U_OBRADI)
+    svc.change_status(world.admin, r.complaint_id, Status.PRIHVACENA, "opravka")
+    with pytest.raises(ValidationError):
+        svc.change_status(world.admin, r.complaint_id, Status.PRIMLJENA)
+    svc.change_status(world.admin, r.complaint_id, Status.REALIZOVANA)
+    svc.resolve(world.admin, r.complaint_id, resolved_on=date(2026, 12, 12), method="Zamenjen deo")
+    svc.change_status(world.admin, r.complaint_id, Status.ZATVORENA)
+    with pytest.raises(ValidationError):
+        svc.resolve(world.admin, r.complaint_id, resolved_on=date(2026, 12, 13), method="x")
+    got = svc.get(world.admin, r.complaint_id)
+    assert [h.to_status for h in got["history"]] == ["primljena", "u_obradi", "prihvacena", "realizovana",
+                                                     "zatvorena"]
+    assert got["complaint"].decision == Status.PRIHVACENA
+    assert got["deadlines"]["resavanje"].fulfilled_at is not None
+    assert AuditService(world.store).verify_chain() == []
+    assert count(world, ComplaintStatusHistory) == 5
+
+
+def test_storno_requires_reason(world):
+    r = b2c(world)
+    with pytest.raises(ValidationError):
+        world.svc["complaints"].change_status(world.admin, r.complaint_id, Status.STORNIRANA, " ")
+
+
+def test_optimistic_version_conflict(world):
+    svc = world.svc["complaints"]
+    r = b2c(world)
+    v = svc.get(world.admin, r.complaint_id)["complaint"].version
+    svc.change_status(world.admin, r.complaint_id, Status.U_OBRADI, expected_version=v)
+    with pytest.raises(ConflictError):
+        svc.change_status(world.admin, r.complaint_id, Status.CEKA_DOKUMENTACIJU, expected_version=v)
+
+
+def test_consumer_reply_stall_and_single_extension(world):
+    svc = world.svc["complaints"]
+    r = b2c(world)
+    with pytest.raises(ValidationError):  # izjašnjenje pre evidentiranog odgovora
+        svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 11), agreed=True)
+    svc.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 9), delivered_on=date(2026, 12, 10))
+    svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 12), agreed=True)
+    dl = svc.get(world.admin, r.complaint_id)["deadlines"]
+    assert dl["izjasnjenje"].due_date == date(2026, 12, 13)
+    assert dl["resavanje"].due_date == date(2026, 12, 24)  # 15 dana + 2 dana zastoja
+    assert dl["odgovor"].fulfilled_at is not None
+    with pytest.raises(ValidationError):
+        svc.extend_deadline(world.admin, r.complaint_id, new_due=date(2026, 12, 20), reason="čeka se deo",
+                            consent_on=date(2026, 12, 14))
+    svc.extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 1, 10), reason="čeka se deo",
+                        consent_on=date(2026, 12, 14))
+    assert svc.get(world.admin, r.complaint_id)["deadlines"]["resavanje"].due_date == date(2027, 1, 10)
+    with pytest.raises(ValidationError, match="samo jednom"):
+        svc.extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 1, 20), reason="opet",
+                            consent_on=date(2026, 12, 20))
+
+
+def test_reminders_created(world):
+    r = b2c(world)
+    with world.store.session() as s:
+        kinds = set(s.scalars(select(Notification.kind).where(Notification.complaint_id == r.complaint_id)))
+    assert {"prijem", "odgovor_uskoro", "odgovor_danas", "odgovor_istekao", "resavanje_istekao"} <= kinds
+
+
+# ------------------------------------------------------------ prilozi
+def test_attachments_saved_verified_and_logically_removed(world):
+    svc = world.svc["complaints"]
+    data = b"%PDF-1.4 racun" * 1000
+    r = b2c(world, attachments=[AttachmentInput("racun.pdf", data, "racun", "application/pdf")])
+    docs = svc.get(world.admin, r.complaint_id)["documents"]
+    assert len(docs) == 1
+    assert svc.open_attachment(world.admin, docs[0].id) == ("racun.pdf", data)
+    big = bytes(range(256)) * 9000  # > 1 MB, više delova
+    doc2 = svc.add_attachment(world.admin, r.complaint_id, AttachmentInput("foto.jpg", big, "foto"))
+    assert svc.open_attachment(world.admin, doc2)[1] == big
+    assert svc.verify_attachment_links() == []
+    svc.remove_attachment(world.admin, doc2, "pogrešna fotografija")
+    assert len(svc.get(world.admin, r.complaint_id)["documents"]) == 1
+    assert doc2 and svc.referenced_blob_ids() >= world.store.attachments.ids()
+
+
+def test_failed_save_leaves_only_orphan_blob_that_is_cleaned_later(world, monkeypatch):
+    svc = world.svc["complaints"]
+
+    def boom(*a, **k):
+        raise RuntimeError("disk")
+
+    monkeypatch.setattr(numbering, "allocate", boom)
+    with pytest.raises(ComplaintSaveError):
+        b2c(world, attachments=[AttachmentInput("a.jpg", b"slika")])
+    monkeypatch.undo()
+    assert count(world, Complaint) == 0
+    store = world.store.attachments
+    assert len(store.ids()) == 1
+    ref = svc.referenced_blob_ids()
+    assert store.delete_orphans(ref) == 0  # mlađi od 24 h – ne briše se
+    assert store.delete_orphans(ref, now=datetime.now().astimezone() + timedelta(hours=25)) == 1
+
+
+def test_empty_attachment_rejected(world):
+    with pytest.raises(ValidationError):
+        b2c(world, attachments=[AttachmentInput("prazan.pdf", b"")])
+
+
+# ------------------------------------------------------------ pretraga i pregled
+def test_search_and_dashboard(world):
+    svc = world.svc["complaints"]
+    a = b2c(world)
+    b2c(world, store=world.store_b)
+    b2b(world)
+    rows, total = svc.search(world.admin, SearchFilter(text="SN123"))
+    assert total == 2 and len(rows) == 2
+    rows, total = svc.search(world.admin, SearchFilter(store_id=world.store_a))
+    assert total == 1 and rows[0].id == a.complaint_id
+    _, total = svc.search(world.admin, SearchFilter(text="Petrović"))
+    assert total == 2
+    _, total = svc.search(world.admin, SearchFilter(page=2, page_size=2))
+    assert total == 3
+    world.clock.advance(days=20)  # 27.12. – rokovi za odgovor istekli
+    _, overdue = svc.search(world.admin, SearchFilter(overdue_only=True))
+    assert overdue == 3
+    d = svc.dashboard(world.admin, world.entity, "B2C")
+    assert d["ukupno"] == 2 and d["nove"] == 2 and d["istekao_rok"] == 2

@@ -1,0 +1,557 @@
+"""Reklamacije: unos (B2C/B2B), statusi, zakonski događaji, prilozi, pretraga."""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, Module, ReceiptMethod
+from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
+from reklamacije.core.errors import (
+    ConflictError, DomainError, NotFound, PermissionDenied, ValidationError,
+)
+from reklamacije.core.security.permissions import Action, AuthContext
+from reklamacije.core.services import audit, deadlines, numbering
+from reklamacije.core.services.base import ServiceBase
+from reklamacije.infrastructure.database.attachments import AttachmentError
+from reklamacije.infrastructure.database.models import (
+    BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
+    ComplaintStatusHistory, Customer, Store,
+)
+
+MAX_ATTACHMENT = 50 * 1024 * 1024
+SNAP_ENTITY = ("name", "full_name", "pib", "maticni_broj", "address", "city", "postal_code",
+               "phone", "email", "website", "responsible_person")
+SNAP_STORE = ("name", "code", "address", "city", "postal_code", "phone", "email", "responsible_person")
+SNAP_CUSTOMER = ("name", "address", "city", "postal_code", "phone", "email", "pib", "maticni_broj",
+                 "contact_person")
+
+
+class ComplaintSaveError(DomainError):
+    """Reklamacija NIJE sačuvana."""
+
+
+@dataclass
+class AttachmentInput:
+    filename: str
+    data: bytes
+    kind: str = "dokument"  # foto | racun | dokument
+    mime_type: str = "application/octet-stream"
+
+
+@dataclass
+class ItemInput:
+    name: str
+    code: str = ""
+    serial_number: str = ""
+    quantity: Decimal = Decimal(1)
+    price: Decimal | None = None
+    purchase_price: Decimal | None = None
+    defect_description: str = ""
+    product_id: uuid.UUID | None = None
+
+
+@dataclass
+class ConsumerData:
+    name: str
+    address: str = ""
+    city: str = ""
+    postal_code: str = ""
+    phone: str = ""
+    email: str = ""
+
+
+@dataclass
+class B2CInput:
+    store_id: uuid.UUID
+    consumer: ConsumerData
+    items: list[ItemInput]
+    received_at: datetime
+    receipt_method: ReceiptMethod = ReceiptMethod.LICNO
+    proof_of_purchase: str = ""
+    purchase_date: date | None = None
+    goods_category: GoodsCategory = GoodsCategory.OSTALO
+    defect_description: str = ""
+    consumer_statement: str = ""
+    consumer_request: ConsumerRequest | None = None
+    consumer_request_note: str = ""
+    employee_note: str = ""
+    resolved_on_receipt: bool = False
+    attachments: list[AttachmentInput] = field(default_factory=list)
+
+
+@dataclass
+class B2BInput:
+    business_entity_id: uuid.UUID
+    partner_id: uuid.UUID
+    items: list[ItemInput]
+    received_at: datetime
+    invoice_number: str = ""
+    delivery_note_number: str = ""
+    delivery_date: date | None = None
+    defect_description: str = ""
+    employee_note: str = ""
+    goods_category: GoodsCategory = GoodsCategory.OSTALO
+    agreed_response_days: int | None = None  # None = preuzima se od partnera
+    agreed_resolution_days: int | None = None
+    attachments: list[AttachmentInput] = field(default_factory=list)
+
+
+@dataclass
+class SaveResult:
+    complaint_id: uuid.UUID
+    number: str
+    warnings: list[str]
+
+
+@dataclass
+class SearchFilter:
+    business_entity_id: uuid.UUID | None = None
+    module: Module | None = None
+    store_id: uuid.UUID | None = None
+    text: str = ""
+    statuses: list[Status] = field(default_factory=list)
+    received_from: date | None = None
+    received_to: date | None = None
+    purchase_from: date | None = None
+    purchase_to: date | None = None
+    overdue_only: bool = False
+    due_within_days: int | None = None
+    page: int = 1
+    page_size: int = 50
+
+
+def _snap(obj: object, keys: tuple[str, ...]) -> dict[str, Any]:
+    return {k: getattr(obj, k) for k in keys}
+
+
+def request_warnings(request: ConsumerRequest | None, purchase: date | None, received: date,
+                     note: str) -> list[str]:
+    """Upozorenja prema čl. 56–57 ZZP 35/2026 (ne zabranjuje unos)."""
+    w: list[str] = []
+    if request is ConsumerRequest.DRUGO and not note.strip():
+        raise ValidationError("Za zahtev „Drugo“ obrazloženje je obavezno.")
+    if request in (ConsumerRequest.UMANJENJE_CENE, ConsumerRequest.RASKID_UGOVORA):
+        within_30 = purchase is not None and (received - purchase).days <= 30
+        if not within_30:
+            w.append("Prema čl. 56–57 ZZP, umanjenje cene ili raskid ugovora po pravilu sledi tek ako "
+                     "opravka ili zamena nisu moguće ili nisu uspele, osim kada se nesaobraznost pojavi "
+                     "u roku od 30 dana od isporuke. Proverite okolnosti.")
+    return w
+
+
+class ComplaintService(ServiceBase):
+    # ------------------------------------------------------------------ pomoćne
+    def _tid(self, ctx: AuthContext) -> uuid.UUID:
+        if ctx.tenant_id is None:
+            raise ValidationError("Izaberite firmu.")
+        return ctx.tenant_id
+
+    def _load(self, s: Session, ctx: AuthContext, complaint_id: uuid.UUID, action: Action) -> Complaint:
+        c = s.get(Complaint, complaint_id)
+        if c is None or c.tenant_id != ctx.tenant_id:
+            raise NotFound("Reklamacija nije pronađena.")
+        ctx.require(action, business_entity_id=c.business_entity_id, store_id=c.store_id,
+                    module=c.module, now=self.clock())
+        return c
+
+    def _validate_items(self, items: list[ItemInput]) -> None:
+        if not items:
+            raise ValidationError("Reklamacija mora imati najmanje jedan artikal.")
+        for it in items:
+            if not it.name.strip():
+                raise ValidationError("Naziv artikla je obavezan.")
+            if it.quantity <= 0:
+                raise ValidationError("Količina mora biti veća od nule.")
+            if it.price is not None and it.price < 0:
+                raise ValidationError("Cena ne može biti negativna.")
+
+    def _store_blobs(self, attachments: list[AttachmentInput]) -> list[tuple[AttachmentInput, uuid.UUID, str, int]]:
+        out = []
+        for a in attachments:
+            if not a.data:
+                raise ValidationError(f"Prilog „{a.filename}“ je prazan.")
+            if len(a.data) > MAX_ATTACHMENT:
+                raise ValidationError(f"Prilog „{a.filename}“ je veći od 50 MB.")
+            try:
+                blob_id, digest, size = self.blobs.put(a.data)
+            except AttachmentError as exc:
+                raise ComplaintSaveError(f"Reklamacija NIJE sačuvana: prilog „{a.filename}“ nije "
+                                         f"sačuvan ({exc}).") from exc
+            out.append((a, blob_id, digest, size))
+        return out
+
+    def _add_docs(self, s: Session, c: Complaint, blobs: list[tuple[AttachmentInput, uuid.UUID, str, int]],
+                  user: uuid.UUID) -> None:
+        for a, blob_id, digest, size in blobs:
+            s.add(ComplaintDocument(tenant_id=c.tenant_id, complaint_id=c.id, kind=a.kind,
+                                    filename=a.filename[:255], mime_type=a.mime_type, size=size,
+                                    sha256=digest, blob_id=blob_id, created_by=user))
+
+    def _finish_create(self, s: Session, ctx: AuthContext, c: Complaint, items: list[ItemInput],
+                       blobs: list, warnings: list[str]) -> SaveResult:  # noqa: ANN001
+        tid = c.tenant_id
+        for it in items:
+            s.add(ComplaintItem(tenant_id=tid, complaint_id=c.id, product_id=it.product_id,
+                                name=it.name.strip(), code=it.code, serial_number=it.serial_number,
+                                quantity=it.quantity, price=it.price, purchase_price=it.purchase_price,
+                                defect_description=it.defect_description, created_by=ctx.user_id))
+        self._add_docs(s, c, blobs, ctx.user_id)
+        s.add(ComplaintStatusHistory(tenant_id=tid, complaint_id=c.id, from_status=None,
+                                     to_status=c.status, user_id=ctx.user_id, changed_at=self.clock()))
+        s.flush()
+        warnings.extend(deadlines.recompute(s, c, self.clock().date()))
+        audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="reklamacija.kreirana",
+                     object_type="complaint", object_id=c.id,
+                     details={"broj": c.number_display, "modul": c.module, "prilozi": len(blobs)})
+        return SaveResult(c.id, c.number_display, warnings)
+
+    def _save(self, fn) -> SaveResult:  # noqa: ANN001
+        """Ako upis u glavnu bazu ne uspe, reklamacija se NE prijavljuje kao sačuvana."""
+        try:
+            return fn()
+        except DomainError:
+            raise
+        except Exception as exc:
+            raise ComplaintSaveError(f"Reklamacija NIJE sačuvana zbog greške pri upisu: "
+                                     f"{type(exc).__name__}.") from exc
+
+    # ------------------------------------------------------------------ unos
+    def create_b2c(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
+        tid = self._tid(ctx)
+        self._validate_items(d.items)
+        if not d.consumer.name.strip():
+            raise ValidationError("Ime i prezime potrošača je obavezno.")
+        warnings = request_warnings(d.consumer_request, d.purchase_date, d.received_at.date(),
+                                    d.consumer_request_note)
+        with self.store.session() as s:
+            store = s.get(Store, d.store_id)
+            if store is None or store.tenant_id != tid:
+                raise NotFound("Prodavnica nije pronađena.")
+            if not store.is_active:
+                raise ValidationError("Prodavnica nije aktivna.")
+        ctx.require(Action.CREATE, business_entity_id=store.business_entity_id, store_id=store.id,
+                    module="B2C")
+        blobs = self._store_blobs(d.attachments)
+
+        def tx() -> SaveResult:
+            with self.store.session() as s, s.begin():
+                st = s.get(Store, d.store_id)
+                assert st is not None
+                ent = s.get(BusinessEntity, st.business_entity_id)
+                assert ent is not None
+                cust = Customer(tenant_id=tid, kind="person", created_by=ctx.user_id, **d.consumer.__dict__)
+                s.add(cust)
+                s.flush()
+                seq = numbering.sequence_for(s, tid, "B2C", ent.id, st.id)
+                year = d.received_at.year
+                num, display = numbering.allocate(s, seq.id, year)
+                c = Complaint(
+                    tenant_id=tid, business_entity_id=ent.id, store_id=st.id, customer_id=cust.id,
+                    sequence_id=seq.id, module="B2C", number=num, number_year=year,
+                    number_display=display, status=Status.PRIMLJENA, received_at=d.received_at,
+                    receipt_method=d.receipt_method, proof_of_purchase=d.proof_of_purchase,
+                    purchase_date=d.purchase_date, goods_category=d.goods_category,
+                    defect_description=d.defect_description, consumer_statement=d.consumer_statement,
+                    consumer_request=d.consumer_request, consumer_request_note=d.consumer_request_note,
+                    employee_note=d.employee_note, resolved_on_receipt=d.resolved_on_receipt,
+                    entity_snapshot=_snap(ent, SNAP_ENTITY), store_snapshot=_snap(st, SNAP_STORE),
+                    customer_snapshot=_snap(cust, SNAP_CUSTOMER), created_by=ctx.user_id)
+                s.add(c)
+                s.flush()
+                return self._finish_create(s, ctx, c, d.items, blobs, warnings)
+
+        return self._save(tx)
+
+    def create_b2b(self, ctx: AuthContext, d: B2BInput) -> SaveResult:
+        tid = self._tid(ctx)
+        self._validate_items(d.items)
+        ctx.require(Action.CREATE, business_entity_id=d.business_entity_id, module="B2B")
+        with self.store.session() as s:
+            ent = s.get(BusinessEntity, d.business_entity_id)
+            partner = s.get(Customer, d.partner_id)
+            if ent is None or ent.tenant_id != tid:
+                raise NotFound("Pravno lice nije pronađeno.")
+            if partner is None or partner.tenant_id != tid or partner.kind != "company":
+                raise NotFound("Poslovni partner nije pronađen.")
+        blobs = self._store_blobs(d.attachments)
+
+        def tx() -> SaveResult:
+            with self.store.session() as s, s.begin():
+                e = s.get(BusinessEntity, d.business_entity_id)
+                p = s.get(Customer, d.partner_id)
+                assert e is not None and p is not None
+                seq = numbering.sequence_for(s, tid, "B2B", e.id, None)
+                year = d.received_at.year
+                num, display = numbering.allocate(s, seq.id, year)
+                c = Complaint(
+                    tenant_id=tid, business_entity_id=e.id, store_id=None, customer_id=p.id,
+                    sequence_id=seq.id, module="B2B", number=num, number_year=year,
+                    number_display=display, status=Status.PRIMLJENA, received_at=d.received_at,
+                    receipt_method=ReceiptMethod.PISANO, goods_category=d.goods_category,
+                    defect_description=d.defect_description, employee_note=d.employee_note,
+                    invoice_number=d.invoice_number, delivery_note_number=d.delivery_note_number,
+                    delivery_date=d.delivery_date, contract_terms=p.contract_terms,
+                    agreed_response_days=d.agreed_response_days or p.agreed_response_days,
+                    agreed_resolution_days=d.agreed_resolution_days or p.agreed_resolution_days,
+                    agreed_day_type=p.agreed_day_type, entity_snapshot=_snap(e, SNAP_ENTITY),
+                    store_snapshot=None, customer_snapshot=_snap(p, SNAP_CUSTOMER),
+                    created_by=ctx.user_id)
+                s.add(c)
+                s.flush()
+                return self._finish_create(s, ctx, c, d.items, blobs, [])
+
+        return self._save(tx)
+
+    # ------------------------------------------------------------------ statusi i zakonski događaji
+    def _bump(self, c: Complaint, ctx: AuthContext, expected_version: int | None) -> None:
+        if expected_version is not None and c.version != expected_version:
+            raise ConflictError("Reklamaciju je u međuvremenu izmenio drugi korisnik. Osvežite prikaz.")
+        c.version += 1
+        c.updated_by = ctx.user_id
+
+    def change_status(self, ctx: AuthContext, complaint_id: uuid.UUID, new: Status, note: str = "",
+                      expected_version: int | None = None) -> None:
+        action = (Action.APPROVE if new in DECISIONS else
+                  Action.DELETE if new is Status.STORNIRANA else Action.EDIT)
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, action)
+            old = Status(c.status)
+            ensure_transition(old, new)
+            if new is Status.STORNIRANA and not note.strip():
+                raise ValidationError("Za storniranje je obavezno obrazloženje.")
+            self._bump(c, ctx, expected_version)
+            c.status = new
+            if new in DECISIONS:
+                c.decision = new
+            s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=old,
+                                         to_status=new, user_id=ctx.user_id, note=note,
+                                         changed_at=self.clock()))
+            deadlines.recompute(s, c, self.clock().date())
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                         action="reklamacija.status", object_type="complaint", object_id=c.id,
+                         details={"staro": old.value, "novo": new.value})
+
+    def record_receipt_confirmation(self, ctx: AuthContext, complaint_id: uuid.UUID, at: datetime) -> None:
+        self._event(ctx, complaint_id, "potvrda_prijema", lambda s, c: setattr(c, "receipt_confirmation_at", at))
+
+    def record_response(self, ctx: AuthContext, complaint_id: uuid.UUID, *, sent_on: date,
+                        delivered_on: date | None, decision_reason: str = "",
+                        proposed_resolution: str = "") -> None:
+        def apply(s: Session, c: Complaint) -> None:
+            if delivered_on and delivered_on < sent_on:
+                raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
+            c.response_sent_at, c.response_delivered_at = sent_on, delivered_on
+            c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
+        self._event(ctx, complaint_id, "odgovor_poslat", apply)
+
+    def record_consumer_reply(self, ctx: AuthContext, complaint_id: uuid.UUID, *, received_on: date,
+                              agreed: bool) -> None:
+        def apply(s: Session, c: Complaint) -> None:
+            if c.response_delivered_at is None:
+                raise ValidationError("Prvo evidentirajte datum kada je potrošač primio odgovor.")
+            if received_on < c.response_delivered_at:
+                raise ValidationError("Izjašnjenje ne može biti pre prijema odgovora.")
+            c.consumer_reply_received_at, c.consumer_agreed = received_on, agreed
+        self._event(ctx, complaint_id, "izjasnjenje_potrosaca", apply)
+
+    def extend_deadline(self, ctx: AuthContext, complaint_id: uuid.UUID, *, new_due: date,
+                        reason: str, consent_on: date) -> None:
+        """Produženje roka: samo jednom i samo uz evidentiranu saglasnost potrošača (čl. 63)."""
+        def apply(s: Session, c: Complaint) -> None:
+            if c.extension_until is not None:
+                raise ValidationError("Rok za rešavanje je već produžen. Produženje je moguće samo jednom.")
+            if not reason.strip():
+                raise ValidationError("Razlog produženja je obavezan.")
+            cur = s.scalar(select(ComplaintDeadline.due_date).where(
+                ComplaintDeadline.complaint_id == c.id, ComplaintDeadline.kind == "resavanje"))
+            if cur is not None and new_due <= cur:
+                raise ValidationError("Novi rok mora biti posle postojećeg roka za rešavanje.")
+            c.extension_until, c.extension_reason, c.extension_consent_at = new_due, reason, consent_on
+        self._event(ctx, complaint_id, "rok_produzen", apply)
+
+    def resolve(self, ctx: AuthContext, complaint_id: uuid.UUID, *, resolved_on: date, method: str) -> None:
+        def apply(s: Session, c: Complaint) -> None:
+            if not method.strip():
+                raise ValidationError("Opišite način rešavanja reklamacije.")
+            c.resolved_at, c.resolution_method = resolved_on, method
+        self._event(ctx, complaint_id, "reklamacija_resena", apply)
+
+    def _event(self, ctx: AuthContext, complaint_id: uuid.UUID, name: str, apply) -> None:  # noqa: ANN001
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL:
+                raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            apply(s, c)
+            self._bump(c, ctx, None)
+            deadlines.recompute(s, c, self.clock().date())
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                         action=f"reklamacija.{name}", object_type="complaint", object_id=c.id)
+
+    # ------------------------------------------------------------------ prilozi
+    def add_attachment(self, ctx: AuthContext, complaint_id: uuid.UUID, a: AttachmentInput) -> uuid.UUID:
+        with self.store.session() as s:
+            self._load(s, ctx, complaint_id, Action.EDIT)
+        blobs = self._store_blobs([a])
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            self._add_docs(s, c, blobs, ctx.user_id)
+            s.flush()
+            doc_id = s.scalar(select(ComplaintDocument.id).where(ComplaintDocument.blob_id == blobs[0][1]))
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                         action="prilog.dodat", object_type="complaint_document", object_id=doc_id,
+                         details={"reklamacija": str(c.id), "velicina": blobs[0][3]})
+            assert doc_id is not None
+            return doc_id
+
+    def remove_attachment(self, ctx: AuthContext, document_id: uuid.UUID, reason: str) -> None:
+        """Uklanjanje je logičko (sadržaj ostaje u skladištu, vidljivo u istoriji)."""
+        if not reason.strip():
+            raise ValidationError("Razlog uklanjanja priloga je obavezan.")
+        with self.store.session() as s, s.begin():
+            doc = s.get(ComplaintDocument, document_id)
+            if doc is None or doc.tenant_id != ctx.tenant_id:
+                raise NotFound("Prilog nije pronađen.")
+            self._load(s, ctx, doc.complaint_id, Action.EDIT)
+            doc.removed_at, doc.updated_by = self.clock(), ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=doc.tenant_id,
+                         action="prilog.uklonjen", object_type="complaint_document", object_id=doc.id,
+                         details={"razlog": reason[:200]})
+
+    def open_attachment(self, ctx: AuthContext, document_id: uuid.UUID) -> tuple[str, bytes]:
+        with self.store.session() as s:
+            doc = s.get(ComplaintDocument, document_id)
+            if doc is None or doc.tenant_id != ctx.tenant_id:
+                raise NotFound("Prilog nije pronađen.")
+            self._load(s, ctx, doc.complaint_id, Action.VIEW)
+            name, blob_id, digest = doc.filename, doc.blob_id, doc.sha256
+        data = self.blobs.get(blob_id)
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise AttachmentError("Prilog ne odgovara zapisu u bazi (kontrolni zbir).")
+        return name, data
+
+    def verify_attachment_links(self) -> list[str]:
+        """Svaki aktivni prilog mora postojati u skladištu i biti ispravan."""
+        problems = []
+        with self.store.session() as s:
+            docs = s.execute(select(ComplaintDocument.id, ComplaintDocument.blob_id,
+                                    ComplaintDocument.sha256)).all()
+        stored = self.blobs.ids()
+        for doc_id, blob_id, digest in docs:
+            if blob_id not in stored:
+                problems.append(f"prilog {doc_id}: sadržaj nedostaje u skladištu")
+                continue
+            try:
+                data = self.blobs.get(blob_id)
+            except AttachmentError as exc:
+                problems.append(f"prilog {doc_id}: {exc}")
+                continue
+            if hashlib.sha256(data).hexdigest() != digest:
+                problems.append(f"prilog {doc_id}: kontrolni zbir se ne poklapa")
+        return problems
+
+    def referenced_blob_ids(self) -> set[uuid.UUID]:
+        with self.store.session() as s:
+            return set(s.scalars(select(ComplaintDocument.blob_id)))
+
+    # ------------------------------------------------------------------ pregled i pretraga
+    def get(self, ctx: AuthContext, complaint_id: uuid.UUID) -> dict[str, Any]:
+        with self.store.session() as s:
+            c = self._load(s, ctx, complaint_id, Action.VIEW)
+            return {
+                "complaint": c,
+                "items": list(s.scalars(select(ComplaintItem).where(ComplaintItem.complaint_id == c.id))),
+                "history": list(s.scalars(select(ComplaintStatusHistory).where(
+                    ComplaintStatusHistory.complaint_id == c.id).order_by(ComplaintStatusHistory.changed_at))),
+                "documents": list(s.scalars(select(ComplaintDocument).where(
+                    ComplaintDocument.complaint_id == c.id, ComplaintDocument.removed_at.is_(None)))),
+                "deadlines": {d.kind: d for d in s.scalars(select(ComplaintDeadline).where(
+                    ComplaintDeadline.complaint_id == c.id))},
+            }
+
+    def _scoped(self, ctx: AuthContext, q: Select) -> Select:  # type: ignore[type-arg]
+        q = q.where(Complaint.tenant_id == self._tid(ctx))
+        if ctx.role is None and not ctx.can(Action.VIEW, now=self.clock()):
+            raise PermissionDenied("Nemate pristup podacima ove firme.")
+        if ctx.scopes:
+            conds = []
+            for sc in ctx.scopes:
+                parts = []
+                if sc.business_entity_id:
+                    parts.append(Complaint.business_entity_id == sc.business_entity_id)
+                if sc.store_id:
+                    parts.append(Complaint.store_id == sc.store_id)
+                if sc.module:
+                    parts.append(Complaint.module == sc.module)
+                conds.append(and_(*parts) if parts else Complaint.id.is_not(None))
+            q = q.where(or_(*conds))
+        return q
+
+    def search(self, ctx: AuthContext, f: SearchFilter) -> tuple[list[Complaint], int]:
+        q = self._scoped(ctx, select(Complaint))
+        if f.business_entity_id:
+            q = q.where(Complaint.business_entity_id == f.business_entity_id)
+        if f.module:
+            q = q.where(Complaint.module == f.module)
+        if f.store_id:
+            q = q.where(Complaint.store_id == f.store_id)
+        if f.statuses:
+            q = q.where(Complaint.status.in_([st.value for st in f.statuses]))
+        if f.received_from:
+            q = q.where(Complaint.received_at >= datetime.combine(f.received_from, datetime.min.time()))
+        if f.received_to:
+            q = q.where(Complaint.received_at < datetime.combine(f.received_to + timedelta(days=1),
+                                                                 datetime.min.time()))
+        if f.purchase_from:
+            q = q.where(Complaint.purchase_date >= f.purchase_from)
+        if f.purchase_to:
+            q = q.where(Complaint.purchase_date <= f.purchase_to)
+        if f.text.strip():
+            like = f"%{f.text.strip()}%"
+            # Namerno IN (podupit), ne korelisani EXISTS: SQLite 3.51.1 (u sqlcipher3-wheels 0.5.7)
+            # za EXISTS sa IN uslovom nad složenim indeksom vraća duplirane redove.
+            item_match = Complaint.id.in_(select(ComplaintItem.complaint_id).where(
+                or_(ComplaintItem.name.ilike(like), ComplaintItem.code.ilike(like),
+                    ComplaintItem.serial_number.ilike(like))))
+            cust_match = Complaint.customer_id.in_(select(Customer.id).where(Customer.name.ilike(like)))
+            q = q.where(or_(Complaint.number_display.ilike(like), cust_match, item_match))
+        today = self.clock().date()
+        if f.overdue_only or f.due_within_days is not None:
+            limit = today - timedelta(days=1) if f.overdue_only else today + timedelta(days=f.due_within_days or 0)
+            lower = None if f.overdue_only else today
+            dq = Complaint.id.in_(select(ComplaintDeadline.complaint_id).where(
+                                ComplaintDeadline.fulfilled_at.is_(None),
+                                ComplaintDeadline.kind.in_(["odgovor", "resavanje"]),
+                                ComplaintDeadline.due_date <= limit,
+                                *([ComplaintDeadline.due_date >= lower] if lower else [])))
+            q = q.where(dq, Complaint.status.not_in([st.value for st in FINAL]))
+        with self.store.session() as s:
+            total = s.scalar(select(func.count()).select_from(q.subquery())) or 0
+            rows = list(s.scalars(q.order_by(Complaint.received_at.desc())
+                                  .offset((max(f.page, 1) - 1) * f.page_size).limit(f.page_size)))
+        return rows, total
+
+    def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
+                  store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:
+        base = SearchFilter(business_entity_id=business_entity_id, module=module, store_id=store_id,
+                            page_size=1)
+        def count(**kw: Any) -> int:
+            return self.search(ctx, SearchFilter(**{**base.__dict__, **kw}))[1]
+        return {
+            "ukupno": count(),
+            "nove": count(statuses=[Status.PRIMLJENA]),
+            "u_obradi": count(statuses=[Status.CEKA_PREGLED, Status.U_OBRADI, Status.CEKA_DOKUMENTACIJU,
+                                        Status.CEKA_IZJASNJENJE, Status.CEKA_REALIZACIJU]),
+            "prihvacene": count(statuses=[Status.PRIHVACENA, Status.DELIMICNO_PRIHVACENA]),
+            "odbijene": count(statuses=[Status.ODBIJENA]),
+            "istekao_rok": count(overdue_only=True),
+            "rok_uskoro": count(due_within_days=soon_days),
+            "zavrsene": count(statuses=[Status.REALIZOVANA, Status.ZATVORENA]),
+        }

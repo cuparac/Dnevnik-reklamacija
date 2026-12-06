@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_submodules
+
 ROOT = Path(SPECPATH).resolve().parents[1]
 APP = "DnevnikReklamacija"
 
@@ -10,12 +12,18 @@ datas = []
 fonts = ROOT / "src" / "reklamacije" / "assets" / "fonts"
 if fonts.exists():
     datas.append((str(fonts), "reklamacije/assets/fonts"))
+# Alembic učitava env.py i migracije kao izvorne fajlove – moraju biti u paketu kao podaci.
+migrations = ROOT / "src" / "reklamacije" / "infrastructure" / "database" / "migrations"
+for f in migrations.rglob("*"):
+    if f.is_file() and f.suffix in (".py", ".mako") and "__pycache__" not in f.parts:
+        datas.append((str(f), str(Path("reklamacije/infrastructure/database/migrations")
+                                  / f.parent.relative_to(migrations))))
 
 a = Analysis(
     [str(Path(SPECPATH) / "launcher.py")],
     pathex=[str(ROOT / "src")],
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=collect_submodules("alembic") + ["sqlcipher3.dbapi2", "logging.config"],
     excludes=["tkinter", "numpy", "pytest"],
     noarchive=False,
 )

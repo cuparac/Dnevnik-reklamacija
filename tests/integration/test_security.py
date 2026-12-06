@@ -1,0 +1,193 @@
+import os
+import uuid
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from conftest import PASSWORD
+from reklamacije.core.complaints.status import Status
+from reklamacije.core.errors import (
+    AuthenticationError, ConflictError, NotFound, PermissionDenied, ValidationError,
+)
+from reklamacije.core.security.permissions import Role, Scope
+from reklamacije.core.services.audit import AuditService
+from reklamacije.core.services.auth import AppSession
+from reklamacije.core.services.complaints import SearchFilter
+from reklamacije.core.services.org import EntityData, StoreData
+from reklamacije.infrastructure.database.models import Store
+
+from integration.test_complaints import b2c
+
+
+def second_tenant(world):
+    p, org = world.svc["platform"], world.svc["org"]
+    t2 = p.create_tenant(world.owner, "Firma B")
+    a2 = p.create_tenant_admin(world.owner, t2, "admin2", "Admin B", PASSWORD)
+    ctx2 = world.svc["auth"].context(a2, t2)
+    e2 = org.create_business_entity(ctx2, EntityData(name="Druga firma"))
+    s2 = org.create_store(ctx2, e2, StoreData(name="Radnja B"))
+    return t2, ctx2, e2, s2
+
+
+# ------------------------------------------------------------ vlasnik platforme
+def test_owner_created_only_once(world):
+    with pytest.raises(ConflictError):
+        world.svc["platform"].create_owner("drugi", "Drugi", PASSWORD)
+
+
+def test_owner_has_no_default_access_to_client_data(world):
+    r = b2c(world)
+    with pytest.raises(PermissionDenied):
+        world.svc["auth"].context(world.owner_id, world.tenant)
+    with pytest.raises(ValidationError):  # kontekst vlasnika nema firmu
+        world.svc["complaints"].search(world.owner, SearchFilter())
+    assert r.complaint_id
+
+
+def test_support_access_grant_is_view_only_and_time_limited(world):
+    r = b2c(world)
+    p, auth, svc = world.svc["platform"], world.svc["auth"], world.svc["complaints"]
+    with pytest.raises(PermissionDenied):  # vlasnik ne može sam sebi da odobri
+        p.grant_support_access(world.owner, world.owner_id, 2, "podrška")
+    gid = p.grant_support_access(world.admin, world.owner_id, 2, "provera greške")
+    sup = auth.context(world.owner_id, world.tenant)
+    assert svc.get(sup, r.complaint_id)["complaint"].id == r.complaint_id
+    assert svc.search(sup, SearchFilter())[1] == 1
+    with pytest.raises(PermissionDenied):
+        svc.change_status(sup, r.complaint_id, Status.U_OBRADI)
+    world.clock.advance(hours=3)
+    with pytest.raises(PermissionDenied):
+        auth.context(world.owner_id, world.tenant)
+    world.clock.advance(hours=-3)
+    p.revoke_support_access(world.admin, gid)
+    with pytest.raises(PermissionDenied):
+        auth.context(world.owner_id, world.tenant)
+
+
+def test_owner_cannot_be_deactivated(world):
+    with pytest.raises(PermissionDenied):
+        world.svc["users"].set_active(world.admin, world.owner_id, False)
+    with pytest.raises(PermissionDenied):
+        world.svc["users"].set_active(world.admin, world.admin_id, False)
+
+
+# ------------------------------------------------------------ izolacija firmi
+def test_tenant_isolation_in_services(world):
+    r = b2c(world)
+    t2, ctx2, e2, s2 = second_tenant(world)
+    svc = world.svc["complaints"]
+    with pytest.raises(NotFound):
+        svc.get(ctx2, r.complaint_id)
+    assert svc.search(ctx2, SearchFilter())[1] == 0
+    with pytest.raises(NotFound):  # prodavnica druge firme
+        b2c(world, store=s2)
+    with pytest.raises(PermissionDenied):  # korisnik nije član firme A
+        world.svc["auth"].context(ctx2.user_id, world.tenant)
+
+
+def test_composite_fk_rejects_mixing_tenants_in_db(world):
+    t2, ctx2, e2, s2 = second_tenant(world)
+    with world.store.session() as s:
+        with pytest.raises(IntegrityError):
+            with s.begin():
+                # prodavnica firme A pod pravnim licem firme B
+                s.add(Store(tenant_id=world.tenant, business_entity_id=e2, name="Mešavina"))
+
+
+# ------------------------------------------------------------ uloge i opseg
+def test_roles_and_store_scope(world):
+    users, auth, svc = world.svc["users"], world.svc["auth"], world.svc["complaints"]
+    ro = users.create_user(world.admin, "citalac", "Čitalac", PASSWORD, Role.READ_ONLY)
+    op = users.create_user(world.admin, "operater", "Operater", PASSWORD, Role.OPERATOR)
+    users.set_scopes(world.admin, op, [Scope(business_entity_id=world.entity, store_id=world.store_a,
+                                             module="B2C")])
+    r_a = b2c(world)
+    r_b = b2c(world, store=world.store_b)
+    ro_ctx, op_ctx = auth.context(ro, world.tenant), auth.context(op, world.tenant)
+    assert svc.search(ro_ctx, SearchFilter())[1] == 2
+    with pytest.raises(PermissionDenied):
+        svc.change_status(ro_ctx, r_a.complaint_id, Status.U_OBRADI)
+    # operater vidi i menja samo svoju prodavnicu
+    assert svc.search(op_ctx, SearchFilter())[1] == 1
+    svc.change_status(op_ctx, r_a.complaint_id, Status.U_OBRADI)
+    with pytest.raises(PermissionDenied):
+        svc.get(op_ctx, r_b.complaint_id)
+    with pytest.raises(PermissionDenied):  # odluka zahteva pravo odobravanja
+        svc.change_status(op_ctx, r_a.complaint_id, Status.PRIHVACENA)
+    with pytest.raises(PermissionDenied):
+        users.create_user(op_ctx, "x", "x", PASSWORD, Role.OPERATOR)
+
+
+# ------------------------------------------------------------ prijava i zaključavanje
+def test_login_lockout_and_unlock_after_timeout(world):
+    auth = world.svc["auth"]
+    assert auth.login("admin", PASSWORD) == world.admin_id
+    for _ in range(5):
+        with pytest.raises(AuthenticationError):
+            auth.login("admin", "pogresna-lozinka-1")
+    with pytest.raises(AuthenticationError, match="zaključan"):
+        auth.login("admin", PASSWORD)
+    world.clock.advance(minutes=16)
+    assert auth.login("admin", PASSWORD) == world.admin_id
+    with pytest.raises(AuthenticationError):
+        auth.login("nepostojeci", PASSWORD)
+
+
+def test_session_locks_after_inactivity(world):
+    auth = world.svc["auth"]
+    sess = AppSession(world.admin, world.clock())
+    assert not sess.is_locked(world.clock() + timedelta(minutes=9))
+    assert sess.is_locked(world.clock() + timedelta(minutes=10))
+    with pytest.raises(AuthenticationError):
+        sess.unlock(auth, "admin", "pogresna-lozinka-1", world.clock())
+    sess.unlock(auth, "admin", PASSWORD, world.clock())
+    assert not sess.locked
+
+
+# ------------------------------------------------------------ audit
+def test_audit_chain_detects_tampering(world, app_paths, keystore):
+    b2c(world)
+    audit = AuditService(world.store)
+    assert audit.verify_chain() == []
+    logs = audit.list_for_tenant(world.admin, world.tenant)
+    actions = {entry.action for entry in logs}
+    assert {"reklamacija.kreirana", "prodavnica.kreirana", "korisnik.kreiran"} <= actions
+    # zaobilaženjem trigera (direktno, van aplikacije) – lanac otkriva izmenu
+    with world.store.engine.begin() as c:
+        c.execute(text("DROP TRIGGER audit_logs_no_update"))
+        c.execute(text("UPDATE audit_logs SET action='izmenjeno' WHERE seq = 2"))
+    assert audit.verify_chain()
+
+
+def test_no_personal_data_in_audit_or_logs(world, app_paths):
+    import logging
+
+    b2c(world)
+    for h in logging.getLogger("reklamacije").handlers:
+        h.flush()
+    with world.store.engine.connect() as c:
+        details = " ".join(str(r[0]) for r in c.execute(text("SELECT details FROM audit_logs")))
+    assert "Petrović" not in details and "060111222" not in details
+    for f in app_paths.logs.glob("*.log*"):
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        assert "Petrović" not in content and PASSWORD not in content
+
+
+@pytest.mark.skipif(os.environ.get("DNEVNIK_TEST_KEYCHAIN") != "1", reason="samo uz DNEVNIK_TEST_KEYCHAIN=1")
+def test_macos_keychain_roundtrip():
+    from reklamacije.infrastructure.security.keystore import KeyStoreError, MacKeychainKeyStore
+
+    ks = MacKeychainKeyStore(service="rs.mj.dnevnikreklamacija.test")
+    name = f"test-{uuid.uuid4().hex[:8]}"
+    try:
+        ks.put(name, b"k" * 32)
+        assert ks.get(name) == b"k" * 32
+        with pytest.raises(KeyStoreError):  # postojeći ključ se nikad ne prepisuje
+            ks.put(name, b"z" * 32)
+        assert ks.get(name) == b"k" * 32
+    finally:
+        ks.delete(name)
+    assert ks.get(name) is None
+

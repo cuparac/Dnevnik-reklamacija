@@ -1,0 +1,198 @@
+"""Pravna lica, prodavnice i podešavanja numeracije."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, fields
+from datetime import date
+
+from sqlalchemy import select
+
+from reklamacije.core.errors import NotFound, ValidationError
+from reklamacije.core.numbering.format import validate_pattern
+from reklamacije.core.security.permissions import Action, AuthContext
+from reklamacije.core.services import audit, numbering
+from reklamacije.core.services.base import ServiceBase
+from reklamacije.infrastructure.database.models import BusinessEntity, NumberingSequence, Store
+
+
+@dataclass
+class EntityData:
+    name: str
+    full_name: str = ""
+    pib: str = ""
+    maticni_broj: str = ""
+    address: str = ""
+    city: str = ""
+    postal_code: str = ""
+    phone: str = ""
+    email: str = ""
+    website: str = ""
+    responsible_person: str = ""
+
+
+@dataclass
+class StoreData:
+    name: str
+    code: str = ""
+    address: str = ""
+    city: str = ""
+    postal_code: str = ""
+    phone: str = ""
+    email: str = ""
+    responsible_person: str = ""
+
+
+@dataclass
+class NumberingSettings:
+    pattern: str = "{broj}"
+    prefix: str = ""
+    suffix: str = ""
+    digits: int = 0
+    start_number: int = 1
+    next_number: int | None = None  # None = ne menja se
+    yearly_reset: bool = False
+
+
+def _validate_entity(d: EntityData) -> None:
+    if not d.name.strip():
+        raise ValidationError("Naziv firme je obavezan.")
+    if d.pib and not (d.pib.isdigit() and len(d.pib) == 9):
+        raise ValidationError("PIB mora imati tačno 9 cifara.")
+    if d.maticni_broj and not (d.maticni_broj.isdigit() and len(d.maticni_broj) == 8):
+        raise ValidationError("Matični broj mora imati tačno 8 cifara.")
+
+
+def _as_dict(obj: object) -> dict[str, object]:
+    return {f.name: getattr(obj, f.name) for f in fields(obj)}  # type: ignore[arg-type]
+
+
+class OrgService(ServiceBase):
+    def _tid(self, ctx: AuthContext) -> uuid.UUID:
+        if ctx.tenant_id is None:
+            raise ValidationError("Izaberite firmu.")
+        ctx.require(Action.MANAGE_ORG)
+        return ctx.tenant_id
+
+    def create_business_entity(self, ctx: AuthContext, data: EntityData) -> uuid.UUID:
+        tid = self._tid(ctx)
+        _validate_entity(data)
+        with self.store.session() as s, s.begin():
+            e = BusinessEntity(tenant_id=tid, created_by=ctx.user_id, **_as_dict(data))
+            s.add(e)
+            s.flush()
+            s.add(NumberingSequence(tenant_id=tid, business_entity_id=e.id, store_id=None,
+                                    module="B2B", created_by=ctx.user_id))
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.kreirano", object_type="business_entity", object_id=e.id)
+            return e.id
+
+    def update_business_entity(self, ctx: AuthContext, entity_id: uuid.UUID, data: EntityData) -> None:
+        tid = self._tid(ctx)
+        _validate_entity(data)
+        with self.store.session() as s, s.begin():
+            e = self._entity(s, tid, entity_id)
+            for k, v in _as_dict(data).items():
+                setattr(e, k, v)
+            e.updated_by, e.version = ctx.user_id, e.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.izmenjeno", object_type="business_entity", object_id=e.id)
+
+    def archive_business_entity(self, ctx: AuthContext, entity_id: uuid.UUID) -> None:
+        tid = self._tid(ctx)
+        with self.store.session() as s, s.begin():
+            e = self._entity(s, tid, entity_id)
+            e.archived_at = self.clock()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.arhivirano", object_type="business_entity", object_id=e.id)
+
+    def _entity(self, s, tid: uuid.UUID, entity_id: uuid.UUID) -> BusinessEntity:  # noqa: ANN001
+        e = s.get(BusinessEntity, entity_id)
+        if e is None or e.tenant_id != tid:
+            raise NotFound("Pravno lice nije pronađeno.")
+        return e
+
+    def list_business_entities(self, ctx: AuthContext) -> list[BusinessEntity]:
+        if ctx.tenant_id is None:
+            return []
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            return list(s.scalars(select(BusinessEntity).where(
+                BusinessEntity.tenant_id == ctx.tenant_id, BusinessEntity.archived_at.is_(None))
+                .order_by(BusinessEntity.name)))
+
+    def create_store(self, ctx: AuthContext, entity_id: uuid.UUID, data: StoreData,
+                     numbering_settings: NumberingSettings | None = None) -> uuid.UUID:
+        tid = self._tid(ctx)
+        if not data.name.strip():
+            raise ValidationError("Naziv prodavnice je obavezan.")
+        ns = numbering_settings or NumberingSettings()
+        validate_pattern(ns.pattern)
+        with self.store.session() as s, s.begin():
+            self._entity(s, tid, entity_id)
+            st = Store(tenant_id=tid, business_entity_id=entity_id, created_by=ctx.user_id, **_as_dict(data))
+            s.add(st)
+            s.flush()
+            start = max(1, ns.start_number)
+            s.add(NumberingSequence(tenant_id=tid, business_entity_id=entity_id, store_id=st.id,
+                                    module="B2C", pattern=ns.pattern, prefix=ns.prefix,
+                                    suffix=ns.suffix, digits=ns.digits, start_number=start,
+                                    next_number=ns.next_number or start, yearly_reset=ns.yearly_reset,
+                                    created_by=ctx.user_id))
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="prodavnica.kreirana", object_type="store", object_id=st.id)
+            return st.id
+
+    def update_store(self, ctx: AuthContext, store_id: uuid.UUID, data: StoreData,
+                     active: bool = True) -> None:
+        """Izmena ne menja već evidentirane reklamacije (one čuvaju snimak podataka)."""
+        tid = self._tid(ctx)
+        with self.store.session() as s, s.begin():
+            st = s.get(Store, store_id)
+            if st is None or st.tenant_id != tid:
+                raise NotFound("Prodavnica nije pronađena.")
+            for k, v in _as_dict(data).items():
+                setattr(st, k, v)
+            st.is_active, st.updated_by, st.version = active, ctx.user_id, st.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="prodavnica.izmenjena", object_type="store", object_id=st.id)
+
+    def list_stores(self, ctx: AuthContext, entity_id: uuid.UUID) -> list[Store]:
+        if ctx.tenant_id is None:
+            return []
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            return list(s.scalars(select(Store).where(Store.tenant_id == ctx.tenant_id,
+                                                      Store.business_entity_id == entity_id)
+                                  .order_by(Store.name)))
+
+    def set_numbering(self, ctx: AuthContext, sequence_id: uuid.UUID, ns: NumberingSettings,
+                      today: date | None = None) -> None:
+        tid = self._tid(ctx)
+        validate_pattern(ns.pattern)
+        if ns.digits < 0 or ns.digits > 10 or ns.start_number < 1:
+            raise ValidationError("Neispravna podešavanja numeracije.")
+        year = (today or self.clock().date()).year
+        with self.store.session() as s, s.begin():
+            seq = s.get(NumberingSequence, sequence_id)
+            if seq is None or seq.tenant_id != tid:
+                raise NotFound("Numeracija nije pronađena.")
+            if ns.next_number is not None:
+                used = numbering.max_used(s, seq.id, year if seq.yearly_reset else None)
+                if ns.next_number <= used:
+                    raise ValidationError(
+                        f"Sledeći broj mora biti veći od poslednjeg iskorišćenog ({used}). "
+                        "Već dodeljeni brojevi se ne mogu ponovo koristiti.")
+                seq.next_number = ns.next_number
+                seq.current_year = year  # ručno podešen broj važi za tekuću godinu
+            seq.pattern, seq.prefix, seq.suffix, seq.digits = ns.pattern, ns.prefix, ns.suffix, ns.digits
+            seq.start_number, seq.yearly_reset, seq.updated_by = ns.start_number, ns.yearly_reset, ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="numeracija.izmenjena", object_type="numbering_sequence",
+                         object_id=seq.id, details={"sledeci": seq.next_number, "format": ns.pattern})
+
+    def sequence_of(self, ctx: AuthContext, module: str, entity_id: uuid.UUID,
+                    store_id: uuid.UUID | None = None) -> NumberingSequence:
+        tid = self._tid(ctx)
+        with self.store.session() as s:
+            return numbering.sequence_for(s, tid, module, entity_id, store_id)

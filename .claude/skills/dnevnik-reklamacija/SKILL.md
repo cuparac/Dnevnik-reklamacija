@@ -61,6 +61,7 @@ openpyxl 3.1.5; PyInstaller 6.22.3; pytest 9.2.0. Upravljanje: `uv` + `uv.lock`.
 Svaka nova zavisnost mora imati binarni paket (wheel) za **svih 5** arhitektura – proveri
 na PyPI pre predloga. `cryptography` je isključena (nema Win x86 ni macOS Intel).
 Enkripcija: `sqlcipher3-wheels` za bazu i za zasebnu bazu priloga (ADR-006, odobreno).
+U pretrazi ne koristiti korelisani `EXISTS` – greška u SQLite 3.51.1 (ADR-016).
 Budućnost (ne raditi sada): FastAPI + PostgreSQL (RLS), Flutter mobilna aplikacija preko API-ja.
 wxPython se nikad ne pokreće na mobilnim uređajima.
 
@@ -164,14 +165,15 @@ THIRD-PARTY-NOTICES.
 ## 10. Faze (ne preskakati)
 
 1. Analiza i tehnički prototip – **završeno na macOS-u**; Windows build-ovi samo pripremljeni.
-2. Baza i poslovna logika (počinje istraživanjem propisa).
+2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
 3. Desktop interfejs. 4. Dokumenti i izveštaji. 5. Portable za svih 5 platformi.
 6. Završna provera.
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
 Odobreno 06.12.2026: ADR-002 (struktura), ADR-006 (SQLCipher baza + zasebna SQLCipher baza
 priloga, ključ u DPAPI/Keychain), ADR-011 (lokalni režim bez servera = pun unos), ADR-013 (Noto Sans),
-ADR-014 (Pyright).
+ADR-014 (Pyright). Faza 2 (tehničke, u okviru arhitekture): ADR-015 servisni sloj,
+ADR-016 SQLite 3.51.1, ADR-017 rezervne kopije.
 
 ## 11. Radni postupak
 

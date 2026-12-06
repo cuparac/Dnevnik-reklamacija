@@ -1,0 +1,130 @@
+import sqlite3
+
+import pytest
+from sqlalchemy import text
+
+from reklamacije.infrastructure.database import migrate
+from reklamacije.infrastructure.database.datastore import (
+    CorruptedDatabaseError, DataState, DataStore, DataStoreError, WrongKeyError,
+)
+from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
+
+def test_first_run_creates_encrypted_db_and_seeds(store, app_paths):
+    assert not app_paths.database_file.read_bytes()[:16].startswith(b"SQLite format")
+    assert not store.attachments_file.read_bytes()[:16].startswith(b"SQLite format")
+    with pytest.raises(sqlite3.DatabaseError):  # običan SQLite ne može da je pročita
+        with sqlite3.connect(app_paths.database_file) as c:
+            c.execute("SELECT * FROM sqlite_master").fetchall()
+    assert store.engine is not None
+    with store.engine.connect() as c:
+        assert c.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+        assert c.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+        codes = {r[0] for r in c.execute(text("SELECT code FROM legal_rules"))}
+        assert {"ZZP2026_ODGOVOR", "ZZP2026_RESAVANJE", "ZZP2026_IZJASNJENJE"} <= codes
+        assert c.execute(text("SELECT count(*) FROM roles")).scalar() == 4
+    assert migrate.current_revision(store.engine) == migrate.head_revision()
+
+
+def test_states_reopen_and_recovery_key(app_paths):
+    ks = MemoryKeyStore()
+    ds = DataStore(app_paths, ks)
+    assert ds.state() is DataState.NEW
+    recovery = ds.create_new()
+    with ds.session() as s, s.begin():
+        s.execute(text("INSERT INTO app_meta(key, value) VALUES ('test', 'sacuvano')"))
+    ds.close()
+    with pytest.raises(DataStoreError):
+        ds.create_new()  # nikad nova baza preko postojeće
+
+    ds2 = DataStore(app_paths, ks)
+    assert ds2.state() is DataState.READY
+    ds2.open()
+    with ds2.session() as s:
+        assert s.execute(text("SELECT value FROM app_meta WHERE key='test'")).scalar() == "sacuvano"
+    ds2.close()
+
+    # drugi računar: ključa nema u skladištu
+    other = MemoryKeyStore()
+    ds3 = DataStore(app_paths, other)
+    assert ds3.state() is DataState.KEY_MISSING
+    with pytest.raises(DataStoreError):
+        ds3.open()
+    with pytest.raises(WrongKeyError):
+        ds3.open_with_recovery_key("00" * 32)
+    assert other.get(ds3.key_name) is None  # pogrešan ključ se ne upisuje
+    ds3.open_with_recovery_key(recovery)
+    assert other.get(ds3.key_name) is not None
+    ds3.close()
+
+
+def test_corrupted_db_is_quarantined_not_overwritten(app_paths):
+    ks = MemoryKeyStore()
+    ds = DataStore(app_paths, ks)
+    ds.create_new()
+    ds.close()
+    db = app_paths.database_file
+    for f in app_paths.database_dir.glob("reklamacije.db-*"):
+        f.unlink()
+    raw = bytearray(db.read_bytes())
+    for i in range(8192, min(len(raw), 8192 + 4096)):
+        raw[i] ^= 0xFF  # oštećenje druge stranice
+    db.write_bytes(bytes(raw))
+    before = db.read_bytes()
+    with pytest.raises(CorruptedDatabaseError) as exc:
+        DataStore(app_paths, ks).open()
+    assert db.read_bytes() == before  # original netaknut
+    assert (exc.value.quarantine / "reklamacije.db").read_bytes() == before
+
+
+def test_audit_and_history_are_append_only(world):
+    with world.store.engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM audit_logs")).scalar() > 0
+        for sql in ("UPDATE audit_logs SET action='x'", "DELETE FROM audit_logs"):
+            with pytest.raises(Exception, match="(?i)audit|nije dozvoljen|izmen|bris"):
+                c.execute(text(sql))
+            c.rollback()
+
+
+def test_newer_db_revision_is_refused(store, app_paths, keystore):
+    with store.engine.begin() as c:
+        c.execute(text("UPDATE alembic_version SET version_num='ffffnovija'"))
+    store.close()
+    ds = DataStore(app_paths, keystore)
+    with pytest.raises(migrate.MigrationError, match="novijom verzijom"):
+        ds.open()
+
+
+def test_failed_migration_keeps_original(store, app_paths, keystore, monkeypatch):
+    with store.session() as s, s.begin():
+        s.execute(text("INSERT INTO app_meta(key, value) VALUES ('test', 'original')"))
+    with store.engine.begin() as c:  # simulacija starije baze
+        c.execute(text("UPDATE alembic_version SET version_num='0001'"))
+    store.close()
+
+    def boom(*a, **k):
+        raise RuntimeError("simulirana greška migracije")
+
+    monkeypatch.setattr(migrate, "head_revision", lambda: "0002")
+    monkeypatch.setattr(migrate, "is_known_revision", lambda rev: True)
+    monkeypatch.setattr(migrate.command, "upgrade", boom)
+    ds = DataStore(app_paths, keystore)
+    with pytest.raises(migrate.MigrationError, match="Originalna baza je vraćena"):
+        ds.open()
+    assert list((app_paths.database_dir / "dijagnostika").glob("neuspela-migracija-*"))
+    assert list(app_paths.backups.glob("pre-migracije-0001-*"))
+    monkeypatch.undo()
+    ds = DataStore(app_paths, keystore)
+    ds.open()
+    with ds.session() as s:
+        assert s.execute(text("SELECT value FROM app_meta WHERE key='test'")).scalar() == "original"
+    ds.close()
+
+
+def test_memory_keystore():
+    ks = MemoryKeyStore()
+    assert ks.get("a") is None
+    ks.put("a", b"x" * 32)
+    assert ks.get("a") == b"x" * 32
+    ks.delete("a")
+    assert ks.get("a") is None

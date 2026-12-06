@@ -1,4 +1,4 @@
-"""Pokretanje bez GUI-ja: putanje, logovanje, baza. Koriste ga GUI i smoke test."""
+"""Pokretanje bez GUI-ja: putanje, logovanje, skladište ključeva, baza. Koriste ga GUI i smoke test."""
 
 from __future__ import annotations
 
@@ -6,13 +6,11 @@ import logging
 import logging.handlers
 from dataclasses import dataclass
 
-from sqlalchemy import Engine
-
 from reklamacije import __version__
-from reklamacije.infrastructure.database.engine import integrity_check, make_engine
-from reklamacije.infrastructure.database.meta import initialize
+from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.diagnostics import DiskStatus, disk_status
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+from reklamacije.infrastructure.security.keystore import KeyStore, default_keystore
 
 log = logging.getLogger("reklamacije")
 
@@ -20,9 +18,8 @@ log = logging.getLogger("reklamacije")
 @dataclass
 class AppContext:
     paths: AppPaths
-    engine: Engine
-    meta: dict[str, str]
-    integrity: str
+    store: DataStore
+    state: DataState
     disk: DiskStatus
 
 
@@ -39,16 +36,16 @@ def setup_logging(paths: AppPaths) -> None:
     root.setLevel(logging.INFO)
 
 
-def bootstrap(paths: AppPaths | None = None) -> AppContext:
+def bootstrap(paths: AppPaths | None = None, keystore: KeyStore | None = None) -> AppContext:
+    """Priprema okruženje; bazu NE otvara – to radi GUI prema stanju (NEW / READY / KEY_MISSING).
+
+    Prvo pokretanje (NEW) mora proći kroz GUI jer korisnik mora da vidi i sačuva ključ za oporavak.
+    """
     paths = ensure_layout(paths)
     setup_logging(paths)
     log.info("Pokretanje verzije %s", __version__)
-    engine = make_engine(paths.database_file)
-    meta = initialize(engine)
-    result = integrity_check(engine)
-    if result != "ok":
-        log.error("Provera integriteta baze nije uspela: %s", result)
+    store = DataStore(paths, keystore or default_keystore(paths.config))
     disk = disk_status(paths.root)
     if disk.low:
         log.warning("Malo slobodnog prostora na disku: %.2f GB", disk.free_gb)
-    return AppContext(paths=paths, engine=engine, meta=meta, integrity=result, disk=disk)
+    return AppContext(paths=paths, store=store, state=store.state(), disk=disk)
