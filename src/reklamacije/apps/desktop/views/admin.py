@@ -1,0 +1,261 @@
+"""Administracija: pravna lica i prodavnice, korisnici i ovlašćenja, poslovni partneri."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import wx
+
+from reklamacije.apps.desktop import admin_dialogs as ad
+from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.presenters import ROLE_LABELS
+from reklamacije.apps.desktop.state import AppState
+from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_info
+from reklamacije.core.security.permissions import Action, Role, Scope
+from reklamacije.core.services.users import UserRow
+
+
+def _toolbar(parent: wx.Window, items: list[tuple[str, Callable[[wx.CommandEvent], None]]]) -> wx.BoxSizer:
+    s = wx.BoxSizer(wx.HORIZONTAL)
+    for label, handler in items:
+        s.Add(button(parent, label, handler), 0, wx.RIGHT, 6)
+    return s
+
+
+class OrganizationView(wx.Panel):
+    def __init__(self, parent: wx.Window, state: AppState, on_changed: Callable[[], None]) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        self.state, self.on_changed = state, on_changed
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, _("Organizacija")), 0, wx.ALL, 18)
+        s.Add(theme.heading(self, _("Pravna lica"), 13), 0, wx.LEFT, 18)
+        self.entities = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Matični broj"), 110),
+                                          (_("Mesto"), 140), (_("Logo"), 60)])
+        self.entities.SetMinSize(wx.Size(-1, 150))
+        self.entities.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda _e: self._load_stores())
+        self.entities.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_entity(None))
+        s.Add(self.entities, 0, wx.EXPAND | wx.ALL, 18)
+        s.Add(_toolbar(self, [(_("Novo pravno lice…"), self._new_entity), (_("Izmeni…"), self._edit_entity),
+                              (_("B2B numeracija…"), self._b2b_numbering), (_("Arhiviraj"), self._archive)]),
+              0, wx.LEFT, 18)
+        self.stores_title = theme.heading(self, _("Prodavnice"), 13)
+        s.Add(self.stores_title, 0, wx.LEFT | wx.TOP, 18)
+        self.stores = SimpleList(self, [(_("Naziv"), 220), (_("Oznaka"), 80), (_("Adresa"), 220), (_("Mesto"), 130),
+                                        (_("Status"), 90)])
+        self.stores.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_store(None))
+        s.Add(self.stores, 1, wx.EXPAND | wx.ALL, 18)
+        s.Add(_toolbar(self, [(_("Nova prodavnica…"), self._new_store),
+                              (_("Izmeni prodavnicu i numeraciju…"), self._edit_store)]), 0, wx.LEFT | wx.BOTTOM, 18)
+        self.SetSizer(s)
+
+    def refresh_all(self) -> None:
+        ents = run_action(self, lambda: self.state.org.list_business_entities(self.state.user)) or []
+        self.entities.set_rows([(e, [e.name, e.pib, e.maticni_broj, e.city, "da" if e.logo_ref else ""]) for e in ents])
+        if ents:
+            self.entities.Select(0)
+        self._load_stores()
+
+    def _entity(self):  # noqa: ANN202
+        e = self.entities.selected()
+        if e is None:
+            show_info(self, _("Izaberite pravno lice."))
+        return e
+
+    def _load_stores(self) -> None:
+        e = self.entities.selected()
+        stores = (run_action(self, lambda: self.state.org.list_stores(self.state.user, e.id)) or []) if e else []
+        self.stores_title.SetLabel(_(f"Prodavnice – {e.name}") if e else _("Prodavnice"))
+        self.stores.set_rows([(st, [st.name, st.code, st.address, st.city, "aktivna" if st.is_active else "neaktivna"])
+                              for st in stores])
+
+    def _run(self, dlg: wx.Dialog) -> None:
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+            self.on_changed()
+        dlg.Destroy()
+
+    def _new_entity(self, _evt: wx.CommandEvent) -> None:
+        self._run(ad.EntityDialog(self, self.state))
+
+    def _edit_entity(self, _evt: wx.CommandEvent | None) -> None:
+        e = self._entity()
+        if e is not None:
+            self._run(ad.EntityDialog(self, self.state, e))
+
+    def _b2b_numbering(self, _evt: wx.CommandEvent) -> None:
+        e = self._entity()
+        if e is not None:
+            self._run(ad.B2BNumberingDialog(self, self.state, e))
+
+    def _archive(self, _evt: wx.CommandEvent) -> None:
+        e = self._entity()
+        if e is not None and confirm(self, _(f"Arhivirati pravno lice „{e.name}“? Postojeće reklamacije ostaju "
+                                             "sačuvane, ali se pravno lice više ne nudi za unos.")):
+            run_action(self, lambda: self.state.org.archive_business_entity(self.state.user, e.id))
+            self.refresh_all()
+            self.on_changed()
+
+    def _new_store(self, _evt: wx.CommandEvent) -> None:
+        e = self._entity()
+        if e is not None:
+            self._run(ad.StoreDialog(self, self.state, e.id))
+
+    def _edit_store(self, _evt: wx.CommandEvent | None) -> None:
+        e, st = self.entities.selected(), self.stores.selected()
+        if e is None or st is None:
+            show_info(self, _("Izaberite prodavnicu."))
+            return
+        self._run(ad.StoreDialog(self, self.state, e.id, st))
+
+
+def describe_scopes(state: AppState, scopes: tuple[Scope, ...]) -> str:
+    if not scopes:
+        return _("cela firma")
+    names = {e.id: e.name for e in state.org.list_business_entities(state.user)}
+    parts = []
+    for sc in scopes:
+        p = [names.get(sc.business_entity_id, "?") if sc.business_entity_id else _("sva pravna lica")]
+        if sc.store_id:
+            try:
+                p.append(state.org.get_store(state.user, sc.store_id).name)
+            except Exception:  # noqa: BLE001
+                p.append("?")
+        if sc.module:
+            p.append(sc.module)
+        parts.append(" / ".join(p))
+    return "; ".join(parts)
+
+
+class UsersView(wx.Panel):
+    def __init__(self, parent: wx.Window, state: AppState) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        self.state = state
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, _("Korisnici i ovlašćenja")), 0, wx.ALL, 18)
+        self.list = SimpleList(self, [(_("Ime i prezime"), 200), (_("Korisničko ime"), 140), (_("Uloga"), 160),
+                                      (_("Status"), 90), (_("Opseg"), 360)])
+        s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
+        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Promeni ulogu…"), self._role),
+                              (_("Dodaj opseg…"), self._add_scope), (_("Cela firma"), self._clear_scopes),
+                              (_("Nova lozinka…"), self._reset), (_("Aktiviraj / deaktiviraj"), self._toggle)]),
+              0, wx.ALL, 18)
+        s.Add(theme.muted(self, _("Bez opsega korisnik vidi celu firmu u okviru svoje uloge. Sa opsegom vidi samo\n"
+                                  "navedena pravna lica / prodavnice / module.")), 0, wx.LEFT | wx.BOTTOM, 18)
+        self.SetSizer(s)
+
+    def refresh_all(self) -> None:
+        rows: list[UserRow] = run_action(self, lambda: self.state.users.list_users(self.state.user)) or []
+        self.list.set_rows([(r, [r.display_name, r.username, ROLE_LABELS[r.role],
+                                 "aktivan" if r.active else "neaktivan", describe_scopes(self.state, r.scopes)])
+                            for r in rows])
+
+    def _sel(self) -> UserRow | None:
+        r = self.list.selected()
+        if r is None:
+            show_info(self, _("Izaberite korisnika."))
+        return r
+
+    def _new(self, _evt: wx.CommandEvent) -> None:
+        dlg = ad.UserDialog(self, self.state)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _role(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None:
+            return
+        roles = list(Role)
+        dlg = wx.SingleChoiceDialog(self, _(f"Uloga za korisnika {r.display_name}:"), _("Uloga"),
+                                    [ROLE_LABELS[x] for x in roles])
+        dlg.SetSelection(roles.index(r.role))
+        if dlg.ShowModal() == wx.ID_OK:
+            run_action(self, lambda: self.state.users.change_role(self.state.user, r.user_id,
+                                                                  roles[dlg.GetSelection()]))
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _add_scope(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None:
+            return
+        dlg = ad.ScopeDialog(self, self.state)
+        if dlg.ShowModal() == wx.ID_OK and dlg.scope is not None:
+            run_action(self, lambda: self.state.users.set_scopes(self.state.user, r.user_id,
+                                                                 [*r.scopes, dlg.scope]))  # type: ignore[list-item]
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _clear_scopes(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is not None and confirm(self, _(f"Ukloniti ograničenja opsega za {r.display_name}? Korisnik će "
+                                             "videti celu firmu u okviru svoje uloge.")):
+            run_action(self, lambda: self.state.users.set_scopes(self.state.user, r.user_id, []))
+            self.refresh_all()
+
+    def _reset(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None:
+            return
+        dlg = wx.PasswordEntryDialog(self, _(f"Nova lozinka za {r.display_name}:"), _("Nova lozinka"))
+        if dlg.ShowModal() == wx.ID_OK:
+            pwd = dlg.GetValue()
+            if run_action(self, lambda: self.state.users.reset_password(self.state.user, r.user_id, pwd)) is None:
+                pass
+            else:
+                show_info(self, _("Lozinka je postavljena."))
+        dlg.Destroy()
+
+    def _toggle(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is not None:
+            run_action(self, lambda: self.state.users.set_active(self.state.user, r.user_id, not r.active))
+            self.refresh_all()
+
+
+class PartnersView(wx.Panel):
+    def __init__(self, parent: wx.Window, state: AppState) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        self.state = state
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, _("Poslovni partneri (B2B)")), 0, wx.ALL, 18)
+        self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
+        self.search.SetDescriptiveText(_("Naziv ili PIB…"))
+        self.search.Bind(wx.EVT_TEXT_ENTER, lambda _e: self.refresh_all())
+        s.Add(self.search, 0, wx.LEFT | wx.BOTTOM, 18)
+        self.list = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Mesto"), 130), (_("Kontakt"), 160),
+                                      (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100)])
+        self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
+        s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
+        self.toolbar = _toolbar(self, [(_("Novi partner…"), self._new), (_("Izmeni…"), self._edit)])
+        s.Add(self.toolbar, 0, wx.ALL, 18)
+        self.SetSizer(s)
+
+    def refresh_all(self) -> None:
+        rows = run_action(self, lambda: self.state.catalog.search_partners(self.state.user, self.search.GetValue(),
+                                                                          limit=1000)) or []
+        self.list.set_rows([(p, [p.name, p.pib, p.city, p.contact_person, str(p.agreed_response_days or ""),
+                                 str(p.agreed_resolution_days or "")]) for p in rows])
+
+    def _new(self, _evt: wx.CommandEvent) -> None:
+        if not self.state.can(Action.CREATE):
+            show_info(self, _("Nemate pravo unosa."))
+            return
+        dlg = ad.PartnerDialog(self, self.state)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _edit(self, _evt: wx.CommandEvent | None) -> None:
+        p = self.list.selected()
+        if p is None:
+            show_info(self, _("Izaberite partnera."))
+            return
+        dlg = ad.PartnerDialog(self, self.state, p)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()

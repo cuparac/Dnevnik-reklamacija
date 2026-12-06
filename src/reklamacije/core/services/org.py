@@ -98,6 +98,51 @@ class OrgService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="pravno_lice.izmenjeno", object_type="business_entity", object_id=e.id)
 
+    def set_logo(self, ctx: AuthContext, entity_id: uuid.UUID, data: bytes | None) -> None:
+        """Logo za dokumente (PNG ili JPEG, najviše 2 MB). ``None`` uklanja logo."""
+        tid = self._tid(ctx)
+        ref = None
+        if data is not None:
+            if len(data) > 2 * 1024 * 1024:
+                raise ValidationError("Logo može imati najviše 2 MB.")
+            if not (data.startswith(b"\x89PNG\r\n\x1a\n") or data.startswith(b"\xff\xd8\xff")):
+                raise ValidationError("Logo mora biti slika u PNG ili JPEG formatu.")
+            ref = self.blobs.put(data)[0].hex
+        with self.store.session() as s, s.begin():
+            e = self._entity(s, tid, entity_id)
+            e.logo_ref, e.updated_by, e.version = ref, ctx.user_id, e.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.logo" if ref else "pravno_lice.logo_uklonjen",
+                         object_type="business_entity", object_id=e.id)
+
+    def get_logo(self, ctx: AuthContext, entity_id: uuid.UUID) -> bytes | None:
+        if ctx.tenant_id is None:
+            return None
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            e = s.get(BusinessEntity, entity_id)
+            if e is None or e.tenant_id != ctx.tenant_id or not e.logo_ref:
+                return None
+            ref = e.logo_ref
+        return self.blobs.get(uuid.UUID(ref))
+
+    def get_business_entity(self, ctx: AuthContext, entity_id: uuid.UUID) -> BusinessEntity:
+        if ctx.tenant_id is None:
+            raise ValidationError("Izaberite firmu.")
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            return self._entity(s, ctx.tenant_id, entity_id)
+
+    def get_store(self, ctx: AuthContext, store_id: uuid.UUID) -> Store:
+        if ctx.tenant_id is None:
+            raise ValidationError("Izaberite firmu.")
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            st = s.get(Store, store_id)
+            if st is None or st.tenant_id != ctx.tenant_id:
+                raise NotFound("Prodavnica nije pronađena.")
+            return st
+
     def archive_business_entity(self, ctx: AuthContext, entity_id: uuid.UUID) -> None:
         tid = self._tid(ctx)
         with self.store.session() as s, s.begin():

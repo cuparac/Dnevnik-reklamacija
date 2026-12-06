@@ -3,16 +3,27 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import exists, select
 
-from reklamacije.core.errors import ConflictError, NotFound, PermissionDenied
+from reklamacije.core.errors import AuthenticationError, ConflictError, NotFound, PermissionDenied
 from reklamacije.core.security.permissions import Action, AuthContext, Role, Scope
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
 from reklamacije.infrastructure.database.models import TenantUser, User, UserPermission
-from reklamacije.infrastructure.security.passwords import hash_password, validate_password
+from reklamacije.infrastructure.security.passwords import hash_password, validate_password, verify_password
+
+
+@dataclass(frozen=True)
+class UserRow:
+    user_id: uuid.UUID
+    username: str
+    display_name: str
+    role: Role
+    active: bool
+    scopes: tuple[Scope, ...]
 
 
 class UserService(ServiceBase):
@@ -81,3 +92,46 @@ class UserService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="korisnik.aktiviran" if active else "korisnik.deaktiviran",
                          object_type="user", object_id=user_id)
+
+
+    def list_users(self, ctx: AuthContext) -> list[UserRow]:
+        tid = self._admin(ctx)
+        with self.store.session() as s:
+            rows = s.execute(select(TenantUser, User).join(User, User.id == TenantUser.user_id)
+                             .where(TenantUser.tenant_id == tid).order_by(User.display_name)).all()
+            out = []
+            for tu, u in rows:
+                scopes = tuple(Scope(p.business_entity_id, p.store_id, p.module) for p in s.scalars(
+                    select(UserPermission).where(UserPermission.tenant_user_id == tu.id,
+                                                 UserPermission.deleted_at.is_(None))))
+                out.append(UserRow(u.id, u.username, u.display_name, Role(tu.role_code),
+                                   tu.is_active and u.is_active, scopes))
+            return out
+
+    def reset_password(self, ctx: AuthContext, user_id: uuid.UUID, new_password: str) -> None:
+        """Administrator firme postavlja novu lozinku korisniku svoje firme."""
+        tid = self._admin(ctx)
+        validate_password(new_password)
+        with self.store.session() as s, s.begin():
+            self._membership(s, tid, user_id)
+            u = s.get(User, user_id)
+            if u is None or u.is_platform_owner:
+                raise PermissionDenied("Lozinka ovog naloga se ne menja kroz administraciju firme.")
+            u.password_hash, u.failed_logins, u.locked_until = hash_password(new_password), 0, None
+            u.updated_by = ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="korisnik.lozinka_postavljena", object_type="user", object_id=user_id)
+
+    def change_own_password(self, ctx: AuthContext, old_password: str, new_password: str) -> None:
+        validate_password(new_password)
+        with self.store.session() as s:
+            u = s.get(User, ctx.user_id)
+            ok = u is not None and verify_password(old_password, u.password_hash)
+        if not ok:
+            raise AuthenticationError("Trenutna lozinka nije ispravna.")
+        with self.store.session() as s, s.begin():
+            u = s.get(User, ctx.user_id)
+            assert u is not None
+            u.password_hash, u.updated_by = hash_password(new_password), ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=ctx.tenant_id,
+                         action="korisnik.lozinka_promenjena", object_type="user", object_id=ctx.user_id)

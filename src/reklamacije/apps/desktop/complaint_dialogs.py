@@ -1,0 +1,481 @@
+"""Unos reklamacije (B2C/B2B), stavke, prilozi, promena statusa i zakonski događaji."""
+
+from __future__ import annotations
+
+import mimetypes
+import uuid
+from decimal import Decimal
+from pathlib import Path
+
+import wx
+import wx.lib.scrolledpanel as scrolled
+
+from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
+from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.presenters import (
+    CATEGORY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_money, fmt_quantity,
+    parse_date, parse_datetime, parse_decimal, parse_int, status_label,
+)
+from reklamacije.apps.desktop.state import AppState
+from reklamacije.apps.desktop.widgets import Form, FormDialog, SimpleList, button, run_action, show_info
+from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, Module, ReceiptMethod
+from reklamacije.core.complaints.status import DECISIONS, TRANSITIONS, Status
+from reklamacije.core.errors import ValidationError
+from reklamacije.core.security.permissions import Action
+from reklamacije.core.services.complaints import (
+    MAX_ATTACHMENT, AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput, SaveResult,
+)
+from reklamacije.infrastructure.database.models import Complaint
+
+ATTACHMENT_KINDS = [("foto", "Fotografija"), ("racun", "Račun / dokaz kupovine"), ("dokument", "Dokument")]
+
+
+class ItemDialog(FormDialog):
+    def __init__(self, parent: wx.Window, module: Module) -> None:
+        super().__init__(parent, _("Artikal"))
+        f = self.form
+        f.text("name", _("Naziv artikla"), required=True, width=260)
+        f.text("code", _("Šifra artikla"))
+        f.text("serial", _("Serijski broj"))
+        f.text("qty", _("Količina"), "1", required=True)
+        f.text("price", _("Prodajna cena (RSD)") if module is Module.B2C else _("Prodajna cena (RSD)"))
+        if module is Module.B2B:
+            f.text("purchase", _("Nabavna cena (RSD)"))
+        f.text("defect", _("Opis nedostatka"), multiline=True, width=260)
+        self.module = module
+        self.item: ItemInput | None = None
+        self.finish(_("Dodaj"))
+
+    def submit(self) -> bool:
+        f = self.form
+        qty = parse_decimal(f.get("qty"), _("Količina"), required=True)
+        assert qty is not None
+        self.item = ItemInput(
+            name=f.get("name"), code=f.get("code"), serial_number=f.get("serial"), quantity=qty,
+            price=parse_decimal(f.get("price"), _("Cena")),
+            purchase_price=parse_decimal(f.get("purchase"), _("Nabavna cena")) if self.module is Module.B2B else None,
+            defect_description=f.get("defect"))
+        if not self.item.name:
+            raise ValidationError(_("Naziv artikla je obavezan."))
+        if qty <= 0:
+            raise ValidationError(_("Količina mora biti veća od nule."))
+        return True
+
+
+class _ItemsAndFiles:
+    """Lista artikala i priloga u formi za unos."""
+
+    def __init__(self, dlg: ComplaintFormDialog, parent: wx.Window, module: Module) -> None:
+        self.dlg, self.module = dlg, module
+        self.items: list[ItemInput] = []
+        self.files: list[AttachmentInput] = []
+        self.sizer = wx.BoxSizer(wx.VERTICAL)
+        self.sizer.Add(theme.heading(parent, _("Artikli"), 13), 0, wx.TOP | wx.BOTTOM, 6)
+        self.item_list = SimpleList(parent, [(_("Naziv"), 220), (_("Šifra"), 90), (_("Serijski broj"), 110),
+                                             (_("Količina"), 70), (_("Cena"), 110)])
+        self.item_list.SetMinSize(wx.Size(-1, 110))
+        self.sizer.Add(self.item_list, 0, wx.EXPAND)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(button(parent, _("Dodaj artikal…"), self._add_item), 0, wx.RIGHT, 6)
+        row.Add(button(parent, _("Ukloni izabrani"), self._remove_item))
+        self.sizer.Add(row, 0, wx.TOP, 6)
+        self.sizer.Add(theme.heading(parent, _("Fotografije i dokumentacija"), 13), 0, wx.TOP | wx.BOTTOM, 6)
+        self.file_list = SimpleList(parent, [(_("Fajl"), 260), (_("Vrsta"), 160), (_("Veličina"), 90)])
+        self.file_list.SetMinSize(wx.Size(-1, 90))
+        self.sizer.Add(self.file_list, 0, wx.EXPAND)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(button(parent, _("Dodaj fajlove…"), self._add_files), 0, wx.RIGHT, 6)
+        row.Add(button(parent, _("Ukloni izabrani"), self._remove_file))
+        self.sizer.Add(row, 0, wx.TOP, 6)
+
+    def _refresh(self) -> None:
+        self.item_list.set_rows([(it, [it.name, it.code, it.serial_number, fmt_quantity(it.quantity),
+                                       fmt_money(it.price)]) for it in self.items])
+        kinds = dict(ATTACHMENT_KINDS)
+        self.file_list.set_rows([(a, [a.filename, kinds.get(a.kind, a.kind), f"{len(a.data) / 1024:.0f} KB"])
+                                 for a in self.files])
+
+    def _add_item(self, _evt: wx.CommandEvent) -> None:
+        dlg = ItemDialog(self.dlg, self.module)
+        if dlg.ShowModal() == wx.ID_OK and dlg.item is not None:
+            self.items.append(dlg.item)
+            self._refresh()
+        dlg.Destroy()
+
+    def _remove_item(self, _evt: wx.CommandEvent) -> None:
+        it = self.item_list.selected()
+        if it is not None:
+            self.items.remove(it)
+            self._refresh()
+
+    def _add_files(self, _evt: wx.CommandEvent) -> None:
+        for a in pick_attachments(self.dlg):
+            self.files.append(a)
+        self._refresh()
+
+    def _remove_file(self, _evt: wx.CommandEvent) -> None:
+        a = self.file_list.selected()
+        if a is not None:
+            self.files.remove(a)
+            self._refresh()
+
+
+def pick_attachments(parent: wx.Window) -> list[AttachmentInput]:
+    out: list[AttachmentInput] = []
+    with wx.FileDialog(parent, _("Izaberite fotografije ili dokumente"),
+                       wildcard=_("Slike i dokumenti") + " (*.jpg;*.jpeg;*.png;*.heic;*.pdf;*.doc;*.docx;*.xlsx)|"
+                       "*.jpg;*.jpeg;*.png;*.heic;*.pdf;*.doc;*.docx;*.xlsx|" + _("Svi fajlovi") + " (*.*)|*.*",
+                       style=wx.FD_OPEN | wx.FD_MULTIPLE | wx.FD_FILE_MUST_EXIST) as dlg:
+        if dlg.ShowModal() != wx.ID_OK:
+            return out
+        paths = [Path(p) for p in dlg.GetPaths()]
+    for p in paths:
+        size = p.stat().st_size
+        if size > MAX_ATTACHMENT:
+            wx.MessageBox(_(f"Fajl „{p.name}“ je veći od 50 MB i neće biti dodat."), _("Prilog"),
+                          wx.OK | wx.ICON_WARNING, parent)
+            continue
+        mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        kind = "foto" if mime.startswith("image/") else "dokument"
+        out.append(AttachmentInput(p.name, p.read_bytes(), kind, mime))
+    return out
+
+
+def _important(warnings: list[str]) -> list[str]:
+    return [w for w in warnings if "čeka pravnu proveru" not in w and not w.startswith("N4")]
+
+
+class ComplaintFormDialog(wx.Dialog):
+    """Nova reklamacija. B2C: podaci prodavnice se popunjavaju automatski."""
+
+    def __init__(self, parent: wx.Window, state: AppState, module: Module, *,
+                 store_id: uuid.UUID | None, entity_id: uuid.UUID) -> None:
+        title = _("Nova B2C reklamacija (maloprodaja)") if module is Module.B2C else _("Nova B2B reklamacija (veleprodaja)")
+        super().__init__(parent, title=title, size=wx.Size(940, 760),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.MAXIMIZE_BOX)
+        self.state, self.module, self.entity_id, self.store_id = state, module, entity_id, store_id
+        self.result: SaveResult | None = None
+        panel = scrolled.ScrolledPanel(self)
+        s = wx.BoxSizer(wx.VERTICAL)
+        now_d, now_t = default_received_time(state.clock())
+
+        if module is Module.B2C:
+            assert store_id is not None
+            store = state.org.get_store(state.user, store_id)
+            ent = state.org.get_business_entity(state.user, entity_id)
+            place = ", ".join(x for x in (store.address.strip(), f"{store.postal_code} {store.city}".strip()) if x)
+            info = (f"{ent.name}{' – PIB ' + ent.pib if ent.pib else ''}\n{store.name}"
+                    f"{' (' + store.code + ')' if store.code else ''}{', ' + place if place else ''}")
+            s.Add(theme.heading(panel, _("Prodavnica (popunjeno automatski)"), 13), 0, wx.BOTTOM, 4)
+            s.Add(theme.muted(panel, info), 0, wx.BOTTOM, 10)
+            s.Add(theme.heading(panel, _("Potrošač"), 13), 0, wx.BOTTOM, 6)
+            self.consumer = Form(panel)
+            c = self.consumer
+            c.text("name", _("Ime i prezime"), required=True)
+            c.text("phone", _("Telefon"))
+            c.text("address", _("Adresa"))
+            c.text("email", _("E-mail"))
+            c.text("city", _("Mesto"))
+            c.text("postal_code", _("Poštanski broj"))
+            s.Add(c.grid, 0, wx.EXPAND | wx.BOTTOM, 6)
+            s.Add(theme.muted(panel, _("Unosite samo podatke potrebne za komunikaciju sa potrošačem.")), 0, wx.BOTTOM, 10)
+        else:
+            s.Add(theme.heading(panel, _("Poslovni partner"), 13), 0, wx.BOTTOM, 6)
+            row = wx.BoxSizer(wx.HORIZONTAL)
+            self.partner_choice = wx.Choice(panel, size=wx.Size(380, -1))
+            row.Add(self.partner_choice, 0, wx.RIGHT, 8)
+            row.Add(button(panel, _("Novi partner…"), self._new_partner))
+            s.Add(row, 0, wx.BOTTOM, 4)
+            self.partner_info = theme.muted(panel, "")
+            s.Add(self.partner_info, 0, wx.BOTTOM, 10)
+            self.partner_choice.Bind(wx.EVT_CHOICE, lambda _e: self._partner_changed())
+            self._load_partners()
+
+        s.Add(theme.heading(panel, _("Podaci o reklamaciji"), 13), 0, wx.BOTTOM, 6)
+        self.form = Form(panel)
+        f = self.form
+        f.text("date", _("Datum prijema"), now_d, required=True, hint="DD.MM.GGGG")
+        f.text("time", _("Vreme prijema"), now_t, required=True, hint="SS:MM")
+        f.choice("category", _("Vrsta robe/usluge"), [(g, _(CATEGORY_LABELS[g])) for g in GoodsCategory],
+                 GoodsCategory.OSTALO)
+        if module is Module.B2C:
+            f.choice("method", _("Način prijema"), [(m, _(RECEIPT_LABELS[m])) for m in ReceiptMethod])
+            f.text("proof", _("Račun / dokaz kupovine"), hint=_("broj računa ili opis dokaza"))
+            f.text("purchase", _("Datum kupovine"), hint="DD.MM.GGGG")
+            f.choice("request", _("Zahtev potrošača"), [(None, _("— izaberite —"))] +
+                     [(r, _(REQUEST_LABELS[r])) for r in ConsumerRequest])
+            f.text("request_note", _("Obrazloženje zahteva"))
+            f.text("defect", _("Opis nedostatka"), multiline=True, width=300)
+            f.text("statement", _("Izjava potrošača"), multiline=True, width=300)
+            f.text("note", _("Napomena zaposlenog"), multiline=True, width=300)
+            f.check("on_receipt", _("Rešeno odmah pri prijemu"))
+        else:
+            f.text("invoice", _("Broj fakture"))
+            f.text("delivery_note", _("Broj otpremnice"))
+            f.text("delivery_date", _("Datum isporuke"), hint="DD.MM.GGGG")
+            f.text("resp_days", _("Rok za odgovor (dana)"), hint=_("prazno = iz ugovora sa partnerom"))
+            f.text("res_days", _("Rok za rešavanje (dana)"), hint=_("prazno = iz ugovora sa partnerom"))
+            f.spacer()
+            f.text("defect", _("Opis nedostatka"), multiline=True, width=300)
+            f.text("note", _("Napomena zaposlenog"), multiline=True, width=300)
+        s.Add(f.grid, 0, wx.EXPAND | wx.BOTTOM, 10)
+        self.lists = _ItemsAndFiles(self, panel, module)
+        s.Add(self.lists.sizer, 0, wx.EXPAND)
+        outer_panel = wx.BoxSizer(wx.VERTICAL)
+        outer_panel.Add(s, 1, wx.EXPAND | wx.ALL, 16)
+        panel.SetSizer(outer_panel)
+        panel.SetupScrolling(scroll_x=False)
+
+        btns = wx.StdDialogButtonSizer()
+        ok = wx.Button(self, wx.ID_OK, _("Sačuvaj reklamaciju"))
+        ok.SetDefault()
+        btns.AddButton(ok)
+        btns.AddButton(wx.Button(self, wx.ID_CANCEL, _("Otkaži")))
+        btns.Realize()
+        ok.Bind(wx.EVT_BUTTON, self._on_save)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(panel, 1, wx.EXPAND)
+        outer.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 12)
+        self.SetSizer(outer)
+        self.CentreOnParent()
+
+    # ---- partneri (B2B)
+    def _load_partners(self, select: uuid.UUID | None = None) -> None:
+        self.partners = self.state.catalog.search_partners(self.state.user, "", limit=1000)
+        self.partner_choice.Set([f"{p.name}{'  (PIB ' + p.pib + ')' if p.pib else ''}" for p in self.partners])
+        if self.partners:
+            idx = next((i for i, p in enumerate(self.partners) if p.id == select), 0)
+            self.partner_choice.SetSelection(idx)
+        self._partner_changed()
+
+    def _partner_changed(self) -> None:
+        i = self.partner_choice.GetSelection()
+        if i == wx.NOT_FOUND or not self.partners:
+            self.partner_info.SetLabel(_("Nema partnera – dodajte novog."))
+            return
+        p = self.partners[i]
+        days = (f"ugovoreno: odgovor {p.agreed_response_days or '–'} / rešavanje {p.agreed_resolution_days or '–'} "
+                f"{'radnih' if p.agreed_day_type == 'working' else 'kalendarskih'} dana")
+        self.partner_info.SetLabel(f"{p.address} {p.city} · {p.contact_person} {p.phone} · {days}".strip(" ·"))
+
+    def _new_partner(self, _evt: wx.CommandEvent) -> None:
+        dlg = PartnerDialog(self, self.state)
+        if dlg.ShowModal() == wx.ID_OK:
+            self._load_partners(dlg.partner_id)
+        dlg.Destroy()
+
+    # ---- čuvanje
+    def _on_save(self, _evt: wx.CommandEvent) -> None:
+        result = run_action(self, self._save)
+        if result is None:
+            return
+        self.result = result
+        msg = _(f"Reklamacija je sačuvana pod brojem {result.number}.")
+        extra = _important(result.warnings)
+        if extra:
+            msg += "\n\n" + _("Napomene:") + "\n• " + "\n• ".join(extra)
+        show_info(self, msg, _("Sačuvano"))
+        self.EndModal(wx.ID_OK)
+
+    def _save(self) -> SaveResult:
+        f = self.form
+        received = parse_datetime(f.get("date"), f.get("time"))
+        if received > self.state.clock().astimezone().replace(tzinfo=None) + _TOLERANCE:
+            raise ValidationError(_("Datum prijema ne može biti u budućnosti."))
+        if not self.lists.items:
+            raise ValidationError(_("Dodajte najmanje jedan artikal."))
+        if self.module is Module.B2C:
+            assert self.store_id is not None
+            c = self.consumer
+            data = B2CInput(
+                store_id=self.store_id,
+                consumer=ConsumerData(name=c.get("name"), address=c.get("address"), city=c.get("city"),
+                                      postal_code=c.get("postal_code"), phone=c.get("phone"), email=c.get("email")),
+                items=self.lists.items, received_at=received, receipt_method=f.value("method"),
+                proof_of_purchase=f.get("proof"), purchase_date=parse_date(f.get("purchase"), _("Datum kupovine"),
+                                                                           required=False),
+                goods_category=f.value("category"), defect_description=f.get("defect"),
+                consumer_statement=f.get("statement"), consumer_request=f.value("request"),
+                consumer_request_note=f.get("request_note"), employee_note=f.get("note"),
+                resolved_on_receipt=bool(f.value("on_receipt")), attachments=self.lists.files)
+            return self.state.complaints.create_b2c(self.state.user, data)
+        i = self.partner_choice.GetSelection()
+        if i == wx.NOT_FOUND or not self.partners:
+            raise ValidationError(_("Izaberite poslovnog partnera."))
+        data2 = B2BInput(
+            business_entity_id=self.entity_id, partner_id=self.partners[i].id, items=self.lists.items,
+            received_at=received, invoice_number=f.get("invoice"), delivery_note_number=f.get("delivery_note"),
+            delivery_date=parse_date(f.get("delivery_date"), _("Datum isporuke"), required=False),
+            defect_description=f.get("defect"), employee_note=f.get("note"), goods_category=f.value("category"),
+            agreed_response_days=parse_int(f.get("resp_days"), _("Rok za odgovor"), minimum=1, maximum=365),
+            agreed_resolution_days=parse_int(f.get("res_days"), _("Rok za rešavanje"), minimum=1, maximum=365),
+            attachments=self.lists.files)
+        return self.state.complaints.create_b2b(self.state.user, data2)
+
+
+from datetime import timedelta  # noqa: E402
+
+_TOLERANCE = timedelta(minutes=5)
+
+
+# ------------------------------------------------------------------ statusi i događaji
+def allowed_statuses(state: AppState, c: Complaint) -> list[Status]:
+    """Prelazi koje korisnik sme da izvrši (provera i u servisu)."""
+    out = []
+    for st in sorted(TRANSITIONS[Status(c.status)], key=list(Status).index):
+        action = Action.APPROVE if st in DECISIONS else Action.DELETE if st is Status.STORNIRANA else Action.EDIT
+        if state.can(action, business_entity_id=c.business_entity_id, store_id=c.store_id, module=c.module):
+            out.append(st)
+    return out
+
+
+class StatusDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _(f"Promena statusa – {c.number_display}"), cols=1)
+        self.state, self.c = state, c
+        options = allowed_statuses(state, c)
+        self.form.text("current", _("Trenutni status"), status_label(c.status), readonly=True)
+        self.form.choice("new", _("Novi status"), [(st, status_label(st)) for st in options])
+        self.form.text("note", _("Napomena"), multiline=True, width=320)
+        self.finish(note=_("Storniranje zahteva obrazloženje; broj reklamacije se ne oslobađa."))
+
+    def submit(self) -> bool:
+        new = self.form.value("new")
+        if new is None:
+            raise ValidationError(_("Nema dozvoljenih promena statusa."))
+        if new is Status.STORNIRANA and not wx.MessageBox(
+                _("Stornirati reklamaciju? Radnja se ne može poništiti."), _("Potvrda"),
+                wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) == wx.YES:
+            return False
+        self.state.complaints.change_status(self.state.user, self.c.id, new, self.form.get("note"),
+                                            expected_version=self.c.version)
+        return True
+
+
+class ResponseDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _("Odgovor na reklamaciju"), cols=1)
+        self.state, self.c = state, c
+        f = self.form
+        f.text("sent", _("Datum slanja odgovora"), _fmt(c.response_sent_at) or _today(state), required=True)
+        f.text("delivered", _("Datum kada je kupac primio odgovor"), _fmt(c.response_delivered_at),
+               hint=_("prazno ako još nije primljen"))
+        f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=320)
+        f.text("proposal", _("Predlog rešavanja"), c.proposed_resolution, multiline=True, width=320)
+        self.finish(note=_("Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
+                           "miruje (čl. 63 ZZP)."))
+
+    def submit(self) -> bool:
+        f = self.form
+        sent = parse_date(f.get("sent"), _("Datum slanja"))
+        assert sent is not None
+        self.state.complaints.record_response(
+            self.state.user, self.c.id, sent_on=sent,
+            delivered_on=parse_date(f.get("delivered"), _("Datum prijema odgovora"), required=False),
+            decision_reason=f.get("reason"), proposed_resolution=f.get("proposal"))
+        return True
+
+
+class ConsumerReplyDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _("Izjašnjenje potrošača"), cols=1)
+        self.state, self.c = state, c
+        self.form.text("received", _("Datum prijema izjašnjenja"), _today(state), required=True)
+        self.form.choice("agreed", _("Potrošač"), [(True, _("je saglasan sa predlogom")),
+                                                    (False, _("nije saglasan"))])
+        self.finish(note=_("Ako se potrošač ne izjasni u roku od 3 dana, smatra se da nije saglasan."))
+
+    def submit(self) -> bool:
+        d = parse_date(self.form.get("received"), _("Datum prijema izjašnjenja"))
+        assert d is not None
+        self.state.complaints.record_consumer_reply(self.state.user, self.c.id, received_on=d,
+                                                    agreed=bool(self.form.value("agreed")))
+        return True
+
+
+class ExtendDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _("Produženje roka za rešavanje"), cols=1)
+        self.state, self.c = state, c
+        self.form.text("new_due", _("Novi rok"), required=True, hint="DD.MM.GGGG")
+        self.form.text("consent", _("Datum saglasnosti kupca"), _today(state), required=True)
+        self.form.text("reason", _("Razlog produženja"), multiline=True, width=320, required=True)
+        self.finish(note=_("Rok se može produžiti samo jednom, uz saglasnost kupca."))
+
+    def submit(self) -> bool:
+        f = self.form
+        new_due = parse_date(f.get("new_due"), _("Novi rok"))
+        consent = parse_date(f.get("consent"), _("Datum saglasnosti"))
+        assert new_due is not None and consent is not None
+        self.state.complaints.extend_deadline(self.state.user, self.c.id, new_due=new_due,
+                                              reason=f.get("reason"), consent_on=consent)
+        return True
+
+
+class ResolveDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _("Rešavanje reklamacije"), cols=1)
+        self.state, self.c = state, c
+        self.form.text("on", _("Datum rešavanja"), _today(state), required=True)
+        self.form.text("method", _("Način rešavanja"), c.resolution_method, multiline=True, width=320,
+                       required=True)
+        self.finish()
+
+    def submit(self) -> bool:
+        d = parse_date(self.form.get("on"), _("Datum rešavanja"))
+        assert d is not None
+        self.state.complaints.resolve(self.state.user, self.c.id, resolved_on=d, method=self.form.get("method"))
+        return True
+
+
+class EditDetailsDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _(f"Izmena reklamacije {c.number_display}"), cols=1)
+        self.state, self.c = state, c
+        f = self.form
+        if c.module == "B2C":
+            f.text("proof", _("Račun / dokaz kupovine"), c.proof_of_purchase)
+            f.text("statement", _("Izjava potrošača"), c.consumer_statement, multiline=True, width=360)
+        else:
+            f.text("invoice", _("Broj fakture"), c.invoice_number)
+            f.text("delivery_note", _("Broj otpremnice"), c.delivery_note_number)
+        f.text("defect", _("Opis nedostatka"), c.defect_description, multiline=True, width=360)
+        f.text("note", _("Napomena zaposlenog"), c.employee_note, multiline=True, width=360)
+        self.finish(note=_("Broj, datum prijema i podaci prodavnice/kupca se ne menjaju."))
+
+    def submit(self) -> bool:
+        f = self.form
+        b2c = self.c.module == "B2C"
+        self.state.complaints.update_details(
+            self.state.user, self.c.id, expected_version=self.c.version, defect_description=f.get("defect"),
+            employee_note=f.get("note"), consumer_statement=f.get("statement") if b2c else "",
+            proof_of_purchase=f.get("proof") if b2c else None,
+            invoice_number=None if b2c else f.get("invoice"),
+            delivery_note_number=None if b2c else f.get("delivery_note"))
+        return True
+
+
+class RemoveAttachmentDialog(FormDialog):
+    def __init__(self, parent: wx.Window, state: AppState, document_id: uuid.UUID, filename: str) -> None:
+        super().__init__(parent, _(f"Uklanjanje priloga „{filename}“"), cols=1)
+        self.state, self.document_id = state, document_id
+        self.form.text("reason", _("Razlog"), required=True, width=320)
+        self.finish(_("Ukloni"), note=_("Prilog se uklanja iz prikaza; zapis o njemu ostaje u istoriji."))
+
+    def submit(self) -> bool:
+        self.state.complaints.remove_attachment(self.state.user, self.document_id, self.form.get("reason"))
+        return True
+
+
+def _fmt(d: object) -> str:
+    from reklamacije.apps.desktop.presenters import fmt_date
+
+    return fmt_date(d)  # type: ignore[arg-type]
+
+
+def _today(state: AppState) -> str:
+    return state.clock().astimezone().strftime("%d.%m.%Y")
+
+
+__all__ = ["ComplaintFormDialog", "Decimal"]

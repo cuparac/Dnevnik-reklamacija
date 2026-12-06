@@ -1,0 +1,386 @@
+"""Glavni prozor: izbor firme / pravnog lica / modula / prodavnice, navigacija i statusna traka."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import wx
+
+from reklamacije import APP_DISPLAY_NAME, __version__
+from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop.complaint_dialogs import ComplaintFormDialog
+from reklamacije.apps.desktop.dialogs import LoginDialog, choose_tenant, unlock
+from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.presenters import fmt_datetime
+from reklamacije.apps.desktop.state import AppState
+from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, UsersView
+from reklamacije.apps.desktop.views.complaints import ComplaintsView
+from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
+from reklamacije.apps.desktop.views.notifications import NotificationsView
+from reklamacije.apps.desktop.views.settings import SettingsView
+from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error
+from reklamacije.core.complaints.enums import Module
+from reklamacije.core.security.permissions import Action
+from reklamacije.core.services.complaints import ComplaintRow
+from reklamacije.core.services.settings import AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
+from reklamacije.infrastructure.diagnostics import disk_status
+
+log = logging.getLogger("reklamacije.gui")
+CONNECTION_STATUS = "Lokalni režim – server nije podešen"  # ADR-011; Online/Offline/Sinhronizacija – sa serverom
+
+
+def run_auto_backup_if_due(state: AppState) -> bool:
+    """Automatska kopija ako je prošlo podešeno vreme od poslednje. Vraća True ako je napravljena."""
+    hours = state.settings.get_int(AUTO_BACKUP_KEY)
+    if hours <= 0:
+        return False
+    last_raw = state.settings.get_text(LAST_AUTO_BACKUP_KEY)
+    now = datetime.now(UTC)
+    if last_raw:
+        try:
+            if now - datetime.fromisoformat(last_raw) < timedelta(hours=hours):
+                return False
+        except ValueError:
+            pass
+    state.backups.create("auto")
+    state.settings.set_system_text(LAST_AUTO_BACKUP_KEY, now.isoformat())
+    return True
+
+
+class MainFrame(wx.Frame):
+    def __init__(self, state: AppState, temp_dir: Path) -> None:
+        super().__init__(None, title=f"{APP_DISPLAY_NAME} {__version__}", size=wx.Size(1320, 860))
+        self.state, self.temp_dir = state, temp_dir
+        self.SetMinSize(wx.Size(1080, 680))
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        root = wx.Panel(self)
+        root.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        outer = wx.BoxSizer(wx.HORIZONTAL)
+
+        self.sidebar = Sidebar(root, APP_DISPLAY_NAME, self.show_page)
+        self.sidebar.add_section(_("Reklamacije"))
+        self.sidebar.add("dashboard", _("Kontrolna tabla"))
+        self.sidebar.add("notifications", _("Obaveštenja"))
+        self.sidebar.add("partners", _("Poslovni partneri"))
+        self.sidebar.add_section(_("Administracija"))
+        self.sidebar.add("organization", _("Organizacija"))
+        self.sidebar.add("users", _("Korisnici"))
+        self.sidebar.add("settings", _("Podešavanja"))
+        self.user_label = wx.StaticText(self.sidebar, label="")
+        logout = wx.Button(self.sidebar, label=_("Odjava"))
+        logout.Bind(wx.EVT_BUTTON, lambda _e: self.relogin())
+        self.sidebar.add_footer(self.user_label, logout)
+        outer.Add(self.sidebar, 0, wx.EXPAND)
+
+        right = wx.BoxSizer(wx.VERTICAL)
+        right.Add(self._top_bar(root), 0, wx.EXPAND)
+        self.book = wx.Simplebook(root)
+        self.pages: dict[str, wx.Window] = {
+            "dashboard": ComplaintsView(self.book, state, self.open_row, self.new_complaint),
+            "notifications": NotificationsView(self.book, state, self.open_complaint, self._set_badge),
+            "partners": PartnersView(self.book, state),
+            "organization": OrganizationView(self.book, state, self.reload_selection),
+            "users": UsersView(self.book, state),
+            "settings": SettingsView(self.book, state, self.after_restore, self.lock),
+        }
+        self._order = list(self.pages)
+        for p in self.pages.values():
+            self.book.AddPage(p, "")
+        right.Add(self.book, 1, wx.EXPAND)
+        outer.Add(right, 1, wx.EXPAND)
+        root.SetSizer(outer)
+
+        self.status = self.CreateStatusBar(4)
+        self.status.SetStatusWidths([-2, -2, -1, -2])
+        self.Bind(wx.EVT_CLOSE, self.on_close)
+        self.lock_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self._on_lock_timer, self.lock_timer)
+        self.slow_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self._on_slow_timer, self.slow_timer)
+        self.after_sign_in()
+        display = wx.Display(wx.Display.GetFromWindow(self) if wx.Display.GetFromWindow(self) >= 0 else 0)
+        if display.GetClientArea().width < 1500:
+            self.Maximize()
+        else:
+            self.CentreOnScreen()
+
+    # ---------------------------------------------------------------- gornja traka
+    def _top_bar(self, parent: wx.Window) -> wx.Panel:
+        bar = wx.Panel(parent)
+        bar.SetBackgroundColour(theme.colour(theme.CARD_BG))
+        s = wx.BoxSizer(wx.HORIZONTAL)
+        self.tenant_label = wx.StaticText(bar, label="")
+        self.tenant_label.SetFont(theme.font(12, bold=True))
+        self.tenant_switch = wx.Button(bar, label=_("Promeni firmu…"))
+        self.tenant_switch.Bind(wx.EVT_BUTTON, lambda _e: self.switch_tenant())
+        self.entity_choice = wx.Choice(bar, size=wx.Size(240, -1))
+        self.entity_choice.Bind(wx.EVT_CHOICE, lambda _e: self._entity_changed())
+        self.b2c = wx.RadioButton(bar, label=_("B2C – maloprodaja"), style=wx.RB_GROUP)
+        self.b2b = wx.RadioButton(bar, label=_("B2B – veleprodaja"))
+        self.b2c.Bind(wx.EVT_RADIOBUTTON, lambda _e: self._module_changed())
+        self.b2b.Bind(wx.EVT_RADIOBUTTON, lambda _e: self._module_changed())
+        self.store_label = wx.StaticText(bar, label=_("Prodavnica:"))
+        self.store_choice = wx.Choice(bar, size=wx.Size(220, -1))
+        self.store_choice.Bind(wx.EVT_CHOICE, lambda _e: self._store_changed())
+        s.Add(self.tenant_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 16)
+        s.Add(self.tenant_switch, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
+        s.Add(wx.StaticText(bar, label=_("Pravno lice:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 18)
+        s.Add(self.entity_choice, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
+        s.Add(self.b2c, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 18)
+        s.Add(self.b2b, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 8)
+        s.Add(self.store_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 18)
+        s.Add(self.store_choice, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 6)
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(s, 0, wx.EXPAND | wx.TOP | wx.BOTTOM, 10)
+        line = wx.Panel(bar, size=wx.Size(-1, 1))
+        line.SetBackgroundColour(theme.colour(theme.BORDER))
+        outer.Add(line, 0, wx.EXPAND)
+        bar.SetSizer(outer)
+        return bar
+
+    # ---------------------------------------------------------------- izbor
+    def after_sign_in(self) -> None:
+        st = self.state
+        ctx = st.user
+        tenants = st.auth.tenants_for(ctx.user_id)
+        name = next((n for t, n in tenants if t == ctx.tenant_id), "")
+        self.tenant_label.SetLabel(name)
+        self.tenant_switch.Show(len(tenants) > 1)  # izbor klijenta samo ako ih ima više
+        self.user_label.SetLabel(_(f"Prijavljen: {st.username}"))
+        self.sidebar.show_item("organization", st.can(Action.MANAGE_ORG))
+        self.sidebar.show_item("users", st.can(Action.MANAGE_USERS))
+        self.reload_selection()
+        start = "dashboard"
+        if not self.entities and st.can(Action.MANAGE_ORG):
+            start = "organization"
+        self.sidebar.select(start)
+        self.lock_timer.Start(15_000)
+        self.slow_timer.Start(5 * 60_000)
+        self.update_status()
+
+    def reload_selection(self) -> None:
+        st = self.state
+        ctx = st.user
+        all_entities = run_action(self, lambda: st.org.list_business_entities(ctx)) or []
+        allowed = {sc.business_entity_id for sc in ctx.scopes}
+        self.entities = [e for e in all_entities if not ctx.scopes or None in allowed or e.id in allowed]
+        self.entity_choice.Set([e.name for e in self.entities] or [_("— nema pravnih lica —")])
+        ids = [e.id for e in self.entities]
+        cur = st.selection.business_entity_id
+        idx = ids.index(cur) if cur is not None and cur in ids else 0
+        self.entity_choice.SetSelection(idx)
+        self.entity_choice.Enable(bool(self.entities))
+        st.selection.business_entity_id = ids[idx] if ids else None
+        self.b2c.SetValue(st.selection.module is Module.B2C)
+        self.b2b.SetValue(st.selection.module is Module.B2B)
+        self._load_stores()
+        self.refresh_current()
+
+    def _load_stores(self) -> None:
+        st = self.state
+        ctx = st.user
+        sel = st.selection
+        b2c = sel.module is Module.B2C
+        self.store_label.Show(b2c)
+        self.store_choice.Show(b2c)
+        self.stores = []
+        if b2c and sel.business_entity_id:
+            stores = run_action(self, lambda: st.org.list_stores(ctx, sel.business_entity_id)) or []  # type: ignore[arg-type]
+            self.stores = [s for s in stores if ctx.can(Action.VIEW, business_entity_id=sel.business_entity_id,
+                                                        store_id=s.id, module="B2C", now=st.clock())]
+        restricted = bool(ctx.scopes) and all(sc.store_id for sc in ctx.scopes)
+        labels = ([] if restricted else [_("Sve prodavnice")]) + \
+            [s.name + ("" if s.is_active else _(" (neaktivna)")) for s in self.stores]
+        self.store_choice.Set(labels or [_("— nema prodavnica —")])
+        ids: list[uuid.UUID | None] = ([] if restricted else [None]) + [s.id for s in self.stores]
+        self._store_ids = ids
+        idx = ids.index(sel.store_id) if sel.store_id in ids else 0
+        self.store_choice.SetSelection(idx)
+        sel.store_id = ids[idx] if ids else None
+        self.Layout()
+
+    def _entity_changed(self) -> None:
+        i = self.entity_choice.GetSelection()
+        if 0 <= i < len(self.entities):
+            self.state.selection.business_entity_id = self.entities[i].id
+            self.state.selection.store_id = None
+            self._load_stores()
+            self.refresh_current()
+
+    def _module_changed(self) -> None:
+        self.state.selection.module = Module.B2C if self.b2c.GetValue() else Module.B2B
+        self.state.selection.store_id = None
+        self._load_stores()
+        self.refresh_current()
+
+    def _store_changed(self) -> None:
+        i = self.store_choice.GetSelection()
+        if 0 <= i < len(self._store_ids):
+            self.state.selection.store_id = self._store_ids[i]
+            self.refresh_current()
+
+    # ---------------------------------------------------------------- stranice
+    def show_page(self, key: str) -> None:
+        self.book.SetSelection(self._order.index(key))
+        self._refresh_page(key)
+
+    def _refresh_page(self, key: str) -> None:
+        page = self.pages[key]
+        refresh = getattr(page, "refresh_all", None)
+        if refresh is not None:
+            refresh()
+
+    def refresh_current(self) -> None:
+        if self.sidebar.active:
+            self._refresh_page(self.sidebar.active)
+        self.refresh_badge()
+
+    def refresh_badge(self) -> None:
+        view = self.pages["notifications"]
+        assert isinstance(view, NotificationsView)
+        items = run_action(self, view.load)
+        self._set_badge(len(items or []))
+
+    def _set_badge(self, count: int) -> None:
+        self.sidebar.set_badge("notifications", count)
+
+    # ---------------------------------------------------------------- reklamacije
+    def new_complaint(self) -> None:
+        sel = self.state.selection
+        if sel.business_entity_id is None:
+            show_error(self, _("Prvo dodajte pravno lice (Organizacija)."))
+            return
+        if sel.module is Module.B2C and sel.store_id is None:
+            if not self.stores:
+                show_error(self, _("Za izabrano pravno lice nema prodavnica. Dodajte prodavnicu u delu Organizacija."))
+                return
+            active = [s for s in self.stores if s.is_active]
+            names = [s.name for s in active]
+            dlg = wx.SingleChoiceDialog(self, _("Izaberite prodavnicu u kojoj je reklamacija primljena:"),
+                                        _("Prodavnica"), names)
+            if dlg.ShowModal() != wx.ID_OK or not active:
+                dlg.Destroy()
+                return
+            store_id = active[dlg.GetSelection()].id
+            dlg.Destroy()
+        else:
+            store_id = sel.store_id
+        form = ComplaintFormDialog(self, self.state, sel.module, store_id=store_id, entity_id=sel.business_entity_id)
+        saved = form.ShowModal() == wx.ID_OK and form.result is not None
+        result = form.result
+        form.Destroy()
+        self.refresh_current()
+        if saved and result is not None:
+            self.open_complaint(result.complaint_id)
+
+    def open_row(self, row: ComplaintRow) -> None:
+        self.open_complaint(row.id)
+
+    def open_complaint(self, complaint_id: uuid.UUID) -> None:
+        dlg = ComplaintDetailDialog(self, self.state, complaint_id, self.temp_dir)
+        dlg.ShowModal()
+        dlg.Destroy()
+        self.refresh_current()
+
+    # ---------------------------------------------------------------- sesija, zaključavanje, odjava
+    def _on_lock_timer(self, _evt: wx.TimerEvent) -> None:
+        s = self.state.session
+        if s is not None and not s.locked and s.is_locked(self.state.clock()):
+            self.lock()
+
+    def lock(self) -> None:
+        s = self.state.session
+        if s is None:
+            return
+        s.locked = True
+        self.lock_timer.Stop()
+        self.book.Hide()  # podaci nisu vidljivi dok je program zaključan
+        if unlock(self, self.state):
+            self.book.Show()
+            self.Layout()
+            self.lock_timer.Start(15_000)
+        else:
+            self.relogin()
+
+    def touch(self) -> None:
+        s = self.state.session
+        if s is not None and not s.locked:
+            s.touch(self.state.clock())
+
+    def relogin(self) -> None:
+        """Odjava i nova prijava (drugi korisnik); otkazivanjem se program zatvara."""
+        self.lock_timer.Stop()
+        self.slow_timer.Stop()
+        run_action(self, self.state.sign_out)
+        self.Hide()
+        if sign_in_flow(self.state):
+            self.book.Show()
+            self.after_sign_in()
+            self.Show()
+        else:
+            self.Close()
+
+    def switch_tenant(self) -> None:
+        ctx = self.state.user
+        tid = choose_tenant(self.state, ctx.user_id)
+        if tid is not None and tid != ctx.tenant_id:
+            self.state.sign_in(ctx.user_id, self.state.username, tid)
+            self.after_sign_in()
+
+    def after_restore(self) -> None:
+        self.state.ctx = None  # baza je zamenjena – prijava ponovo
+        self.relogin()
+
+    # ---------------------------------------------------------------- statusna traka i periodične provere
+    def update_status(self) -> None:
+        disk = disk_status(self.state.store.paths.root)
+        last = self.state.settings.get_text(LAST_AUTO_BACKUP_KEY)
+        try:
+            last_txt = fmt_datetime(datetime.fromisoformat(last)) if last else _("nema")
+        except ValueError:
+            last_txt = _("nema")
+        self.status.SetStatusText("●  " + _(CONNECTION_STATUS), 0)
+        self.status.SetStatusText(_(f"Korisnik: {self.state.username}"), 1)
+        self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
+                                  (_(" – MALO PROSTORA!") if disk.low else ""), 2)
+        self.status.SetStatusText(_(f"Poslednja automatska kopija: {last_txt}"), 3)
+
+    def _on_slow_timer(self, _evt: wx.TimerEvent) -> None:
+        try:
+            if run_auto_backup_if_due(self.state):
+                log.info("Automatska rezervna kopija napravljena")
+        except Exception:  # noqa: BLE001
+            log.exception("Automatska rezervna kopija nije uspela")
+            self.status.SetStatusText(_("Automatska kopija NIJE uspela – napravite kopiju ručno."), 3)
+            return
+        self.refresh_badge()
+        self.update_status()
+
+    def on_close(self, evt: wx.CloseEvent) -> None:
+        self.lock_timer.Stop()
+        self.slow_timer.Stop()
+        if self.state.ctx is not None:
+            run_action(None, self.state.sign_out)
+        evt.Skip()
+
+
+def sign_in_flow(state: AppState, parent: wx.Window | None = None) -> bool:
+    """Prijava i izbor firme. Vraća False ako korisnik odustane."""
+    while True:
+        dlg = LoginDialog(state)
+        ok = dlg.ShowModal() == wx.ID_OK and dlg.user_id is not None
+        user_id, username = dlg.user_id, dlg.username
+        dlg.Destroy()
+        if not ok or user_id is None:
+            return False
+        tid = choose_tenant(state, user_id)
+        if tid is None:
+            continue
+        uid, chosen = user_id, tid
+        run_action(parent, lambda: state.sign_in(uid, username, chosen))
+        if state.ctx is None:
+            continue
+        return True

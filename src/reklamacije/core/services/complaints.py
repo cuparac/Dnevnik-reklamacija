@@ -23,7 +23,7 @@ from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
-    ComplaintStatusHistory, Customer, Store,
+    ComplaintStatusHistory, Customer, Store, User,
 )
 
 MAX_ATTACHMENT = 50 * 1024 * 1024
@@ -124,8 +124,28 @@ class SearchFilter:
     purchase_to: date | None = None
     overdue_only: bool = False
     due_within_days: int | None = None
+    sort: str = "received_desc"  # ključ iz SORTS
     page: int = 1
     page_size: int = 50
+
+
+@dataclass(frozen=True)
+class ComplaintRow:
+    """Red tabele reklamacija (bez dodatnih upita po redu)."""
+
+    id: uuid.UUID
+    number: str
+    module: str
+    status: str
+    received_at: datetime
+    customer: str
+    store: str
+    first_item: str
+    response_due: date | None
+    resolution_due: date | None
+    response_done: bool
+    resolution_done: bool
+    version: int
 
 
 def _snap(obj: object, keys: tuple[str, ...]) -> dict[str, Any]:
@@ -458,8 +478,12 @@ class ComplaintService(ServiceBase):
         return problems
 
     def referenced_blob_ids(self) -> set[uuid.UUID]:
+        """Svi prilozi u upotrebi: dokumenti reklamacija i logotipi pravnih lica."""
         with self.store.session() as s:
-            return set(s.scalars(select(ComplaintDocument.blob_id)))
+            refs = set(s.scalars(select(ComplaintDocument.blob_id)))
+            refs |= {uuid.UUID(r) for r in s.scalars(select(BusinessEntity.logo_ref)
+                                                     .where(BusinessEntity.logo_ref.is_not(None))) if r}
+            return refs
 
     # ------------------------------------------------------------------ pregled i pretraga
     def get(self, ctx: AuthContext, complaint_id: uuid.UUID) -> dict[str, Any]:
@@ -474,6 +498,9 @@ class ComplaintService(ServiceBase):
                     ComplaintDocument.complaint_id == c.id, ComplaintDocument.removed_at.is_(None)))),
                 "deadlines": {d.kind: d for d in s.scalars(select(ComplaintDeadline).where(
                     ComplaintDeadline.complaint_id == c.id))},
+                "users": {uid: name for uid, name in s.execute(select(User.id, User.display_name).join(
+                    ComplaintStatusHistory, ComplaintStatusHistory.user_id == User.id).where(
+                    ComplaintStatusHistory.complaint_id == c.id))},
             }
 
     def _scoped(self, ctx: AuthContext, q: Select) -> Select:  # type: ignore[type-arg]
@@ -493,6 +520,15 @@ class ComplaintService(ServiceBase):
                 conds.append(and_(*parts) if parts else Complaint.id.is_not(None))
             q = q.where(or_(*conds))
         return q
+
+    SORTS = {
+        "received_desc": (Complaint.received_at.desc(),),
+        "received_asc": (Complaint.received_at.asc(),),
+        "number_desc": (Complaint.number_year.desc(), Complaint.number.desc()),
+        "number_asc": (Complaint.number_year.asc(), Complaint.number.asc()),
+        "status_asc": (Complaint.status.asc(), Complaint.received_at.desc()),
+        "status_desc": (Complaint.status.desc(), Complaint.received_at.desc()),
+    }
 
     def search(self, ctx: AuthContext, f: SearchFilter) -> tuple[list[Complaint], int]:
         q = self._scoped(ctx, select(Complaint))
@@ -534,9 +570,58 @@ class ComplaintService(ServiceBase):
             q = q.where(dq, Complaint.status.not_in([st.value for st in FINAL]))
         with self.store.session() as s:
             total = s.scalar(select(func.count()).select_from(q.subquery())) or 0
-            rows = list(s.scalars(q.order_by(Complaint.received_at.desc())
+            order = self.SORTS.get(f.sort, self.SORTS["received_desc"])
+            rows = list(s.scalars(q.order_by(*order, Complaint.id)
                                   .offset((max(f.page, 1) - 1) * f.page_size).limit(f.page_size)))
         return rows, total
+
+    def rows(self, ctx: AuthContext, f: SearchFilter) -> tuple[list[ComplaintRow], int]:
+        complaints, total = self.search(ctx, f)
+        ids = [c.id for c in complaints]
+        due: dict[tuple[uuid.UUID, str], ComplaintDeadline] = {}
+        first: dict[uuid.UUID, str] = {}
+        if ids:
+            with self.store.session() as s:
+                for d in s.scalars(select(ComplaintDeadline).where(ComplaintDeadline.complaint_id.in_(ids))):
+                    due[(d.complaint_id, d.kind)] = d
+                for cid, name in s.execute(select(ComplaintItem.complaint_id, ComplaintItem.name)
+                                           .where(ComplaintItem.complaint_id.in_(ids))
+                                           .order_by(ComplaintItem.created_at)):
+                    first.setdefault(cid, name)
+        out = []
+        for c in complaints:
+            odg, res = due.get((c.id, "odgovor")), due.get((c.id, "resavanje"))
+            out.append(ComplaintRow(
+                id=c.id, number=c.number_display, module=c.module, status=c.status,
+                received_at=c.received_at, customer=str((c.customer_snapshot or {}).get("name", "")),
+                store=str((c.store_snapshot or {}).get("name", "")), first_item=first.get(c.id, ""),
+                response_due=odg.due_date if odg else None, resolution_due=res.due_date if res else None,
+                response_done=bool(odg and odg.fulfilled_at), resolution_done=bool(res and res.fulfilled_at),
+                version=c.version))
+        return out, total
+
+    def update_details(self, ctx: AuthContext, complaint_id: uuid.UUID, *, expected_version: int | None,
+                       defect_description: str, employee_note: str, consumer_statement: str = "",
+                       proof_of_purchase: str | None = None, invoice_number: str | None = None,
+                       delivery_note_number: str | None = None) -> None:
+        """Izmena opisnih podataka. Broj, datum prijema, prodavnica i snimci se ne menjaju."""
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL:
+                raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            self._bump(c, ctx, expected_version)
+            c.defect_description, c.employee_note = defect_description, employee_note
+            if c.module == "B2C":
+                c.consumer_statement = consumer_statement
+                if proof_of_purchase is not None:
+                    c.proof_of_purchase = proof_of_purchase
+            else:
+                if invoice_number is not None:
+                    c.invoice_number = invoice_number
+                if delivery_note_number is not None:
+                    c.delivery_note_number = delivery_note_number
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                         action="reklamacija.izmenjena", object_type="complaint", object_id=c.id)
 
     def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
                   store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:

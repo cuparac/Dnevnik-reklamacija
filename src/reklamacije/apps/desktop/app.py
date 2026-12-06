@@ -1,0 +1,210 @@
+"""Pokretanje desktop aplikacije: otvaranje šifrovanih podataka, prvo podešavanje, prijava, glavni prozor."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import wx
+
+from reklamacije.apps.desktop import preferences, theme
+from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap
+from reklamacije.apps.desktop.dialogs import FirstRunDialog, RecoveryKeyDialog
+from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.main_frame import MainFrame, run_auto_backup_if_due, sign_in_flow
+from reklamacije.apps.desktop.state import AppState
+from reklamacije.infrastructure.backups.sqlite_backup import BackupError
+from reklamacije.infrastructure.database.datastore import DataState, DataStoreError
+from reklamacije.infrastructure.database.migrate import MigrationError
+from reklamacije.infrastructure.paths import AppPaths, DataLocationError
+from reklamacije.infrastructure.security.keystore import KeyStoreError, MemoryKeyStore
+
+log = logging.getLogger("reklamacije.gui")
+ACTIVITY_EVENTS = {wx.wxEVT_KEY_DOWN, wx.wxEVT_LEFT_DOWN, wx.wxEVT_RIGHT_DOWN, wx.wxEVT_MOUSEWHEEL}
+
+
+class DesktopApp(wx.App):
+    """Svaki pritisak tastera ili klik produžava sesiju (zaključavanje posle neaktivnosti)."""
+
+    frame: MainFrame | None = None
+
+    def FilterEvent(self, event: wx.Event) -> int:  # noqa: N802 – wx API
+        if self.frame is not None and event.GetEventType() in ACTIVITY_EVENTS:
+            self.frame.touch()
+        return self.Event_Skip
+
+
+def temp_dir_for(ctx: AppContext) -> Path:
+    """Privremene dešifrovane kopije priloga (otvaranje) – u folderu podataka, brišu se pri izlasku."""
+    return ctx.paths.data / "privremeno"
+
+
+def open_data(ctx: AppContext) -> bool:
+    """Otvara šifrovanu bazu prema stanju; prvo pokretanje prikazuje ključ za oporavak."""
+    try:
+        if ctx.state is DataState.NEW:
+            dlg = RecoveryKeyDialog(None, ctx.store.create_new())
+            dlg.ShowModal()
+            dlg.Destroy()
+        elif ctx.state is DataState.KEY_MISSING:
+            while True:
+                dlg = wx.TextEntryDialog(None, _("Ključ baze nije pronađen na ovom računaru (npr. podaci su preneti\n"
+                                                 "sa drugog računara). Unesite ključ za oporavak:"),
+                                         _("Ključ za oporavak"))
+                ok = dlg.ShowModal() == wx.ID_OK
+                text = dlg.GetValue()
+                dlg.Destroy()
+                if not ok:
+                    return False
+                try:
+                    ctx.store.open_with_recovery_key(text)
+                    break
+                except DataStoreError as exc:
+                    wx.MessageBox(str(exc), _("Ključ za oporavak"), wx.OK | wx.ICON_ERROR)
+        else:
+            ctx.store.open()
+    except (DataStoreError, MigrationError, KeyStoreError, BackupError) as exc:
+        wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
+        return False
+    return True
+
+
+def _startup_checks(state: AppState, ctx: AppContext) -> None:
+    if ctx.disk.low:
+        wx.MessageBox(_(f"Na disku je ostalo malo slobodnog prostora ({ctx.disk.free_gb:.2f} GB).\n"
+                        "Oslobodite prostor da bi čuvanje reklamacija, priloga i rezervnih kopija bilo pouzdano."),
+                      _("Malo prostora na disku"), wx.OK | wx.ICON_WARNING)
+    problems = state.complaints.verify_attachment_links()
+    if problems:
+        log.error("Provera priloga: %d problema", len(problems))
+        wx.MessageBox(_("Provera priloga je pronašla probleme:\n• ") + "\n• ".join(problems[:10]) +
+                      _("\n\nVratite podatke iz rezervne kopije ili se obratite podršci."),
+                      _("Provera podataka"), wx.OK | wx.ICON_WARNING)
+    try:
+        run_auto_backup_if_due(state)
+    except Exception:  # noqa: BLE001
+        log.exception("Automatska rezervna kopija pri pokretanju nije uspela")
+        wx.MessageBox(_("Automatska rezervna kopija nije uspela. Napravite kopiju ručno (Podešavanja)."),
+                      _("Rezervna kopija"), wx.OK | wx.ICON_WARNING)
+
+
+_WX_APPEARANCE = {preferences.SYSTEM: "System", preferences.LIGHT: "Light", preferences.DARK: "Dark"}
+
+
+def apply_appearance(app: wx.App, value: str) -> bool:
+    """Postavlja izgled pre prvog prozora i bira paletu boja; vraća True za tamni izgled.
+
+    Ako sistem ne prihvati zahtev (npr. starija verzija Windows-a), paleta prati izgled koji
+    je sistem stvarno dao, da tekst i pozadina uvek ostanu čitljivi.
+    """
+    wanted = getattr(wx.App.Appearance, _WX_APPEARANCE.get(value, "Light"))
+    result = app.SetAppearance(wanted)  # type: ignore[attr-defined]  # stub opisuje enum kao Union
+    dark = wx.SystemSettings.GetAppearance().IsDark()
+    if result != getattr(wx.App.AppearanceResult, "Ok"):  # stub opisuje enum kao Union
+        log.warning("Sistem nije prihvatio izgled %s; koristi se izgled sistema", value)
+    theme.apply(dark)
+    return dark
+
+
+def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
+    app = DesktopApp(False)
+    if auto_close_ms:
+        apply_appearance(app, appearance or preferences.DEFAULT)
+        return _gui_smoke(app, auto_close_ms)
+    try:
+        ctx = bootstrap()
+    except (DataLocationError, KeyStoreError) as exc:
+        apply_appearance(app, preferences.DEFAULT)
+        wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
+        return 2
+    apply_appearance(app, appearance or preferences.load_appearance(ctx.paths.config))
+    if not open_data(ctx):
+        return 2
+    temp = temp_dir_for(ctx)
+    shutil.rmtree(temp, ignore_errors=True)
+    state = AppState(ctx.store)
+    try:
+        if not state.setup.is_initialized():
+            first = FirstRunDialog(state)
+            ok = first.ShowModal() == wx.ID_OK and first.result is not None
+            result = first.result
+            first.Destroy()
+            if not ok or result is None:
+                return 0
+            tid, uid, username = result
+            state.sign_in(uid, username, tid)
+        elif not sign_in_flow(state):
+            return 0
+        _startup_checks(state, ctx)
+        frame = MainFrame(state, temp)
+        app.frame = frame
+        frame.Show()
+        app.MainLoop()
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+        ctx.store.close()
+    return 0
+
+
+def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
+    """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
+    from datetime import datetime, timedelta
+
+    from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
+    from reklamacije.core.complaints.status import Status
+    from reklamacije.core.services.complaints import B2CInput, ConsumerData, ItemInput
+    from reklamacije.core.services.org import EntityData, StoreData
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ctx = bootstrap(AppPaths(Path(tmp)), MemoryKeyStore())
+        ctx.store.create_new()
+        state = AppState(ctx.store)
+        password = secrets.token_urlsafe(16) + "-1a"
+        tid, uid = state.setup.create_local_installation("Probna firma", "proba", "Proba", password)
+        state.sign_in(uid, "proba", tid)
+        ent = state.org.create_business_entity(state.user, EntityData(name="Probno pravno lice"))
+        store = state.org.create_store(state.user, ent, StoreData(name="Probna prodavnica"))
+        store2 = state.org.create_store(state.user, ent, StoreData(name="Druga probna prodavnica"))
+        first = None
+        for i in range(12):
+            r = state.complaints.create_b2c(state.user, B2CInput(
+                store_id=store if i % 3 else store2, consumer=ConsumerData(name=f"Probni kupac {i + 1}"),
+                items=[ItemInput(name=f"Probni artikal {i + 1}")],
+                received_at=datetime.now() - timedelta(days=2 * i, hours=i)))
+            first = first or r.complaint_id
+            if i % 4 == 1:
+                state.complaints.change_status(state.user, r.complaint_id, Status.U_OBRADI)
+            elif i % 4 == 2:
+                state.complaints.change_status(state.user, r.complaint_id, Status.PRIHVACENA)
+        frame = MainFrame(state, Path(tmp) / "privremeno")
+        app.frame = frame
+        frame.Show()
+        problems: list[str] = []
+
+        def exercise() -> None:
+            """Otvara sve stranice, B2B režim i detalj reklamacije – greška u prikazu ruši proveru."""
+            try:
+                for key in frame.pages:
+                    frame.show_page(key)
+                assert first is not None
+                detail = ComplaintDetailDialog(frame, state, first, Path(tmp) / "privremeno")
+                detail.Destroy()
+                frame.b2b.SetValue(True)
+                frame._module_changed()  # noqa: SLF001 – isto što i klik na „B2B“
+                frame.show_page("dashboard")
+            except Exception as exc:  # noqa: BLE001
+                log.exception("GUI provera nije uspela")
+                problems.append(repr(exc))
+
+        wx.CallAfter(exercise)
+        wx.CallLater(auto_close_ms, frame.Close)
+        app.MainLoop()
+        ctx.store.close()
+    if problems:
+        print("GUI provera nije uspela: " + "; ".join(problems), file=sys.stderr)
+        return 1
+    return 0

@@ -40,8 +40,9 @@ provereno. Platformu koju nisi fizički testirao označi "pripremljeno, nije tes
   (tenant, pravno lice, prodavnica, B2B/B2C). Provera **u servisnom sloju**, nikad samo
   sakrivanjem dugmadi.
 - **Zabranjeno**: podrazumevane lozinke, nalozi ugrađeni u kod, skriveni/backdoor pristup,
-  lozinke ili ključevi u običnom tekstu. Vlasnički nalog se kreira postupkom prvog
-  pokretanja i ne može se obrisati/deaktivirati običnom administracijom. Lozinke: spori heš
+  lozinke ili ključevi u običnom tekstu. Prvo pokretanje na računaru klijenta pravi firmu i
+  njenog administratora (ADR-018); nalog vlasnika platforme pripada serveru i ne pravi se
+  lokalno, a ne može se obrisati/deaktivirati običnom administracijom. Lozinke: spori heš
   (`hashlib.scrypt`). MFA, opoziv sesija/uređaja, brute-force zaštita – serverska faza,
   šema se priprema ranije.
 - Klijent je vlasnik svojih poslovnih podataka i mora moći da ih izveze.
@@ -148,7 +149,8 @@ ništa ne rade.
   način računanja, kalendarski/radni dani, važenje od-do, kategorija). Izvori isključivo
   zvanični (pravno-informacioni-sistem.rs, nadležno ministarstvo). Nejasnoće se dokumentuju i
   šalju na pravnu proveru – **nikad ne izmišljaj pravilo**. Testovi sa unapred proverenim
-  očekivanim rezultatima.
+  očekivanim rezultatima. U aplikaciji su pravila samo za pregled; menjaju se isključivo
+  nadogradnjom (migracijom). Praznike unosi firma (ADR-019).
 - Dokumenti: PDF sa Unicode fontom (latinica i ćirilica), podaci pravnog lica i prodavnice.
   Datum `DD.MM.YYYY`, valuta RSD, jezik srpski latinica (priprema za ćirilicu).
 - Izvoz kompletnih podataka firme (verzionisan, dokumentovan format, sa prilozima i vezama) i
@@ -166,14 +168,22 @@ THIRD-PARTY-NOTICES.
 
 1. Analiza i tehnički prototip – **završeno na macOS-u**; Windows build-ovi samo pripremljeni.
 2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
-3. Desktop interfejs. 4. Dokumenti i izveštaji. 5. Portable za svih 5 platformi.
+3. Desktop interfejs – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-3-IZVESTAJ.md`).
+4. Dokumenti i izveštaji. 5. Portable za svih 5 platformi.
 6. Završna provera.
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
 Odobreno 06.12.2026: ADR-002 (struktura), ADR-006 (SQLCipher baza + zasebna SQLCipher baza
 priloga, ključ u DPAPI/Keychain), ADR-011 (lokalni režim bez servera = pun unos), ADR-013 (Noto Sans),
 ADR-014 (Pyright). Faza 2 (tehničke, u okviru arhitekture): ADR-015 servisni sloj,
-ADR-016 SQLite 3.51.1, ADR-017 rezervne kopije.
+ADR-016 SQLite 3.51.1, ADR-017 rezervne kopije. Faza 3: ADR-018 prvo pokretanje (odobrio
+vlasnik), ADR-019 zakonska pravila samo pregled (odobrio vlasnik), ADR-020 tehničke odluke
+GUI-ja (prezenteri, UTC/lokalno vreme, privremene kopije priloga, `--gui-smoke`), ADR-021 izbor
+izgleda svetli/tamni/sistemski (odobrio vlasnik; boje samo iz palete u `theme.py`, nikad heks u ekranu).
+
+GUI pravila: `apps/desktop` samo prikazuje i poziva servise (`run_action` za poruke grešaka);
+formatiranje/parsiranje ide u `presenters.py` (testirano bez wx); svaki tekst kroz `_()`;
+posle izmene GUI-ja pokrenuti `uv run dnevnik-reklamacija --gui-smoke` i pogledati ekran.
 
 ## 11. Radni postupak
 

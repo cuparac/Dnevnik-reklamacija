@@ -159,3 +159,57 @@ ključem – za vraćanje na drugom računaru potreban je ključ za oporavak. Vr
 kopije → dotadašnji fajlovi se premeštaju (ne brišu) u `Data/database/pre-vracanja-<vreme>/` →
 otvaranje i migracija → zapis u audit; ako ne uspe, vraćaju se prethodni fajlovi. Baza koju je
 napravila novija verzija programa se ne otvara i ne menja.
+
+## ADR-018 Prvo pokretanje na računaru klijenta – P (odobrio vlasnik 06.12.2026)
+Pri prvom pokretanju (baza bez ijednog korisnika) aplikacija prikazuje ključ za oporavak, a
+zatim formular „Firma + njen administrator“: naziv firme, korisničko ime, ime i lozinka.
+Kreiraju se firma (tenant), korisnik i članstvo sa ulogom Administrator firme, uz zapis
+`instalacija.podesena` u auditu (`SetupService.create_local_installation`, dozvoljeno samo
+jednom). **Nalog vlasnika platforme se ne pravi na računaru klijenta** – on pripada serveru i
+dolazi sa serverskom fazom. Nema podrazumevanih naloga ni lozinki. Ako je korisnik član više
+firmi, posle prijave bira firmu, a u gornjoj traci se pojavljuje „Promeni firmu…“.
+
+## ADR-019 Zakonska pravila i praznici u aplikaciji – P (odobrio vlasnik 06.12.2026)
+Zakonska pravila (`legal_rules`) u aplikaciji su **samo za pregled** (Podešavanja → Zakonska
+pravila, sa osnovom, važenjem i oznakom „čeka pravnu proveru“). Nova ili izmenjena pravila
+stižu isključivo nadogradnjom programa (Alembic migracija) posle provere iz zvaničnih izvora.
+Praznike (neradne dane) unosi firma sama; dodavanje/brisanje praznika i promena broja dana za
+podsetnik preračunavaju rokove svih otvorenih reklamacija i upisuju se u audit.
+
+## ADR-020 Tehničke odluke desktop interfejsa – P (Faza 3)
+- **Izgled**: ~~uvek svetla tema~~ – zamenjeno odlukom ADR-021.
+- **Prezenteri**: formatiranje i unos (DD.MM.GGGG, RSD, srpski zapis brojeva, stanje rokova)
+  su čiste Python funkcije u `apps/desktop/presenters.py`, testirane bez GUI-ja. Svi tekstovi
+  prolaze kroz `_()`; `i18n.to_cyrillic` priprema ćirilicu.
+- **Vreme**: vreme prijema je lokalno poslovno vreme (`fmt_datetime`); sistemska vremena
+  (istorija statusa, prilozi, audit) čuvaju se u UTC i prikazuju preko `fmt_timestamp`, koji ih
+  pretvara u lokalno vreme (SQLite ne čuva vremensku zonu).
+- **Otvaranje priloga**: prilog se dešifruje u privremenu kopiju u `Data/privremeno/` i otvara
+  podrazumevanim programom sistema; folder se prazni pri pokretanju i zatvaranju programa.
+  To je jedino mesto gde prilog privremeno postoji nešifrovan (pod dozvolama korisnika).
+- **Velike liste**: tabela reklamacija je virtuelna (`LC_VIRTUAL`), sa sortiranjem i
+  stranicama od 100 redova na strani servisa.
+- **Zaključavanje**: neaktivnost se meri na nivou aplikacije (`FilterEvent`); posle isteka
+  sadržaj se sakriva i traži se lozinka. Automatska rezervna kopija se pravi po podešenom
+  intervalu dok je program otvoren i pri pokretanju.
+- **Provera GUI-ja**: `--gui-smoke [--seconds N]` otvara glavni prozor nad privremenim
+  šifrovanim podacima sa nasumičnom lozinkom i primerom reklamacija, prolazi kroz sve
+  stranice, B2B režim i detalj reklamacije; greška vraća izlazni kod 1 (test
+  `test_gui_smoke` i korak u CI-ju nad zapakovanom aplikacijom).
+
+## ADR-021 Izbor izgleda: svetli, tamni ili sistemski – P (odobrio vlasnik 07.12.2026)
+Zamenjuje tačku „svetla tema“ iz ADR-020.
+- Korisnik bira izgled u Podešavanja → Opšte: **Sistemski**, **Svetli** (podrazumevano) ili
+  **Tamni**. To je podešavanje računara, ne firme: čuva se u `Config/izgled.json` (bez ličnih
+  podataka), jer se izgled mora znati pre prvog prozora i pre prijave. Svaki korisnik ga može
+  promeniti. Neispravan fajl → podrazumevani svetli izgled.
+- Primena: pri pokretanju, pre prvog prozora (`wx.App.SetAppearance`). Promena važi od
+  sledećeg pokretanja – na macOS-u je provereno da se promena u toku rada ne primeni na sve
+  elemente, a na Windows-u wxPython dozvoljava promenu samo pre prvog prozora.
+- Boje: dve palete u `apps/desktop/theme.py` (`LIGHT`, `DARK`, statusi `STATUS_LIGHT` /
+  `STATUS_DARK`). Ako sistem ne prihvati zahtev, paleta prati stvarni izgled sistema, da tekst
+  ostane čitljiv. Test proverava kontrast (WCAG AA, najmanje 4,5:1) za sve parove teksta i
+  pozadine u obe palete.
+- Windows: tamni režim je u wxPython-u 4.3.1 označen kao **eksperimentalan** i nije testiran
+  (nema Windows računara) – zato je podrazumevan svetli izgled. macOS: provereno.
+- Provera: `--gui-smoke --izgled sistemski|svetli|tamni`; testovi i CI pokreću svetli i tamni.

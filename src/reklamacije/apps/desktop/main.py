@@ -3,7 +3,8 @@
     dnevnik-reklamacija              # GUI
     dnevnik-reklamacija --smoke-test [--report fajl.json]
                                      # provera bez GUI-ja (CI / provera builda)
-    dnevnik-reklamacija --gui-smoke  # otvori prozor i zatvori ga posle 2 s
+    dnevnik-reklamacija --gui-smoke [--seconds N] [--izgled sistemski|svetli|tamni]
+                                     # privremeni podaci, prozor se zatvara posle N s (2)
 """
 
 from __future__ import annotations
@@ -78,9 +79,17 @@ def main() -> int:
         if "--report" in args and args.index("--report") + 1 < len(args):
             report = Path(args[args.index("--report") + 1])
         return smoke_test(report)
-    from reklamacije.apps.desktop.prototype_window import run
+    from reklamacije.apps.desktop.app import run
 
-    return run(auto_close_ms=2000 if "--gui-smoke" in args else None)
+    if "--gui-smoke" in args:
+        seconds = 2
+        if "--seconds" in args and args.index("--seconds") + 1 < len(args):
+            seconds = max(1, min(3600, int(args[args.index("--seconds") + 1])))
+        appearance = None
+        if "--izgled" in args and args.index("--izgled") + 1 < len(args):
+            appearance = args[args.index("--izgled") + 1]  # sistemski | svetli | tamni
+        return run(auto_close_ms=seconds * 1000, appearance=appearance)
+    return run()
 
 
 if __name__ == "__main__":

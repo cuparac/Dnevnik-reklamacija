@@ -1,0 +1,346 @@
+"""Zajedničke komponente: bočna navigacija, kartice, forme, virtuelna tabela, poruke."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from typing import Any, TypeVar
+
+import wx
+
+from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop.i18n import _
+from reklamacije.core.errors import DomainError
+
+log = logging.getLogger("reklamacije.gui")
+T = TypeVar("T")
+
+
+# ------------------------------------------------------------------ poruke i greške
+def _win(parent: wx.Window | None) -> wx.Window:
+    """wx prihvata None kao roditelja poruke; stubovi tipova to ne opisuju."""
+    return parent  # type: ignore[return-value]
+
+
+def show_error(parent: wx.Window | None, message: str, title: str = "Greška") -> None:
+    wx.MessageBox(message, _(title), wx.OK | wx.ICON_ERROR, _win(parent))
+
+
+def show_info(parent: wx.Window | None, message: str, title: str = "Obaveštenje") -> None:
+    wx.MessageBox(message, _(title), wx.OK | wx.ICON_INFORMATION, _win(parent))
+
+
+def confirm(parent: wx.Window | None, message: str, title: str = "Potvrda") -> bool:
+    return wx.MessageBox(message, _(title), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_QUESTION, _win(parent)) == wx.YES
+
+
+def run_action(parent: wx.Window | None, fn: Callable[[], T]) -> T | None:
+    """Izvrši radnju servisa; greške prikaže korisniku razumljivo, a tehničke detalje upiše u log."""
+    try:
+        with wx.BusyCursor():
+            return fn()
+    except DomainError as exc:
+        show_error(parent, str(exc))
+    except Exception as exc:  # noqa: BLE001 – korisnik mora dobiti poruku, ne pad programa
+        log.exception("Neočekivana greška u radnji interfejsa")
+        show_error(parent, _("Radnja nije izvršena zbog neočekivane greške "
+                             f"({type(exc).__name__}). Detalji su upisani u dnevnik programa."))
+    return None
+
+
+# ------------------------------------------------------------------ bočna navigacija
+class Sidebar(wx.Panel):
+    def __init__(self, parent: wx.Window, title: str, on_select: Callable[[str], None]) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.SIDEBAR_BG))
+        self.SetMinSize(wx.Size(220, -1))
+        self._on_select = on_select
+        self._buttons: dict[str, wx.Panel] = {}
+        self._labels: dict[str, wx.StaticText] = {}
+        self._base_text: dict[str, str] = {}
+        self.active = ""
+        self.sizer = wx.BoxSizer(wx.VERTICAL)
+        logo = wx.StaticText(self, label=title)
+        logo.SetForegroundColour(wx.WHITE)
+        logo.SetFont(theme.font(15, bold=True))
+        self.sizer.Add(logo, 0, wx.ALL, 18)
+        self.SetSizer(self.sizer)
+
+    def add_footer(self, text_label: wx.StaticText, action: wx.Button) -> None:
+        """Dno navigacije: prijavljeni korisnik i odjava."""
+        self.sizer.AddStretchSpacer()
+        text_label.SetForegroundColour(theme.colour(theme.SIDEBAR_TEXT))
+        self.sizer.Add(text_label, 0, wx.LEFT | wx.RIGHT, 18)
+        self.sizer.Add(action, 0, wx.ALL, 14)
+
+    def add_section(self, text: str) -> None:
+        t = wx.StaticText(self, label=text.upper())
+        t.SetForegroundColour(theme.colour(theme.SIDEBAR_SECTION))
+        t.SetFont(theme.font(9, bold=True))
+        self.sizer.Add(t, 0, wx.LEFT | wx.TOP, 18)
+        self.sizer.AddSpacer(4)
+
+    def add(self, key: str, text: str) -> None:
+        p = wx.Panel(self)
+        p.SetBackgroundColour(theme.colour(theme.SIDEBAR_BG))
+        label = wx.StaticText(p, label=text)
+        label.SetForegroundColour(theme.colour(theme.SIDEBAR_TEXT))
+        label.SetFont(theme.font(12))
+        s = wx.BoxSizer(wx.HORIZONTAL)
+        s.Add(label, 1, wx.ALL, 10)
+        p.SetSizer(s)
+        for w in (p, label):
+            w.Bind(wx.EVT_LEFT_UP, lambda _e, k=key: self.select(k))
+            w.SetCursor(wx.Cursor(wx.CURSOR_HAND))
+            w.Bind(wx.EVT_ENTER_WINDOW, lambda _e, k=key: self._hover(k, True))
+            w.Bind(wx.EVT_LEAVE_WINDOW, lambda _e, k=key: self._hover(k, False))
+        self._buttons[key], self._labels[key], self._base_text[key] = p, label, text
+        self.sizer.Add(p, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 8)
+
+    def set_badge(self, key: str, count: int) -> None:
+        if key in self._labels:
+            base = self._base_text[key]
+            self._labels[key].SetLabel(f"{base}  ({count})" if count else base)
+
+    def show_item(self, key: str, visible: bool) -> None:
+        if key in self._buttons:
+            self._buttons[key].Show(visible)
+            self.Layout()
+
+    def _hover(self, key: str, inside: bool) -> None:
+        if key == self.active:
+            return
+        self._buttons[key].SetBackgroundColour(theme.colour(theme.SIDEBAR_HOVER if inside else theme.SIDEBAR_BG))
+        self._buttons[key].Refresh()
+
+    def select(self, key: str, notify: bool = True) -> None:
+        self.active = key
+        for k, p in self._buttons.items():
+            p.SetBackgroundColour(theme.colour(theme.SIDEBAR_ACTIVE if k == key else theme.SIDEBAR_BG))
+            self._labels[k].SetForegroundColour(wx.WHITE if k == key else theme.colour(theme.SIDEBAR_TEXT))
+            p.Refresh()
+        if notify:
+            self._on_select(key)
+
+
+# ------------------------------------------------------------------ kartice sa brojkama
+class StatCard(wx.Panel):
+    def __init__(self, parent: wx.Window, title: str, accent: str = "",
+                 on_click: Callable[[], None] | None = None) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.CARD_BG))
+        bar = wx.Panel(self, size=wx.Size(4, -1))
+        bar.SetBackgroundColour(theme.colour(accent or theme.ACCENT))
+        inner = wx.BoxSizer(wx.VERTICAL)
+        t = theme.muted(self, title)
+        self.value = wx.StaticText(self, label="–")
+        self.value.SetFont(theme.font(20, bold=True))
+        self.value.SetForegroundColour(theme.colour(theme.TEXT))
+        inner.Add(t, 0, wx.LEFT | wx.TOP | wx.RIGHT, 10)
+        inner.Add(self.value, 0, wx.ALL, 10)
+        s = wx.BoxSizer(wx.HORIZONTAL)
+        s.Add(bar, 0, wx.EXPAND)
+        s.Add(inner, 1, wx.EXPAND)
+        self.SetSizer(s)
+        self.SetMinSize(wx.Size(150, 76))
+        if on_click is not None:
+            for w in (self, t, self.value):
+                w.SetCursor(wx.Cursor(wx.CURSOR_HAND))
+                w.Bind(wx.EVT_LEFT_UP, lambda _e: on_click())
+
+    def set(self, value: int) -> None:
+        self.value.SetLabel(str(value))
+
+
+# ------------------------------------------------------------------ forme
+class Form:
+    """Dvokolonska forma: oznaka + polje. Polja se čitaju po ključu."""
+
+    def __init__(self, parent: wx.Window, cols: int = 2) -> None:
+        self.parent = parent
+        self.grid = wx.FlexGridSizer(cols=cols * 2, vgap=8, hgap=10)
+        for i in range(cols):
+            self.grid.AddGrowableCol(i * 2 + 1, 1)
+        self.fields: dict[str, wx.Window] = {}
+
+    def _label(self, text: str, required: bool) -> wx.StaticText:
+        lbl = wx.StaticText(self.parent, label=text + (" *" if required else ""))
+        return lbl
+
+    def text(self, key: str, label: str, value: str = "", *, required: bool = False, multiline: bool = False,
+             hint: str = "", width: int = 220, password: bool = False, readonly: bool = False) -> wx.TextCtrl:
+        style = (wx.TE_MULTILINE if multiline else 0) | (wx.TE_PASSWORD if password else 0) | \
+            (wx.TE_READONLY if readonly else 0)
+        ctrl = wx.TextCtrl(self.parent, value=value, style=style,
+                           size=wx.Size(width, 64 if multiline else -1))
+        if hint:
+            ctrl.SetHint(hint)
+        self._add(key, label, ctrl, required)
+        return ctrl
+
+    def choice(self, key: str, label: str, items: Sequence[tuple[Any, str]], selected: Any = None, *,
+               required: bool = False) -> wx.Choice:
+        ctrl = wx.Choice(self.parent, choices=[t for _v, t in items])
+        ctrl.values = [v for v, _t in items]  # type: ignore[attr-defined]
+        idx = ctrl.values.index(selected) if selected in ctrl.values else 0  # type: ignore[attr-defined]
+        if items:
+            ctrl.SetSelection(idx)
+        self._add(key, label, ctrl, required)
+        return ctrl
+
+    def check(self, key: str, label: str, value: bool = False) -> wx.CheckBox:
+        ctrl = wx.CheckBox(self.parent, label="")
+        ctrl.SetValue(value)
+        self._add(key, label, ctrl, False)
+        return ctrl
+
+    def spacer(self) -> None:
+        self.grid.AddSpacer(0)
+        self.grid.AddSpacer(0)
+
+    def _add(self, key: str, label: str, ctrl: wx.Window, required: bool) -> None:
+        self.grid.Add(self._label(label, required), 0, wx.ALIGN_CENTER_VERTICAL | wx.ALIGN_RIGHT)
+        if isinstance(ctrl, wx.TextCtrl) and ctrl.IsMultiLine():
+            self.grid.Add(ctrl, 1, wx.EXPAND)
+        else:
+            # jednoredna polja ne razvlače se po visini kada je susedno polje u redu višeredno
+            box = wx.BoxSizer(wx.VERTICAL)
+            box.Add(ctrl, 0, wx.EXPAND)
+            self.grid.Add(box, 1, wx.EXPAND)
+        self.fields[key] = ctrl
+
+    def get(self, key: str) -> str:
+        ctrl = self.fields[key]
+        assert isinstance(ctrl, wx.TextCtrl)
+        return ctrl.GetValue().strip()
+
+    def value(self, key: str) -> Any:
+        ctrl = self.fields[key]
+        if isinstance(ctrl, wx.Choice):
+            sel = ctrl.GetSelection()
+            return ctrl.values[sel] if sel != wx.NOT_FOUND else None  # type: ignore[attr-defined]
+        if isinstance(ctrl, wx.CheckBox):
+            return ctrl.GetValue()
+        assert isinstance(ctrl, wx.TextCtrl)
+        return ctrl.GetValue().strip()
+
+
+class FormDialog(wx.Dialog):
+    """Dijalog sa formom i dugmadima Sačuvaj/Otkaži. ``submit`` vraća True ako je sačuvano."""
+
+    def __init__(self, parent: wx.Window | None, title: str, cols: int = 2) -> None:
+        super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.body = wx.Panel(self)
+        self.form = Form(self.body, cols)
+        self.extra = wx.BoxSizer(wx.VERTICAL)
+
+    def finish(self, ok_label: str = "Sačuvaj", note: str = "") -> None:
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(self.form.grid, 0, wx.EXPAND | wx.ALL, 16)
+        s.Add(self.extra, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 16)
+        if note:
+            s.Add(theme.muted(self.body, note), 0, wx.LEFT | wx.RIGHT | wx.TOP, 16)
+        self.body.SetSizer(s)
+        btns = wx.StdDialogButtonSizer()
+        ok = wx.Button(self, wx.ID_OK, _(ok_label))
+        ok.SetDefault()
+        btns.AddButton(ok)
+        btns.AddButton(wx.Button(self, wx.ID_CANCEL, _("Otkaži")))
+        btns.Realize()
+        outer = wx.BoxSizer(wx.VERTICAL)
+        outer.Add(self.body, 1, wx.EXPAND)
+        outer.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 12)
+        self.SetSizerAndFit(outer)
+        self.SetMinSize(self.GetSize())
+        self.CentreOnParent()
+        ok.Bind(wx.EVT_BUTTON, self._on_ok)
+
+    def _on_ok(self, _evt: wx.CommandEvent) -> None:
+        if run_action(self, self.submit):
+            self.EndModal(wx.ID_OK)
+
+    def submit(self) -> bool:  # pragma: no cover – nadjačavaju podklase
+        return True
+
+
+# ------------------------------------------------------------------ virtuelna tabela (veliki broj redova)
+class Column:
+    def __init__(self, title: str, width: int, getter: Callable[[Any], str], sort_key: str = "") -> None:
+        self.title, self.width, self.getter, self.sort_key = title, width, getter, sort_key
+
+
+class VirtualTable(wx.ListCtrl):
+    """Prikazuje samo vidljive redove; sortiranje i stranice radi servis (SQL)."""
+
+    def __init__(self, parent: wx.Window, columns: list[Column],
+                 row_attr: Callable[[Any], wx.ItemAttr | None] | None = None,
+                 on_sort: Callable[[str], None] | None = None) -> None:
+        super().__init__(parent, style=wx.LC_REPORT | wx.LC_VIRTUAL | wx.LC_SINGLE_SEL | wx.BORDER_THEME)
+        self.columns = columns
+        self.rows: list[Any] = []
+        self._row_attr = row_attr
+        self._on_sort = on_sort
+        self.sort_key, self.sort_desc = "", True
+        for i, c in enumerate(columns):
+            self.InsertColumn(i, c.title, width=c.width)
+        self.Bind(wx.EVT_LIST_COL_CLICK, self._col_click)
+
+    def set_rows(self, rows: list[Any]) -> None:
+        self.rows = rows
+        self.SetItemCount(len(rows))
+        self.Refresh()
+
+    def selected(self) -> Any | None:
+        i = self.GetFirstSelected()
+        return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def OnGetItemText(self, item: int, column: int) -> str:  # noqa: N802 – wx API
+        try:
+            return self.columns[column].getter(self.rows[item])
+        except IndexError:
+            return ""
+
+    def OnGetItemAttr(self, item: int) -> wx.ItemAttr | None:  # type: ignore[override]  # noqa: N802
+        if self._row_attr is None or item >= len(self.rows):
+            return None
+        return self._row_attr(self.rows[item])
+
+    def _col_click(self, evt: wx.ListEvent) -> None:
+        key = self.columns[evt.GetColumn()].sort_key
+        if not key or self._on_sort is None:
+            return
+        self.sort_desc = not self.sort_desc if key == self.sort_key else False
+        self.sort_key = key
+        self._on_sort(f"{key}_{'desc' if self.sort_desc else 'asc'}")
+
+
+class SimpleList(wx.ListCtrl):
+    """Mala tabela (desetine redova) – podešavanja, korisnici, prodavnice."""
+
+    def __init__(self, parent: wx.Window, columns: list[tuple[str, int]]) -> None:
+        super().__init__(parent, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.BORDER_THEME)
+        for i, (title, width) in enumerate(columns):
+            self.InsertColumn(i, title, width=width)
+        self.data: list[Any] = []
+
+    def set_rows(self, rows: list[tuple[Any, Sequence[str]]]) -> None:
+        self.DeleteAllItems()
+        self.data = []
+        for obj, cells in rows:
+            idx = self.InsertItem(self.GetItemCount(), cells[0])
+            for c, text in enumerate(cells[1:], start=1):
+                self.SetItem(idx, c, text)
+            self.data.append(obj)
+
+    def selected(self) -> Any | None:
+        i = self.GetFirstSelected()
+        return self.data[i] if 0 <= i < len(self.data) else None
+
+
+def button(parent: wx.Window, label: str, handler: Callable[[wx.CommandEvent], None],
+           primary: bool = False) -> wx.Button:
+    b = wx.Button(parent, label=label)
+    if primary:
+        b.SetDefault()
+    b.Bind(wx.EVT_BUTTON, handler)
+    return b

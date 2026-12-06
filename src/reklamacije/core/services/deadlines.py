@@ -99,7 +99,12 @@ LABEL = {DeadlineKind.ODGOVOR: "odgovor", DeadlineKind.RESAVANJE: "rešavanje",
 
 def _reminders(s: Session, c: Complaint, due: dict, fulfilled: dict, received: date,  # noqa: ANN001
                before: int, today: date) -> None:
+    read = {(k, d) for k, d in s.execute(select(Notification.kind, Notification.remind_on).where(
+        Notification.complaint_id == c.id, Notification.read_at.is_not(None)))}
+
     def add(kind: str, on: date, d: date, msg: str) -> None:
+        if (kind, on) in read:  # već pročitan podsetnik se ne ponavlja
+            return
         s.add(Notification(tenant_id=c.tenant_id, complaint_id=c.id, kind=kind, remind_on=on,
                            due_date=d, message=f"{c.number_display}: {msg}"))
 

@@ -50,11 +50,17 @@ jobs:
           $p = Start-Process $exe -ArgumentList "--smoke-test","--report","$env:RUNNER_TEMP\smoke.json" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\smoke.json"
           if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($izgled in "svetli","tamni") {
+            $g = Start-Process $exe -ArgumentList "--gui-smoke","--seconds","3","--izgled",$izgled -Wait -PassThru
+            if ($g.ExitCode -ne 0) { exit 1 }
+          }
       - name: Smoke test zamrznute aplikacije (macOS)
         if: runner.os == 'macOS'
         run: |
           export DNEVNIK_DATA_ROOT="$RUNNER_TEMP/dr-data"
           "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --smoke-test
+          "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --gui-smoke --seconds 3 --izgled svetli
+          "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --gui-smoke --seconds 3 --izgled tamni
       - uses: actions/upload-artifact@v5
         with:
           name: DnevnikReklamacija-${{ matrix.name }}-Portable

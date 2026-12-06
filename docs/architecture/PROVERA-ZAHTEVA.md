@@ -32,7 +32,7 @@ Vlasnik je poslao 7 dokumenata: (1) glavni prompt, (2) lokalno čuvanje i offlin
 |---|---|
 | 5 multi-tenant, 7 firme/prodavnice, 8 numeracija, 9 B2C, 10 B2B, 11 statusi | 📄 Faza 2 (ADR-007, skill §8) |
 | 12 zakonski rokovi – **istraživanje propisa** | ❌ još nije rađeno; prvi korak Faze 2, pre koda za rokove |
-| 6 glavni prozor, 15 pretraga | 📄 Faza 3 (prototip ima samo ekran stanja sistema) |
+| 6 glavni prozor, 15 pretraga | ✅ Faza 3 – vidi odeljak „Stanje posle Faze 3“ |
 | 13 dokumenti, 14 izveštaji | 📄 Faza 4; ❌ nedostaje slobodan font za distribuciju |
 | 16 Portable: struktura `Data/` pored exe-a | zamenjeno kasnijim zahtevom (ADR-003) |
 | 16.4 Nadogradnja ne briše podatke | 🟡 testirano premeštanje i brisanje foldera; zamena **novijom** verzijom nije testirana (postoji samo 0.1.0) |
@@ -51,7 +51,7 @@ Vlasnik je poslao 7 dokumenata: (1) glavni prompt, (2) lokalno čuvanje i offlin
 | Zaštita, a ne samo skrivanje foldera | 🟡 dozvole 700 na macOS-u; enkripcija – ADR-006 čeka odluku |
 | Backup Backup API-jem uz WAL | ✅ test `test_backup_includes_wal_data` |
 | Kompletna lokalna kopija priloga, offline pregled, pretraga, izveštaji | 📄 Faze 2–4 |
-| Prikaz statusa veze | 🟡 prototip prikazuje "Lokalni režim – server još nije podešen"; četiri statusa – Faza 3 |
+| Prikaz statusa veze | 🟡 statusna traka prikazuje „Lokalni režim – server nije podešen“; Online/Offline/Sinhronizacija – serverska faza |
 | Priprema za sinhronizaciju (UUID, verzije, red izmena, konflikti) | 📄 ADR-010; UUID v7 proveren u Python 3.14 |
 | 11 test-scenarija iz dokumenta (3) | 📄 većina zahteva reklamacije i priloge (Faza 2–5); urađeni: 7 (premeštanje foldera), delimično 8 i 9 |
 | Offline režim samo za pregled | ❌ kontradikcija bez servera – ADR-011 čeka odluku |
@@ -99,3 +99,23 @@ Vlasnik je poslao 7 dokumenata: (1) glavni prompt, (2) lokalno čuvanje i offlin
 Odobreno: struktura (ADR-002), enkripcija (ADR-006), lokalni režim (ADR-011), font Noto Sans
 (ADR-013 – ugrađen i testiran), Pyright (ADR-014 – u projektu; globalna instalacija za
 pyright-lsp i izmena PATH-a nisu urađene), prvi commit i GitHub repozitorijum.
+
+## Stanje posle Faze 3 (06.12.2026)
+
+| Zahtev (glavni prompt) | Stanje | Gde |
+|---|---|---|
+| §6 moderan izgled, bočni meni, kartice, boje statusa | ✅ | `main_frame.py`, `widgets.py`, `theme.py` |
+| §6 gornja traka: firma (ako ih je više), pravno lice, B2B/B2C, prodavnica + „sve prodavnice“ | ✅ | `main_frame.py` |
+| §6 kontrolna tabla: 8 brojki (klik filtrira tabelu) | ✅ | `views/complaints.py` |
+| §6 tabela sa sortiranjem, filterima, pretragom, velikim brojem zapisa | ✅ | virtuelna tabela, stranice po 100; izmereno na 10.000 reklamacija: pretraga 7–75 ms |
+| §6 potvrde pre radnji, srpska latinica, DD.MM.GGGG, RSD, priprema za ćirilicu | ✅ | `widgets.confirm`, `presenters.py`, `i18n.py` (testovi) |
+| §7 pravna lica (sa logom) i prodavnice (numeracija, aktivna/neaktivna) | ✅ | Organizacija |
+| §9/§10 unos B2C i B2B, partneri sa ugovorenim rokovima | ✅ | `complaint_dialogs.py`, Poslovni partneri |
+| §11 statusi, istorija, odgovori, izjašnjenje, produženje, rešavanje, prilozi | ✅ | detalj reklamacije |
+| §15 pretraga: broj, kupac, pravno lice, prodavnica, artikal, serijski broj, datum prijema, datum kupovine, status, istekli rokovi | ✅ | filter traka + gornja traka |
+| Korisnici, uloge, opseg prava | ✅ | Korisnici |
+| Obaveštenja i podsetnici | ✅ | Obaveštenja (broj u meniju) |
+| Podešavanja, praznici, zakonska pravila (pregled), rezervne kopije, bezbednost/audit | ✅ | Podešavanja |
+| Prvo pokretanje, prijava, zaključavanje, promena lozinke | ✅ | `dialogs.py` (ADR-018) |
+| §13 dokumenti, štampa, §14 izveštaji, izvoz podataka | 📄 Faza 4 |
+| Windows i macOS Intel | 🟡 pripremljeno, nije testirano |
