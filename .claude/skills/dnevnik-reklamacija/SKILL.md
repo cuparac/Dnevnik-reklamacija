@@ -171,7 +171,7 @@ THIRD-PARTY-NOTICES.
 2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
 3. Desktop interfejs – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-3-IZVESTAJ.md`).
 4. Dokumenti i izveštaji – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-4-IZVESTAJ.md`).
-5. Portable za svih 5 platformi – macOS ARM64 i Intel (Rosetta) gotovi; Windows čeka CI
+5. Portable za svih 5 platformi – **završeno** (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`); Windows izgrađen i testiran samo na CI virtuelnim mašinama, macOS Intel pod Rosetta 2.
    (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`).
 6. Završna provera.
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.

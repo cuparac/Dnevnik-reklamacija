@@ -71,13 +71,23 @@ potvrditi pri prvom pokretanju.
 |---|---|---|---|---|---|---|
 | macOS ARM64 | ✅ lokalno | ✅ 139 (+1 preskočen) | ✅ 47/47 arm64 | ✅ (i iz raspakovanog ZIP-a) | ✅ (+ sistemski) | **Fizički testirano** |
 | macOS Intel | ✅ lokalno, x86_64 Python | ✅ 136 (+1 preskočen) pod Rosetta 2 | ✅ 39/39 x86_64 | ✅ pod Rosetta 2 (i iz ZIP-a) | ✅ pod Rosetta 2 | **Testirano pod Rosetta 2 – NIJE na fizičkom Intel Mac-u** |
-| Windows x64 / x86 / ARM64 | pripremljeno (CI) | — | — | — | — | **Čeka ručno pokretanje CI-ja** |
+| Windows x64 | ✅ CI (`windows-latest`, Windows Server 2025) | ✅ 137 (+3 preskočena) | ✅ 100/100 x64 | ✅ (64-bitni proces) | ✅ | **Izgrađeno i testirano na CI virtuelnoj mašini – NIJE na fizičkom računaru** |
+| Windows x86 (32-bit) | ✅ CI, 32-bitni Python 3.14.10 | ✅ 137 (+3 preskočena) | ✅ 56/56 x86 | ✅ (32-bitni proces na x64 Windows-u, WOW64) | ✅ | **CI virtuelna mašina; NIJE testirano na pravom 32-bitnom Windows 10** |
+| Windows ARM64 | ✅ CI (`windows-11-arm`, Windows 11) | ✅ 137 (+3 preskočena) | ✅ 95/95 arm64 | ✅ (machine ARM64, nativno) | ✅ | **CI virtuelna mašina – NIJE na fizičkom ARM računaru** |
+
+Windows: CI pokretanje #2 (commit e3aebb5), sva tri posla uspešna. Preskočeni testovi na
+Windows-u: macOS Keychain i dva testa POSIX dozvola (ne odnose se na Windows). Provera tipova
+(pyright) pokrenuta na x64 i ARM64 (0 grešaka); na x86 se ne pokreće jer pyright nema Node.js
+za 32-bitni Windows – kod je isti, pa provera na ostalim platformama pokriva i x86.
+Prvo pokretanje (#1) je palo: (a) log fajl ostajao otvoren pa Windows nije dao brisanje
+privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na x86 – ispravljeno.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)
 
 - **macOS 13 (Ventura) ili noviji** – zbog PDFium biblioteke u pypdfium2 (ADR-022);
   `LSMinimumSystemVersion` u paketu je 13.0. Na starijem macOS-u program se ne pokreće.
-- Windows 10/11 – bez promene (pypdfium2 ima win32, win_amd64 i win_arm64 wheel; nije testirano).
+- Windows 10/11 – bez promene (pypdfium2 ima win32, win_amd64 i win_arm64 wheel). Testirano samo
+  na CI virtuelnim mašinama (Windows Server 2025, Windows 11 ARM64); Windows 10 nije isproban.
 
 ## 5. Veličina paketa
 
@@ -85,6 +95,11 @@ potvrditi pri prvom pokretanju.
 |---|---|---|
 | macOS ARM64 (Faza 5, sa ikonicom i licencama) | ~44,6 MB | ~89 MB |
 | macOS Intel (Faza 5) | ~46,6 MB | ~92 MB |
+| Windows x64 (Faza 5) | ~44,5 MB* | — |
+| Windows x86 (Faza 5) | ~39,3 MB* | — |
+| Windows ARM64 (Faza 5) | ~39 MB* | — |
 | macOS ARM64 (Faza 4, sa pypdfium2) | ~42,8 MB | — |
 | macOS ARM64 (Faza 3) | ~29,5 MB | ~65 MB |
 | macOS Intel | ~31,2 MB | — |
+
+\* veličina artefakta na GitHub-u (ZIP paket upakovan u artefakt), približno veličini ZIP-a.
