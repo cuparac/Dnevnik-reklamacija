@@ -230,6 +230,10 @@ class FormDialog(wx.Dialog):
 
     def __init__(self, parent: wx.Window | None, title: str, cols: int = 2) -> None:
         super().__init__(parent, title=title, style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        if parent is None:  # samostalan prozor (prijava, prvo pokretanje) – ikonica u traci zadataka
+            from reklamacije.apps.desktop.icons import apply_icon
+
+            apply_icon(self)
         self.body = wx.Panel(self)
         self.form = Form(self.body, cols)
         self.extra = wx.BoxSizer(wx.VERTICAL)

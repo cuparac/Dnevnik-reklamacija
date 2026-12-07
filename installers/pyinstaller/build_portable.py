@@ -29,6 +29,8 @@ Podaci se NE čuvaju u ovom folderu, već u sistemskom folderu korisnika:
   macOS:   ~/Library/Application Support/MJ/DnevnikReklamacija
 Ovaj folder možete premestiti, zameniti novom verzijom ili obrisati –
 baza, dokumenti i prilozi ostaju sačuvani.
+
+Licence komponenti otvorenog koda: THIRD-PARTY-NOTICES.txt
 """
 
 
@@ -67,6 +69,10 @@ def main() -> None:
     (portable / "README.txt").write_text(
         README.format(version=__version__, target=target, exe=exe), encoding="utf-8"
     )
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from third_party import write_notices
+
+    write_notices(portable)  # licence svih komponenti u paketu
     zpath = ROOT / "dist" / f"{APP}-{target}-Portable.zip"
     zpath.unlink(missing_ok=True)
     if sys.platform == "darwin":

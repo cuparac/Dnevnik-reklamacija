@@ -250,3 +250,21 @@ Zamenjuje tačku „svetla tema“ iz ADR-020.
   migracije ponovo prave tabele; FK se isključuju van transakcije, pre potvrde se radi
   `PRAGMA foreign_key_check` (greška → migracija se poništava), a FK se uvek vraćaju.
 
+## ADR-023 Portable paketi: ikonica, licence, provera arhitekture – P (Faza 5, 07.12.2026)
+- **Ikonica aplikacije**: vlasnikova slika „MJ Dnevnik reklamacija“ (odobrio vlasnik). Izvor je
+  `installers/ikonica/ikonica-izvor.png`; `napravi_ikonice.py` (Pillow, pokreće se ručno)
+  pravi `src/reklamacije/assets/icons/ikonica.{png,ico,icns}`: crni uglovi postaju providni
+  (maska zaobljenog kvadrata), macOS ikonica ima standardnu Apple marginu. `.ico` – ikonica
+  `.exe` fajla i prozora na Windows-u; `.icns` – ikonica `.app` paketa; PNG – prozori.
+- **THIRD-PARTY-NOTICES.txt** u svakom ZIP-u, pravi se pri build-u
+  (`installers/pyinstaller/third_party.py`) iz instaliranih paketa: zavisnosti projekta za
+  platformu na kojoj se gradi + Python, Noto Sans i PyInstaller bootloader, sa originalnim
+  tekstovima licenci (uključujući licence biblioteka u PDFium-u). Ne održava se ručno.
+- **Provera arhitekture** (`installers/pyinstaller/check_binaries.py`): posle build-a se čita
+  zaglavlje svakog `.exe/.dll/.pyd` (PE) ili Mach-O fajla; paket pada ako bilo koji binarni fajl
+  nije za ciljanu arhitekturu (32-bitni Windows bez x64 delova, ARM64 bez x64 emulacije).
+  Pokreće se u CI-ju za svaku platformu.
+- **CI**: ručno pokretanje (vlasnik), podrazumevano samo Windows; macOS se gradi lokalno
+  (ARM64 nativno, Intel pod Rosetta 2 iz posebnog okruženja `.venv-intel`). Artefakti se
+  čuvaju 14 dana.
+

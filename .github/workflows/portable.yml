@@ -1,5 +1,5 @@
 # Portable build-ovi za svih 5 platformi. Svaka arhitektura se gradi NATIVNO
-# (PyInstaller ne radi cross-compile). Status: PRIPREMLJENO, JOŠ NIJE POKRENUTO.
+# (PyInstaller ne radi cross-compile). Status: Faza 5 – prvo pokretanje pokreće vlasnik ručno.
 name: portable
 
 # Pokreće se samo ručno ili za tag verzije (ne na svaki push), da ne troši minute.
@@ -41,6 +41,17 @@ jobs:
         run: uv run --no-sync pyright
       - name: Portable build
         run: uv run --no-sync python installers/pyinstaller/build_portable.py
+      - name: Provera arhitekture svih binarnih fajlova u paketu
+        run: uv run --no-sync python installers/pyinstaller/check_binaries.py "dist/${{ matrix.name }}/portable" ${{ matrix.arch }}
+      - name: Provera sadržaja paketa (README, licence)
+        shell: python
+        run: |
+          import zipfile, sys
+          names = zipfile.ZipFile("dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip").namelist()
+          need = ["DnevnikReklamacija/README.txt", "DnevnikReklamacija/THIRD-PARTY-NOTICES.txt"]
+          missing = [n for n in need if n not in names]
+          print(len(names), "fajlova u ZIP-u; nedostaje:", missing)
+          sys.exit(1 if missing else 0)
       - name: Smoke test zamrznute aplikacije (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -65,3 +76,4 @@ jobs:
         with:
           name: DnevnikReklamacija-${{ matrix.name }}-Portable
           path: dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip
+          retention-days: 14  # manje zauzetog prostora (kvota privatnog repoa)

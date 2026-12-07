@@ -171,7 +171,8 @@ THIRD-PARTY-NOTICES.
 2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
 3. Desktop interfejs – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-3-IZVESTAJ.md`).
 4. Dokumenti i izveštaji – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-4-IZVESTAJ.md`).
-5. Portable za svih 5 platformi.
+5. Portable za svih 5 platformi – macOS ARM64 i Intel (Rosetta) gotovi; Windows čeka CI
+   (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`).
 6. Završna provera.
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
@@ -188,6 +189,9 @@ po pravnom licu (`core/script.py`, `Raw` se ne preslovljava), izdati dokument = 
 „generisan“ + audit, izveštaji traže pravo izvoza i beleže izvoz, izvoz/uvoz firme po formatu
 `docs/database/IZVOZ-FORMAT.md` (uvoz nikad ne menja postojeće zapise), migracije sa
 isključenim FK + `foreign_key_check`.
+Faza 5: ADR-023 – ikonica (`installers/ikonica`, izlaz u `assets/icons`), THIRD-PARTY-NOTICES
+se pravi pri build-u (`third_party.py`), `check_binaries.py` proverava arhitekturu svakog
+binarnog fajla; macOS Intel se gradi iz `.venv-intel` (x86_64 Python, `arch -x86_64`).
 
 GUI pravila: `apps/desktop` samo prikazuje i poziva servise (`run_action` za poruke grešaka);
 formatiranje/parsiranje ide u `presenters.py` (testirano bez wx); svaki tekst kroz `_()`;

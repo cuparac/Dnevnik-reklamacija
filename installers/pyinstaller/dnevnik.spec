@@ -12,6 +12,9 @@ datas = []
 fonts = ROOT / "src" / "reklamacije" / "assets" / "fonts"
 if fonts.exists():
     datas.append((str(fonts), "reklamacije/assets/fonts"))
+icons = ROOT / "src" / "reklamacije" / "assets" / "icons"
+for name in ("ikonica.png", "ikonica.ico"):  # ikonica prozora (ADR-023)
+    datas.append((str(icons / name), "reklamacije/assets/icons"))
 # Alembic učitava env.py i migracije kao izvorne fajlove – moraju biti u paketu kao podaci.
 migrations = ROOT / "src" / "reklamacije" / "infrastructure" / "database" / "migrations"
 for f in migrations.rglob("*"):
@@ -33,6 +36,7 @@ exe = EXE(
     exclude_binaries=True,
     name=APP,
     console=False,
+    icon=str(icons / "ikonica.ico"),  # Windows: ikonica .exe fajla
     target_arch=None,  # nativna arhitektura interpretera kojim se gradi
 )
 coll = COLLECT(exe, a.binaries, a.datas, name=APP)
@@ -41,6 +45,7 @@ if sys.platform == "darwin":
         coll,
         name=f"{APP}.app",
         bundle_identifier="rs.mj.dnevnikreklamacija",
+        icon=str(icons / "ikonica.icns"),
         info_plist={
             "CFBundleDisplayName": "Dnevnik reklamacija",
             "CFBundleShortVersionString": "0.1.0",

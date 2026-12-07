@@ -65,6 +65,14 @@ potvrditi pri prvom pokretanju.
    backup sada koristi `contextlib.closing`.
 6. **Windows GUI build nema stdout** – smoke test zato podržava `--report fajl.json`.
 
+## 3a. Rezultati Faze 5 (07.12.2026)
+
+| Platforma | Build | pytest | Arhitektura svih binarnih fajlova | Smoke test | GUI provera (svetli/tamni) | Status |
+|---|---|---|---|---|---|---|
+| macOS ARM64 | ✅ lokalno | ✅ 139 (+1 preskočen) | ✅ 47/47 arm64 | ✅ (i iz raspakovanog ZIP-a) | ✅ (+ sistemski) | **Fizički testirano** |
+| macOS Intel | ✅ lokalno, x86_64 Python | ✅ 136 (+1 preskočen) pod Rosetta 2 | ✅ 39/39 x86_64 | ✅ pod Rosetta 2 (i iz ZIP-a) | ✅ pod Rosetta 2 | **Testirano pod Rosetta 2 – NIJE na fizičkom Intel Mac-u** |
+| Windows x64 / x86 / ARM64 | pripremljeno (CI) | — | — | — | — | **Čeka ručno pokretanje CI-ja** |
+
 ## 4a. Minimalne verzije sistema (od Faze 4)
 
 - **macOS 13 (Ventura) ili noviji** – zbog PDFium biblioteke u pypdfium2 (ADR-022);
@@ -75,6 +83,8 @@ potvrditi pri prvom pokretanju.
 
 | Paket | ZIP | Raspakovano |
 |---|---|---|
+| macOS ARM64 (Faza 5, sa ikonicom i licencama) | ~44,6 MB | ~89 MB |
+| macOS Intel (Faza 5) | ~46,6 MB | ~92 MB |
 | macOS ARM64 (Faza 4, sa pypdfium2) | ~42,8 MB | — |
 | macOS ARM64 (Faza 3) | ~29,5 MB | ~65 MB |
 | macOS Intel | ~31,2 MB | — |

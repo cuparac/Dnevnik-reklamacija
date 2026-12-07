@@ -8,6 +8,7 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.icons import apply_icon
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, _win
 from reklamacije.core.errors import AuthenticationError, ValidationError
@@ -18,6 +19,8 @@ class RecoveryKeyDialog(wx.Dialog):
 
     def __init__(self, parent: wx.Window | None, key_text: str) -> None:
         super().__init__(parent, title=_("Ključ za oporavak podataka"))
+        if parent is None:
+            apply_icon(self)
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(theme.heading(self, _("Sačuvajte ključ za oporavak"), 15), 0, wx.ALL, 16)
         s.Add(wx.StaticText(self, label=_(

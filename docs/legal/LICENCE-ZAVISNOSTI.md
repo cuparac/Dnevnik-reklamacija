@@ -18,6 +18,8 @@
 | pytest | MIT | Samo razvoj, ne distribuira se |
 | Python | PSF License | Da |
 
-Pre komercijalne distribucije: priložiti fajl sa obaveštenjima o licencama (THIRD-PARTY-NOTICES)
-u svaki Portable paket – planirano za Fazu 5. Ovo nije pravni savet; konačnu proveru treba da
+THIRD-PARTY-NOTICES.txt je od Faze 5 u svakom Portable paketu i pravi se automatski pri build-u
+(ADR-023). Otvoreno: wheel `sqlcipher3-wheels` ne sadrži tekst licence samog SQLCipher-a
+(Zetetic LLC, BSD-stil, traži navođenje autora) – u obaveštenjima je naveden, a pun tekst treba
+dodati sa zvanične stranice projekta pre prodaje. Ovo nije pravni savet; konačnu proveru treba da
 potvrdi pravnik.

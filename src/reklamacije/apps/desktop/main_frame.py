@@ -14,6 +14,7 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.complaint_dialogs import ComplaintFormDialog
 from reklamacije.apps.desktop.dialogs import LoginDialog, choose_tenant, unlock
 from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.icons import apply_icon
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, UsersView
@@ -55,6 +56,7 @@ class MainFrame(wx.Frame):
     def __init__(self, state: AppState, temp_dir: Path) -> None:
         super().__init__(None, title=f"{APP_DISPLAY_NAME} {__version__}", size=wx.Size(1320, 860))
         self.state, self.temp_dir = state, temp_dir
+        apply_icon(self)
         self.SetMinSize(wx.Size(1080, 680))
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
         root = wx.Panel(self)
