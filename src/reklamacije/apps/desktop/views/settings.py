@@ -13,14 +13,15 @@ from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
 from reklamacije.apps.desktop.state import AppState
+from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_error, show_info
 from reklamacije.core.errors import ValidationError
-from reklamacije.core.security.permissions import Action
+from reklamacije.core.security.permissions import Action, Role
 from reklamacije.core.services.settings import SETTINGS
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 
-LABEL_NAMES = {"rucno": "ručna", "auto": "automatska", "pre-nadogradnje": "pre nadogradnje"}
+LABEL_NAMES = {"rucno": "ručna", "auto": "automatska", "pre-nadogradnje": "pre nadogradnje", "pre-uvoza": "pre uvoza"}
 
 
 class SettingsView(wx.Panel):
@@ -176,8 +177,22 @@ class SettingsView(wx.Panel):
         s.Add(row, 0, wx.LEFT | wx.BOTTOM, 12)
         self.backup_note = theme.muted(p, "")
         s.Add(self.backup_note, 0, wx.LEFT | wx.BOTTOM, 12)
+        self.transfer_box = wx.StaticBoxSizer(wx.VERTICAL, p, _("Podaci firme – izvoz i uvoz"))
+        box = self.transfer_box.GetStaticBox()
+        trow = wx.BoxSizer(wx.HORIZONTAL)
+        trow.Add(button(box, _("Izvezi sve podatke firme…"), lambda _e: export_data(self, self.state)), 0, wx.RIGHT, 6)
+        trow.Add(button(box, _("Uvezi podatke…"), self._import_data), 0)
+        self.transfer_box.Add(trow, 0, wx.ALL, 8)
+        self.transfer_box.Add(theme.muted(box, _(
+            "Izvoz je ZIP fajl u dokumentovanom formatu (za prelazak na drugi računar ili arhivu). Uvoz u istu firmu "
+            "dodaje samo zapise kojih nema – postojeći se ne menjaju.")), 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        s.Add(self.transfer_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 12)
         p.SetSizer(s)
         return p
+
+    def _import_data(self, _evt: wx.CommandEvent) -> None:
+        if import_merge(self, self.state):
+            self._load_backups()
 
     def _load_backups(self) -> None:
         items = self.state.backups.list()
@@ -304,6 +319,10 @@ class SettingsView(wx.Panel):
         self.audit_btn.Enable(admin)
         for b in self.backup_buttons[3:]:
             b.Enable(admin)
+        ctx = self.state.ctx
+        full_admin = ctx is not None and ctx.role is Role.TENANT_ADMIN and not ctx.scopes
+        self.transfer_box.GetStaticBox().Show(full_admin)
+        self.transfer_box.ShowItems(full_admin)
         try:
             self._load_holidays()
             self._load_rules()

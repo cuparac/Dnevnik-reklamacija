@@ -98,21 +98,20 @@ def test_newer_db_revision_is_refused(store, app_paths, keystore):
 def test_failed_migration_keeps_original(store, app_paths, keystore, monkeypatch):
     with store.session() as s, s.begin():
         s.execute(text("INSERT INTO app_meta(key, value) VALUES ('test', 'original')"))
-    with store.engine.begin() as c:  # simulacija starije baze
-        c.execute(text("UPDATE alembic_version SET version_num='0001'"))
+    current = migrate.head_revision()  # simulacija: program ima noviju reviziju od baze
     store.close()
 
     def boom(*a, **k):
         raise RuntimeError("simulirana greška migracije")
 
-    monkeypatch.setattr(migrate, "head_revision", lambda: "0002")
+    monkeypatch.setattr(migrate, "head_revision", lambda: "9999")
     monkeypatch.setattr(migrate, "is_known_revision", lambda rev: True)
     monkeypatch.setattr(migrate.command, "upgrade", boom)
     ds = DataStore(app_paths, keystore)
     with pytest.raises(migrate.MigrationError, match="Originalna baza je vraćena"):
         ds.open()
     assert list((app_paths.database_dir / "dijagnostika").glob("neuspela-migracija-*"))
-    assert list(app_paths.backups.glob("pre-migracije-0001-*"))
+    assert list(app_paths.backups.glob(f"pre-migracije-{current}-*"))
     monkeypatch.undo()
     ds = DataStore(app_paths, keystore)
     ds.open()
@@ -128,3 +127,26 @@ def test_memory_keystore():
     assert ks.get("a") == b"x" * 32
     ks.delete("a")
     assert ks.get("a") is None
+
+
+def test_upgrade_0001_to_head_keeps_data(store, app_paths, keystore):
+    """Prava nadogradnja šeme: baza revizije 0001 sa podacima → najnovija revizija, podaci ostaju."""
+    from reklamacije.core.services.org import EntityData, OrgService
+    from reklamacije.core.services.setup import SetupService
+    from reklamacije.core.security.permissions import AuthContext, Role
+
+    tid, uid = SetupService(store).create_local_installation("Firma", "admin1", "Admin", "Probna-lozinka-2026")
+    ctx = AuthContext(user_id=uid, tenant_id=tid, role=Role.TENANT_ADMIN)
+    OrgService(store).create_business_entity(ctx, EntityData(name="Staro pravno lice"))
+    migrate._run_upgrade(store.engine, migrate._config(), "0001", downgrade=True)  # noqa: SLF001
+    assert migrate.current_revision(store.engine) == "0001"
+    store.close()
+    ds = DataStore(app_paths, keystore)
+    ds.open()
+    assert ds.engine is not None
+    assert migrate.current_revision(ds.engine) == migrate.head_revision()
+    with ds.session() as s:
+        row = s.execute(text("SELECT name, document_script FROM business_entities")).one()
+    assert tuple(row) == ("Staro pravno lice", "latinica")
+    assert list(app_paths.backups.glob("pre-migracije-0001-*"))
+    ds.close()

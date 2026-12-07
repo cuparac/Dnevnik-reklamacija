@@ -153,6 +153,8 @@ class BusinessEntity(SyncMixin, Base):
     website: Mapped[str] = mapped_column(String(200), default="")
     responsible_person: Mapped[str] = mapped_column(String(200), default="")
     logo_ref: Mapped[str | None] = mapped_column(String(64))
+    # pismo PDF dokumenata: latinica | cirilica (ADR-022)
+    document_script: Mapped[str] = mapped_column(String(10), default="latinica", server_default="latinica")
     extra: Mapped[dict[str, Any]] = mapped_column(default=dict)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_business_entities_tid"),)
@@ -307,6 +309,7 @@ class Complaint(SyncMixin, Base):
     proposed_resolution: Mapped[str] = mapped_column(Text, default="")
     response_sent_at: Mapped[date | None] = mapped_column(Date)
     response_delivered_at: Mapped[date | None] = mapped_column(Date)
+    response_delivery_method: Mapped[str | None] = mapped_column(String(30))  # lično | pošta | e-mail | …
     consumer_reply_received_at: Mapped[date | None] = mapped_column(Date)
     consumer_agreed: Mapped[bool | None] = mapped_column(Boolean)
     extension_until: Mapped[date | None] = mapped_column(Date)

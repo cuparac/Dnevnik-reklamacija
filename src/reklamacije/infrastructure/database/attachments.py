@@ -31,7 +31,10 @@ class AttachmentStore:
 
     def put(self, data: bytes) -> tuple[uuid.UUID, str, int]:
         """Upiše prilog i proveri ga ponovnim čitanjem. Tek tada vraća ID."""
-        blob_id = uuid.uuid7()
+        return self.put_with_id(uuid.uuid7(), data)
+
+    def put_with_id(self, blob_id: uuid.UUID, data: bytes) -> tuple[uuid.UUID, str, int]:
+        """Upis sa zadatim ID-jem (uvoz podataka firme – veze iz izvoza ostaju iste)."""
         digest = hashlib.sha256(data).hexdigest()
         n = max(1, -(-len(data) // CHUNK))
         try:

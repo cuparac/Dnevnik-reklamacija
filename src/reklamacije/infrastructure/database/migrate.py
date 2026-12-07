@@ -54,6 +54,31 @@ def current_revision(engine: Engine) -> str | None:
         return MigrationContext.configure(conn).get_current_revision()
 
 
+def _run_upgrade(engine: Engine, cfg: Config, target: str = "head", downgrade: bool = False) -> None:
+    """Migracija sa isključenim stranim ključevima (SQLite preporuka za izmenu šeme).
+
+    Kada SQLite mora da napravi tabelu iznova (batch režim Alembic-a), ``DROP TABLE`` bi pao
+    zbog stranih ključeva. Zato se ključevi isključuju samo za vreme migracije, a pre potvrde
+    transakcije ``PRAGMA foreign_key_check`` mora biti prazan – inače se sve poništava.
+    """
+    with engine.connect() as conn:
+        raw = conn.connection.dbapi_connection
+        assert raw is not None
+        raw.execute("PRAGMA foreign_keys = OFF")  # van transakcije, inače SQLite ignoriše
+        try:
+            with conn.begin():
+                cfg.attributes["connection"] = conn
+                if downgrade:
+                    command.downgrade(cfg, target)
+                else:
+                    command.upgrade(cfg, target)
+                broken = conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                if broken:
+                    raise MigrationError(f"Migracija bi narušila veze između podataka ({len(broken)} zapisa).")
+        finally:
+            raw.execute("PRAGMA foreign_keys = ON")
+
+
 def upgrade(engine: Engine, db_file: Path, key: bytes, backup_dir: Path,
             failed_dir: Path) -> MigrationResult:
     from reklamacije.infrastructure.backups.sqlite_backup import backup_database
@@ -74,9 +99,7 @@ def upgrade(engine: Engine, db_file: Path, key: bytes, backup_dir: Path,
                                  keep=0)
     cfg = _config()
     try:
-        with engine.begin() as conn:
-            cfg.attributes["connection"] = conn
-            command.upgrade(cfg, "head")
+        _run_upgrade(engine, cfg)
     except Exception as exc:
         log.error("Migracija %s -> %s nije uspela: %s", before, head, type(exc).__name__)
         engine.dispose()

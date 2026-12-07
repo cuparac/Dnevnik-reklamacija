@@ -130,13 +130,17 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
     try:
         if not state.setup.is_initialized():
             first = FirstRunDialog(state)
-            ok = first.ShowModal() == wx.ID_OK and first.result is not None
-            result = first.result
+            ok = first.ShowModal() == wx.ID_OK
+            result, imported = first.result, first.imported
             first.Destroy()
-            if not ok or result is None:
+            if imported:  # podaci preneti iz izvoza – prijava postojećim nalogom
+                if not sign_in_flow(state):
+                    return 0
+            elif not ok or result is None:
                 return 0
-            tid, uid, username = result
-            state.sign_in(uid, username, tid)
+            else:
+                tid, uid, username = result
+                state.sign_in(uid, username, tid)
         elif not sign_in_flow(state):
             return 0
         _startup_checks(state, ctx)
@@ -154,7 +158,10 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import datetime, timedelta
 
+    from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog
+    from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
     from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
+    from reklamacije.apps.desktop.views.reports import ReportsView
     from reklamacije.core.complaints.status import Status
     from reklamacije.core.services.complaints import B2CInput, ConsumerData, ItemInput
     from reklamacije.core.services.org import EntityData, StoreData
@@ -193,6 +200,19 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 assert first is not None
                 detail = ComplaintDetailDialog(frame, state, first, Path(tmp) / "privremeno")
                 detail.Destroy()
+                # dokumenti (Faza 4): izbor, PDF i pregled pre štampe
+                c = state.complaints.get(state.user, first)["complaint"]
+                DocumentChooserDialog(frame, state, c).Destroy()
+                doc = state.documents.prepare(state.user, first, "potvrda_prijema")
+                PdfPreviewDialog(frame, state.documents.render(doc), doc.title, doc.filename).Destroy()
+                FirstRunDialog(state).Destroy()  # uvoz pri prvom pokretanju (dugme u dijalogu)
+                reports = frame.pages["reports"]
+                assert isinstance(reports, ReportsView)
+                frame.show_page("reports")
+                for i in range(len(reports.kind_keys)):
+                    reports.kind.SetSelection(i)
+                    reports.show()
+                    assert reports.report is not None
                 frame.b2b.SetValue(True)
                 frame._module_changed()  # noqa: SLF001 – isto što i klik na „B2B“
                 frame.show_page("dashboard")

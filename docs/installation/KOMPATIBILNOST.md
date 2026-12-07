@@ -16,6 +16,7 @@ Razvojni računar: macOS 27.2.1, Apple Silicon (arm64), Rosetta 2 dostupna.
 | Paket | Verzija | Win x86 | Win x64 | Win ARM64 | mac Intel | mac ARM64 | Source build | Poznata ograničenja | Test |
 |---|---|---|---|---|---|---|---|---|---|
 | wxPython | 4.3.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | 4.3.2 postoji, ali bezuslovno zahteva numpy (+~30 MB); ostajemo na 4.3.1 do procene | ✅ arm64, ✅ x86_64 (Rosetta) |
+| pypdfium2 (Faza 4, pregled i štampa PDF-a) | 5.15.2 (PDFium) | ✅ | ✅ | ✅ | ✅ (macOS ≥ 13) | ✅ (macOS ≥ 13) | ne | Wheel je `py3-none` (bez zavisnosti od verzije Pythona); `libpdfium.dylib` traži **macOS 13** | ✅ arm64 (testovi, zapakovana aplikacija) |
 | SQLAlchemy | 2.1.10 | ✅ | ✅ | ✅ | ⚠️ čist Python | ✅ | ne | Za macOS Intel nema C ubrzanja (radi sporije, funkcionalno isto) | ✅ arm64, ✅ x86_64 |
 | SQLite (stdlib) | 3.x uz Python | ✅ | ✅ | ✅ | ✅ | ✅ | ne | — | ✅ |
 | alembic | 1.20.1 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Čist Python | instaliran, koristi se u Fazi 2 |
@@ -64,9 +65,16 @@ potvrditi pri prvom pokretanju.
    backup sada koristi `contextlib.closing`.
 6. **Windows GUI build nema stdout** – smoke test zato podržava `--report fajl.json`.
 
+## 4a. Minimalne verzije sistema (od Faze 4)
+
+- **macOS 13 (Ventura) ili noviji** – zbog PDFium biblioteke u pypdfium2 (ADR-022);
+  `LSMinimumSystemVersion` u paketu je 13.0. Na starijem macOS-u program se ne pokreće.
+- Windows 10/11 – bez promene (pypdfium2 ima win32, win_amd64 i win_arm64 wheel; nije testirano).
+
 ## 5. Veličina paketa
 
 | Paket | ZIP | Raspakovano |
 |---|---|---|
-| macOS ARM64 | ~29,5 MB | ~65 MB |
+| macOS ARM64 (Faza 4, sa pypdfium2) | ~42,8 MB | — |
+| macOS ARM64 (Faza 3) | ~29,5 MB | ~65 MB |
 | macOS Intel | ~31,2 MB | — |

@@ -45,6 +45,6 @@ if sys.platform == "darwin":
             "CFBundleDisplayName": "Dnevnik reklamacija",
             "CFBundleShortVersionString": "0.1.0",
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "11.0",
+            "LSMinimumSystemVersion": "13.0",  # pypdfium2 (pdfium) zahteva macOS 13 – ADR-022
         },
     )

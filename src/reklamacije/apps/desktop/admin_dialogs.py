@@ -36,8 +36,13 @@ class EntityDialog(FormDialog):
         self.entity_id: uuid.UUID | None = entity.id if entity else None
         self._logo: bytes | None | bool = False  # False = bez promene
         for f in fields(EntityData):
+            if f.name == "document_script":
+                continue
             self.form.text(f.name, _(ENTITY_LABELS[f.name]), getattr(entity, f.name, "") or "",
                            required=f.name == "name")
+        self.form.choice("document_script", _("Pismo dokumenata"),
+                         [("latinica", _("Latinica")), ("cirilica", _("Ćirilica"))],
+                         getattr(entity, "document_script", "latinica"))
         row = wx.BoxSizer(wx.HORIZONTAL)
         self.logo_label = theme.muted(self.body, _("Logo: postavljen") if entity and entity.logo_ref
                                       else _("Logo: nije postavljen"))
@@ -64,7 +69,9 @@ class EntityDialog(FormDialog):
         self.logo_label.SetLabel(_("Logo: biće uklonjen"))
 
     def submit(self) -> bool:
-        data = EntityData(**{f.name: self.form.get(f.name) for f in fields(EntityData)})
+        data = EntityData(**{f.name: self.form.get(f.name) for f in fields(EntityData)
+                             if f.name != "document_script"},
+                          document_script=str(self.form.value("document_script")))
         ctx = self.state.user
         if self.entity_id is None:
             self.entity_id = self.state.org.create_business_entity(ctx, data)

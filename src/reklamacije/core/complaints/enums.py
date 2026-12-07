@@ -31,3 +31,25 @@ class ReceiptMethod(StrEnum):
     PISANO = "pisano"
     ELEKTRONSKI = "elektronski"
     TRAJNI_NOSAC = "trajni_nosac"
+
+
+class Decision(StrEnum):
+    """Odluka trgovca u odgovoru na reklamaciju (čl. 63: da li prihvata reklamaciju)."""
+
+    PRIHVACENA = "prihvacena"
+    DELIMICNO = "delimicno"
+    ODBIJENA = "odbijena"
+
+
+class DeliveryMethod(StrEnum):
+    """Način dostavljanja odgovora potrošaču (podatak evidencije)."""
+
+    LICNO = "licno"
+    POSTA = "posta"
+    ELEKTRONSKI = "elektronski"
+    TRAJNI_NOSAC = "trajni_nosac"
+
+
+class DocumentScript(StrEnum):
+    LATINICA = "latinica"
+    CIRILICA = "cirilica"

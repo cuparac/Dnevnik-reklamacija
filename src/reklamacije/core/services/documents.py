@@ -1,0 +1,100 @@
+"""Izrada i izdavanje dokumenata reklamacije (spec §13, ADR-022).
+
+* ``prepare`` – sadržaj dokumenta (pravo pregleda), u pismu pravnog lica;
+* ``render`` – PDF bajtovi (bez upisa na disk);
+* ``issue`` – izdavanje: kopija se čuva šifrovana uz reklamaciju (prilog „generisan“), zapis u
+  auditu, a izdavanje potvrde o prijemu upisuje datum potvrde u zakonsku evidenciju.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import replace
+from datetime import UTC, date
+
+from sqlalchemy import select
+
+from reklamacije.core.complaints.status import FINAL, LABELS, Status
+from reklamacije.core.documents.model import Document, in_script
+from reklamacije.core.documents.templates import BUILDERS, KINDS, DocInput, RuleInfo
+from reklamacije.core.errors import ValidationError
+from reklamacije.core.security.permissions import Action, AuthContext
+from reklamacije.core.services import audit
+from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
+from reklamacije.core.services.complaints import AttachmentInput, ComplaintService
+from reklamacije.infrastructure.database.models import BusinessEntity, LegalRule, User
+
+
+def rule_basis(r: LegalRule) -> RuleInfo:
+    return RuleInfo(days=r.days, basis=f"{r.legal_basis}, {r.article}".strip(", "))
+
+
+class DocumentService(ServiceBase):
+    def __init__(self, store: Store, clock: Clock = utc_clock) -> None:
+        super().__init__(store, clock)
+        self.complaints = ComplaintService(store, clock)
+
+    def _today(self) -> date:
+        return self.clock().astimezone().date()
+
+    def prepare(self, ctx: AuthContext, complaint_id: uuid.UUID, kind: str, *, extra_text: str = "",
+                extra_due: date | None = None) -> Document:
+        if kind not in BUILDERS:
+            raise ValidationError("Nepoznata vrsta dokumenta.")
+        data = self.complaints.get(ctx, complaint_id)  # proverava pravo pregleda i opseg
+        c = data["complaint"]
+        with self.store.session() as s:
+            entity = s.get(BusinessEntity, c.business_entity_id)
+            rules = {r.code: rule_basis(r) for r in s.scalars(select(LegalRule))}
+            reply = s.scalars(select(LegalRule).where(
+                LegalRule.kind == "izjasnjenje", LegalRule.module == "B2C",
+                LegalRule.valid_from <= c.received_at.date()).order_by(LegalRule.valid_from.desc())).first()
+            issued_by = s.scalar(select(User.display_name).where(User.id == ctx.user_id)) or ""
+        logo = None
+        if entity is not None and entity.logo_ref:
+            logo = self.blobs.get(uuid.UUID(entity.logo_ref))
+        users = data["users"]
+        history = [(h.changed_at.replace(tzinfo=UTC).astimezone() if h.changed_at.tzinfo is None
+                    else h.changed_at.astimezone(),
+                    LABELS.get(Status(h.from_status), "") if h.from_status else "",
+                    LABELS.get(Status(h.to_status), str(h.to_status)), str(users.get(h.user_id, "")))
+                   for h in data["history"]]
+        inp = DocInput(complaint=c, items=data["items"], deadlines=data["deadlines"], rules=rules,
+                       reply_rule=rule_basis(reply) if reply else None, today=self._today(), logo=logo,
+                       issued_by=issued_by, history=history,
+                       attachments=[d.filename for d in data["documents"]],
+                       extra_text=extra_text, extra_due=extra_due)
+        doc = BUILDERS[kind](inp)
+        script = entity.document_script if entity is not None else "latinica"
+        return in_script(doc, script)
+
+    @staticmethod
+    def render(doc: Document) -> bytes:
+        from reklamacije.infrastructure.documents.pdf import render_pdf
+
+        return render_pdf(doc)
+
+    def issue(self, ctx: AuthContext, complaint_id: uuid.UUID, doc: Document, pdf: bytes) -> uuid.UUID:
+        """Čuva izdati dokument uz reklamaciju (šifrovano) i beleži izdavanje."""
+        ctx.require(Action.EDIT)
+        stamp = self.clock().astimezone().strftime("%Y%m%d-%H%M")
+        name = doc.filename.removesuffix(".pdf") + f"-{stamp}.pdf"
+        doc_id = self.complaints.add_attachment(ctx, complaint_id, AttachmentInput(
+            filename=name, data=pdf, kind="generisan", mime_type="application/pdf"))
+        with self.store.session() as s, s.begin():
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=ctx.tenant_id, action="dokument.izdat",
+                         object_type="complaint", object_id=complaint_id,
+                         details={"vrsta": doc.kind, "prilog": str(doc_id)})
+        if doc.kind == "potvrda_prijema":
+            c = self.complaints.get(ctx, complaint_id)["complaint"]
+            if c.receipt_confirmation_at is None and Status(c.status) not in FINAL:
+                self.complaints.record_receipt_confirmation(ctx, complaint_id, self.clock())
+        return doc_id
+
+    @staticmethod
+    def kinds() -> dict[str, str]:
+        return dict(KINDS)
+
+    @staticmethod
+    def with_name(doc: Document, filename: str) -> Document:
+        return replace(doc, filename=filename)

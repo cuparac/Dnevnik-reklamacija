@@ -213,3 +213,40 @@ Zamenjuje tačku „svetla tema“ iz ADR-020.
 - Windows: tamni režim je u wxPython-u 4.3.1 označen kao **eksperimentalan** i nije testiran
   (nema Windows računara) – zato je podrazumevan svetli izgled. macOS: provereno.
 - Provera: `--gui-smoke --izgled sistemski|svetli|tamni`; testovi i CI pokreću svetli i tamni.
+
+## ADR-022 Dokumenti, izveštaji, izvoz/uvoz – P (Faza 4, odobrio vlasnik 07.12.2026)
+- **Pregled i štampa**: ugrađeni pregled PDF-a (`apps/desktop/pdf_preview.py`) – strane iscrtava
+  **pypdfium2 5.15.2** (PDFium; BSD-3/Apache-2.0 + licence zavisnosti), štampa ide kroz
+  sistemski dijalog (`wx.Printout`). Odštampano = sačuvani PDF (jedan izvor). pypdfium2 ima
+  wheel za svih 5 arhitektura; `libpdfium.dylib` traži **macOS 13+** → `LSMinimumSystemVersion`
+  13.0 (ranije 11). Odobrio vlasnik („Ugrađeni pregled“).
+- **Model dokumenta**: `core/documents/model.py` (`Document`, blokovi) je nezavisan od formata;
+  šabloni `core/documents/templates.py` (potvrda o prijemu, odgovor, produženje roka, zahtev za
+  dokumentaciju, realizacija, interni list), crtanje `infrastructure/documents/pdf.py`
+  (ReportLab, ugrađeni Noto Sans). Rokovi i zakonski osnov dolaze iz izračunatih rokova i
+  tabele `legal_rules`; za B2B samo ugovoreni rokovi. Nazivi šifarnika su u
+  `core/complaints/labels.py` (zajednički za GUI, dokumente i izveštaje).
+- **Pismo dokumenata po pravnom licu** (`business_entities.document_script`, latinica |
+  ćirilica, podrazumevano latinica; migracija 0002). Preslovljavanje `core/script.py`; e-mail,
+  adrese sajtova, reči sa q/w/x/y, oznake od slova i cifara (P01, SN-2026-001) i vrednosti
+  označene kao `Raw` (broj reklamacije, šifre, PIB…) ostaju latinicom.
+- **Izdati dokument se čuva**: štampa ili čuvanje PDF-a = izdavanje → kopija se čuva šifrovana
+  kao prilog vrste `generisan`, zapis `dokument.izdat` u auditu; izdavanje potvrde o prijemu
+  upisuje datum potvrde u evidenciju. Izdavanje traži pravo izmene; interni list se ne izdaje.
+  Odgovor beleži odluku (prihvata se / delimično / ne prihvata se – obrazloženje obavezno) i
+  način dostavljanja (`complaints.response_delivery_method`, migracija 0002).
+- **Izveštaji** (`core/services/reports.py`): po periodu, prodavnici, artiklu, kupcu, statusu,
+  zaposlenom; odluke; istekli rokovi; prosečno vreme rešavanja; poređenje godina; evidencija
+  reklamacija. Isti opseg kao pretraga; traže pravo **izvoza** (rukovodilac, administrator).
+  Stornirane ne ulaze u zbirne pokazatelje (jesu u izveštaju po statusu i u evidenciji).
+  Period najviše 3 godine. Izlaz: PDF (pregled/štampa) i Excel (openpyxl, brojevi i datumi
+  kao vrednosti); svaki izvoz se beleži u auditu bez ličnih podataka.
+- **Izvoz/uvoz podataka firme** (`core/services/transfer.py`, format
+  `docs/database/IZVOZ-FORMAT.md`): verzionisan ZIP sa kontrolnim zbirovima; uvoz u novu
+  instalaciju ili u istu firmu (dodaje samo nedostajuće, postojeće nikad ne menja, sukobi se
+  prijavljuju), rezervna kopija pre uvoza. Fajl nije šifrovan – korisnik se upozorava.
+  Odobrio vlasnik („U Fazi 4“).
+- **Migracije sa isključenim stranim ključevima** (`migrate._run_upgrade`): SQLite „batch“
+  migracije ponovo prave tabele; FK se isključuju van transakcije, pre potvrde se radi
+  `PRAGMA foreign_key_check` (greška → migracija se poništava), a FK se uvek vraćaju.
+

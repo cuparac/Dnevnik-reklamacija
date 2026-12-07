@@ -1,0 +1,135 @@
+"""Dokumenti reklamacije (Faza 4): šabloni, pismo, PDF i izdavanje kopije."""
+
+from datetime import date
+
+import pypdfium2 as pdfium
+import pytest
+from sqlalchemy import select
+
+from conftest import PASSWORD
+from reklamacije.core.complaints.enums import Decision, DeliveryMethod
+from reklamacije.core.errors import PermissionDenied, ValidationError
+from reklamacije.core.security.permissions import Role
+from reklamacije.core.services.documents import DocumentService
+from reklamacije.core.services.org import EntityData
+from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity
+
+from integration.test_complaints import b2b, b2c
+
+
+def svc(world) -> DocumentService:
+    return DocumentService(world.store, world.clock)
+
+
+def text_of(doc) -> str:
+    parts = [doc.title, doc.subtitle]
+    for p in (doc.issuer, doc.store, doc.recipient):
+        if p:
+            parts += [p.title, *p.lines]
+    for b in doc.blocks:
+        parts.append(repr(b))
+    return "\n".join(parts)
+
+
+def pdf_pages(data: bytes) -> list[str]:
+    pdf = pdfium.PdfDocument(data)
+    return [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
+
+
+def test_receipt_confirmation_content_and_pdf(world):
+    r = b2c(world)
+    ds = svc(world)
+    doc = ds.prepare(world.admin, r.complaint_id, "potvrda_prijema")
+    t = text_of(doc)
+    assert "Trgovina d.o.o." in t and "Prodavnica Centar" in t and "Petar Petrović" in t
+    assert "15.12.2026" in t and "22.12.2026" in t  # rok za odgovor i rešavanje
+    assert "Usisivač X1" in t and "SN123" in t
+    pages = pdf_pages(ds.render(doc))
+    assert len(pages) == 1
+    assert "POTVRDA O PRIJEMU REKLAMACIJE" in pages[0] and "Strana 1 od 1" in pages[0]
+
+
+def test_cyrillic_entity_documents(world):
+    e = world.svc["org"].get_business_entity(world.admin, world.entity)
+    world.svc["org"].update_business_entity(world.admin, world.entity, EntityData(
+        name=e.name, pib=e.pib, maticni_broj=e.maticni_broj, address=e.address, city=e.city,
+        document_script="cirilica"))
+    r = b2c(world)
+    doc = svc(world).prepare(world.admin, r.complaint_id, "potvrda_prijema")
+    t = text_of(doc)
+    assert "ПОТВРДА О ПРИЈЕМУ" in doc.title.upper()
+    assert "Петар Петровић" in t and "SN123" in t and "U-1" in t  # šifre ostaju latinicom
+    page = pdf_pages(svc(world).render(doc))[0]
+    assert "Страна 1 од 1" in page
+
+
+def test_invalid_document_script_rejected(world):
+    with pytest.raises(ValidationError):
+        world.svc["org"].update_business_entity(world.admin, world.entity, EntityData(
+            name="Trgovina d.o.o.", document_script="arapsko"))
+    with world.store.session() as s:
+        assert s.get(BusinessEntity, world.entity).document_script == "latinica"
+
+
+def test_documents_require_recorded_data(world):
+    r = b2c(world)
+    ds = svc(world)
+    for kind in ("odgovor", "produzenje", "realizacija", "dodatna_dokumentacija"):
+        with pytest.raises(ValidationError):
+            ds.prepare(world.admin, r.complaint_id, kind)
+    with pytest.raises(ValidationError):
+        ds.prepare(world.admin, r.complaint_id, "nepostojeci")
+
+
+def test_response_and_other_documents(world):
+    r = b2c(world)
+    cs, ds = world.svc["complaints"], svc(world)
+    with pytest.raises(ValidationError):  # odbijanje bez obrazloženja
+        cs.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
+                           decision=Decision.ODBIJENA)
+    cs.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
+                       decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.",
+                       delivery_method=DeliveryMethod.POSTA)
+    c = cs.get(world.admin, r.complaint_id)["complaint"]
+    assert c.decision == "odbijena" and c.response_delivery_method == "posta"
+    doc = ds.prepare(world.admin, r.complaint_id, "odgovor")
+    assert "Mehaničko oštećenje." in text_of(doc)
+    req = ds.prepare(world.admin, r.complaint_id, "dodatna_dokumentacija", extra_text="Fiskalni račun",
+                     extra_due=date(2026, 12, 20))
+    assert "Fiskalni račun" in text_of(req) and "20.12.2026" in text_of(req)
+    for d in (doc, req, ds.prepare(world.admin, r.complaint_id, "interni")):
+        assert pdf_pages(ds.render(d))
+
+
+def test_b2b_document_without_consumer_law(world):
+    r = b2b(world)
+    doc = svc(world).prepare(world.admin, r.complaint_id, "potvrda_prijema")
+    t = text_of(doc)
+    assert "Kupac d.o.o." in t
+    assert "Zakon o zaštiti potrošača" not in t
+
+
+def test_issue_stores_copy_audit_and_receipt_date(world):
+    r = b2c(world)
+    ds, cs = svc(world), world.svc["complaints"]
+    doc = ds.prepare(world.admin, r.complaint_id, "potvrda_prijema")
+    pdf = ds.render(doc)
+    doc_id = ds.issue(world.admin, r.complaint_id, doc, pdf)
+    got = cs.get(world.admin, r.complaint_id)
+    att = [d for d in got["documents"] if d.id == doc_id]
+    assert att and att[0].kind == "generisan" and att[0].filename.startswith("potvrda")
+    assert cs.open_attachment(world.admin, doc_id)[1] == pdf
+    assert got["complaint"].receipt_confirmation_at is not None
+    with world.store.session() as s:
+        actions = list(s.scalars(select(AuditLog.action)))
+    assert "dokument.izdat" in actions
+
+
+def test_read_only_can_view_but_not_issue(world):
+    r = b2c(world)
+    uid = world.svc["users"].create_user(world.admin, "citalac", "Čitalac", PASSWORD, Role.READ_ONLY)
+    ro = world.svc["auth"].context(uid, world.tenant)
+    ds = svc(world)
+    doc = ds.prepare(ro, r.complaint_id, "potvrda_prijema")
+    with pytest.raises(PermissionDenied):
+        ds.issue(ro, r.complaint_id, doc, ds.render(doc))

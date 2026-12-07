@@ -20,6 +20,7 @@ from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView,
 from reklamacije.apps.desktop.views.complaints import ComplaintsView
 from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
 from reklamacije.apps.desktop.views.notifications import NotificationsView
+from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
 from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error
 from reklamacije.core.complaints.enums import Module
@@ -65,6 +66,7 @@ class MainFrame(wx.Frame):
         self.sidebar.add("dashboard", _("Kontrolna tabla"))
         self.sidebar.add("notifications", _("Obaveštenja"))
         self.sidebar.add("partners", _("Poslovni partneri"))
+        self.sidebar.add("reports", _("Izveštaji"))
         self.sidebar.add_section(_("Administracija"))
         self.sidebar.add("organization", _("Organizacija"))
         self.sidebar.add("users", _("Korisnici"))
@@ -82,6 +84,7 @@ class MainFrame(wx.Frame):
             "dashboard": ComplaintsView(self.book, state, self.open_row, self.new_complaint),
             "notifications": NotificationsView(self.book, state, self.open_complaint, self._set_badge),
             "partners": PartnersView(self.book, state),
+            "reports": ReportsView(self.book, state),
             "organization": OrganizationView(self.book, state, self.reload_selection),
             "users": UsersView(self.book, state),
             "settings": SettingsView(self.book, state, self.after_restore, self.lock),
@@ -152,6 +155,7 @@ class MainFrame(wx.Frame):
         self.user_label.SetLabel(_(f"Prijavljen: {st.username}"))
         self.sidebar.show_item("organization", st.can(Action.MANAGE_ORG))
         self.sidebar.show_item("users", st.can(Action.MANAGE_USERS))
+        self.sidebar.show_item("reports", st.can_role(Action.EXPORT))
         self.reload_selection()
         start = "dashboard"
         if not self.entities and st.can(Action.MANAGE_ORG):

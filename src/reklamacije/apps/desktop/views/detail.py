@@ -20,7 +20,8 @@ from reklamacije.apps.desktop.presenters import (
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, run_action, show_info
-from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, ReceiptMethod
+from reklamacije.core.complaints.enums import ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
+from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
 from reklamacije.core.complaints.status import FINAL, Status
 from reklamacije.core.security.permissions import Action
 from reklamacije.infrastructure.database.models import Complaint
@@ -71,6 +72,7 @@ class ComplaintDetailDialog(wx.Dialog):
             "resolve": button(root, _("Rešeno…"), lambda _e: self._dialog(cd.ResolveDialog)),
             "edit": button(root, _("Izmeni…"), lambda _e: self._dialog(cd.EditDetailsDialog)),
             "attach": button(root, _("Dodaj prilog…"), self._add_attachment),
+            "documents": button(root, _("Dokumenti / štampa…"), lambda _e: self._documents()),
         }
         for b in self.btn.values():
             self.actions.Add(b, 0, wx.RIGHT | wx.BOTTOM, 6)
@@ -175,6 +177,15 @@ class ComplaintDetailDialog(wx.Dialog):
     # ---------------------------------------------------------------- radnje
     def _dialog(self, cls: type) -> None:
         dlg = cls(self, self.state, self.c)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.changed = True
+        dlg.Destroy()
+        self.reload()
+
+    def _documents(self) -> None:
+        from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog
+
+        dlg = DocumentChooserDialog(self, self.state, self.c)
         if dlg.ShowModal() == wx.ID_OK:
             self.changed = True
         dlg.Destroy()
@@ -288,8 +299,10 @@ def info_lines(c: Complaint) -> list[str]:
         _join(("Vrsta robe", _label(CATEGORY_LABELS, GoodsCategory, c.goods_category))),
         _join(("Opis", c.defect_description)), _join(("Napomena zaposlenog", c.employee_note))])
 
-    tok = [_join(("Odgovor poslat", fmt_date(c.response_sent_at)),
-                 ("primljen", fmt_date(c.response_delivered_at))),
+    tok = [_join(("Odluka", label(DECISION_LABELS, Decision, c.decision))),
+           _join(("Odgovor poslat", fmt_date(c.response_sent_at)),
+                 ("primljen", fmt_date(c.response_delivered_at)),
+                 ("način dostave", label(DELIVERY_LABELS, DeliveryMethod, c.response_delivery_method))),
            _join(("Obrazloženje odluke", c.decision_reason)),
            _join(("Predlog rešavanja", c.proposed_resolution))]
     if c.consumer_reply_received_at:

@@ -12,7 +12,9 @@ from typing import Any
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, Module, ReceiptMethod
+from reklamacije.core.complaints.enums import (
+    ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
+)
 from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
 from reklamacije.core.errors import (
     ConflictError, DomainError, NotFound, PermissionDenied, ValidationError,
@@ -364,12 +366,17 @@ class ComplaintService(ServiceBase):
 
     def record_response(self, ctx: AuthContext, complaint_id: uuid.UUID, *, sent_on: date,
                         delivered_on: date | None, decision_reason: str = "",
-                        proposed_resolution: str = "") -> None:
+                        proposed_resolution: str = "", decision: Decision | None = None,
+                        delivery_method: DeliveryMethod | None = None) -> None:
         def apply(s: Session, c: Complaint) -> None:
             if delivered_on and delivered_on < sent_on:
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
+            if decision in (Decision.ODBIJENA, Decision.DELIMICNO) and not decision_reason.strip():
+                raise ValidationError("Kada reklamacija nije u potpunosti prihvaćena, obrazloženje je obavezno.")
             c.response_sent_at, c.response_delivered_at = sent_on, delivered_on
             c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
+            c.decision = decision.value if decision else None
+            c.response_delivery_method = delivery_method.value if delivery_method else None
         self._event(ctx, complaint_id, "odgovor_poslat", apply)
 
     def record_consumer_reply(self, ctx: AuthContext, complaint_id: uuid.UUID, *, received_on: date,
@@ -502,6 +509,10 @@ class ComplaintService(ServiceBase):
                     ComplaintStatusHistory, ComplaintStatusHistory.user_id == User.id).where(
                     ComplaintStatusHistory.complaint_id == c.id))},
             }
+
+    def scoped(self, ctx: AuthContext, q: Select) -> Select:  # type: ignore[type-arg]
+        """Upit ograničen na firmu i opseg korisnika (izveštaji koriste isto pravilo kao pretraga)."""
+        return self._scoped(ctx, q)
 
     def _scoped(self, ctx: AuthContext, q: Select) -> Select:  # type: ignore[type-arg]
         q = q.where(Complaint.tenant_id == self._tid(ctx))

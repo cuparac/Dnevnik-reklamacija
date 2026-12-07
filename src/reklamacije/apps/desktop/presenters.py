@@ -5,28 +5,19 @@ Datum DD.MM.YYYY, valuta RSD, srpski nazivi šifarnika.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
-from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, ReceiptMethod
+from reklamacije.core.complaints.labels import (  # noqa: F401 – ponovni izvoz za ekrane
+    CATEGORY_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS,
+    REQUEST_LABELS,
+)
 from reklamacije.core.complaints.status import LABELS, Status
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Role
 
 ROLE_LABELS = {Role.TENANT_ADMIN: "Administrator firme", Role.MANAGER: "Rukovodilac",
                Role.OPERATOR: "Operater", Role.READ_ONLY: "Samo pregled"}
-REQUEST_LABELS = {ConsumerRequest.OPRAVKA: "Popravka", ConsumerRequest.ZAMENA: "Zamena",
-                  ConsumerRequest.UMANJENJE_CENE: "Umanjenje cene",
-                  ConsumerRequest.RASKID_UGOVORA: "Raskid ugovora i povraćaj novca",
-                  ConsumerRequest.DRUGO: "Drugo (uz obrazloženje)"}
-CATEGORY_LABELS = {GoodsCategory.OSTALO: "Ostala roba", GoodsCategory.TEHNICKA_ROBA: "Tehnička roba",
-                   GoodsCategory.NAMESTAJ: "Nameštaj", GoodsCategory.USLUGA: "Usluga"}
-RECEIPT_LABELS = {ReceiptMethod.LICNO: "Lično", ReceiptMethod.TELEFON: "Telefonom",
-                  ReceiptMethod.PISANO: "Pisanim putem", ReceiptMethod.ELEKTRONSKI: "Elektronskom poštom",
-                  ReceiptMethod.TRAJNI_NOSAC: "Na trajnom nosaču zapisa"}
-DEADLINE_LABELS = {"odgovor": "Odgovor na reklamaciju", "resavanje": "Rešavanje reklamacije",
-                   "izjasnjenje": "Izjašnjenje potrošača"}
-DAY_TYPE_LABELS = {"calendar": "kalendarskih", "working": "radnih"}
 
 # Boje statusa (pozadina, tekst) – heksadecimalno, da ih koristi i GUI i dokumenti.
 STATUS_COLORS: dict[Status, tuple[str, str]] = {
@@ -177,3 +168,21 @@ def default_received_time(now: datetime) -> tuple[str, str]:
 
 def start_of_day(d: date) -> datetime:
     return datetime.combine(d, time.min)
+
+
+PERIOD_PRESETS = {"ova_godina": "Ova godina", "prosla_godina": "Prošla godina", "ovaj_mesec": "Ovaj mesec",
+                  "prosli_mesec": "Prošli mesec", "proizvoljno": "Proizvoljan period"}
+
+
+def period_preset(key: str, today: date) -> tuple[date, date] | None:
+    """Brzi izbor perioda izveštaja; ``None`` za proizvoljan period."""
+    if key == "ova_godina":
+        return date(today.year, 1, 1), today
+    if key == "prosla_godina":
+        return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    if key == "ovaj_mesec":
+        return today.replace(day=1), today
+    if key == "prosli_mesec":
+        end = today.replace(day=1) - timedelta(days=1)
+        return end.replace(day=1), end
+    return None

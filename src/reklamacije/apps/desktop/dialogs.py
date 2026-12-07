@@ -55,15 +55,27 @@ class FirstRunDialog(FormDialog):
         super().__init__(None, _("Prvo pokretanje – podešavanje programa"), cols=1)
         self.state = state
         self.result: tuple[uuid.UUID, uuid.UUID, str] | None = None
+        self.imported = False
         f = self.form
         f.text("company", _("Naziv firme"), required=True, width=320)
         f.text("display", _("Ime i prezime administratora"), required=True)
         f.text("username", _("Korisničko ime"), required=True, hint="npr. admin")
         f.text("password", _("Lozinka"), required=True, password=True)
         f.text("password2", _("Ponovite lozinku"), required=True, password=True)
+        imp = wx.Button(self.body, label=_("Uvezi postojeće podatke iz izvoza…"))
+        imp.Bind(wx.EVT_BUTTON, self._import)
+        self.extra.Add(imp, 0, wx.TOP, 4)
         self.finish(_("Napravi"), note=_(
             "Lozinka: najmanje 10 znakova, slova i cifre ili znakovi. Administrator firme kasnije\n"
-            "dodaje pravna lica, prodavnice i korisnike."))
+            "dodaje pravna lica, prodavnice i korisnike.\n"
+            "Prelazite sa drugog računara? Izaberite „Uvezi postojeće podatke iz izvoza…“."))
+
+    def _import(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.transfer_ui import import_first_run
+
+        if import_first_run(self, self.state):
+            self.imported = True
+            self.EndModal(wx.ID_OK)
 
     def submit(self) -> bool:
         f = self.form

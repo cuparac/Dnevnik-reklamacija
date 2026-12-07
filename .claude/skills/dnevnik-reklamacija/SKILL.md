@@ -58,7 +58,8 @@ provereno. Platformu koju nisi fizički testirao označi "pripremljeno, nije tes
 | macOS Apple Silicon | ARM64 | |
 
 Python 3.14; wxPython 4.3.1; SQLAlchemy 2.1.10; Alembic 1.20.1; ReportLab 5.1.3;
-openpyxl 3.1.5; PyInstaller 6.22.3; pytest 9.2.0. Upravljanje: `uv` + `uv.lock`.
+openpyxl 3.1.5; pypdfium2 5.15.2 (pregled/štampa PDF-a, ADR-022 – traži macOS ≥ 13);
+PyInstaller 6.22.3; pytest 9.2.0. Upravljanje: `uv` + `uv.lock`.
 Svaka nova zavisnost mora imati binarni paket (wheel) za **svih 5** arhitektura – proveri
 na PyPI pre predloga. `cryptography` je isključena (nema Win x86 ni macOS Intel).
 Enkripcija: `sqlcipher3-wheels` za bazu i za zasebnu bazu priloga (ADR-006, odobreno).
@@ -169,7 +170,8 @@ THIRD-PARTY-NOTICES.
 1. Analiza i tehnički prototip – **završeno na macOS-u**; Windows build-ovi samo pripremljeni.
 2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
 3. Desktop interfejs – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-3-IZVESTAJ.md`).
-4. Dokumenti i izveštaji. 5. Portable za svih 5 platformi.
+4. Dokumenti i izveštaji – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-4-IZVESTAJ.md`).
+5. Portable za svih 5 platformi.
 6. Završna provera.
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
@@ -180,6 +182,12 @@ ADR-016 SQLite 3.51.1, ADR-017 rezervne kopije. Faza 3: ADR-018 prvo pokretanje 
 vlasnik), ADR-019 zakonska pravila samo pregled (odobrio vlasnik), ADR-020 tehničke odluke
 GUI-ja (prezenteri, UTC/lokalno vreme, privremene kopije priloga, `--gui-smoke`), ADR-021 izbor
 izgleda svetli/tamni/sistemski (odobrio vlasnik; boje samo iz palete u `theme.py`, nikad heks u ekranu).
+Faza 4: ADR-022 (odobrio vlasnik) – pypdfium2 pregled i štampa, `Document` model nezavisan od
+formata (šabloni u `core/documents`, PDF u `infrastructure/documents/pdf.py`), pismo dokumenata
+po pravnom licu (`core/script.py`, `Raw` se ne preslovljava), izdati dokument = šifrovan prilog
+„generisan“ + audit, izveštaji traže pravo izvoza i beleže izvoz, izvoz/uvoz firme po formatu
+`docs/database/IZVOZ-FORMAT.md` (uvoz nikad ne menja postojeće zapise), migracije sa
+isključenim FK + `foreign_key_check`.
 
 GUI pravila: `apps/desktop` samo prikazuje i poziva servise (`run_action` za poruke grešaka);
 formatiranje/parsiranje ide u `presenters.py` (testirano bez wx); svaki tekst kroz `_()`;

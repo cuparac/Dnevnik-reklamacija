@@ -8,6 +8,7 @@ from datetime import date
 
 from sqlalchemy import select
 
+from reklamacije.core.complaints.enums import DocumentScript
 from reklamacije.core.errors import NotFound, ValidationError
 from reklamacije.core.numbering.format import validate_pattern
 from reklamacije.core.security.permissions import Action, AuthContext
@@ -29,6 +30,7 @@ class EntityData:
     email: str = ""
     website: str = ""
     responsible_person: str = ""
+    document_script: str = "latinica"  # pismo PDF dokumenata (DocumentScript)
 
 
 @dataclass
@@ -61,6 +63,8 @@ def _validate_entity(d: EntityData) -> None:
         raise ValidationError("PIB mora imati tačno 9 cifara.")
     if d.maticni_broj and not (d.maticni_broj.isdigit() and len(d.maticni_broj) == 8):
         raise ValidationError("Matični broj mora imati tačno 8 cifara.")
+    if d.document_script not in {s.value for s in DocumentScript}:
+        raise ValidationError("Pismo dokumenata mora biti latinica ili ćirilica.")
 
 
 def _as_dict(obj: object) -> dict[str, object]:

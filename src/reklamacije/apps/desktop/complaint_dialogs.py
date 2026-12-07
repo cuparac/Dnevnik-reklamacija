@@ -14,12 +14,14 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    CATEGORY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_money, fmt_quantity,
+    CATEGORY_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_money, fmt_quantity,
     parse_date, parse_datetime, parse_decimal, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import Form, FormDialog, SimpleList, button, run_action, show_info
-from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory, Module, ReceiptMethod
+from reklamacije.core.complaints.enums import (
+    ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
+)
 from reklamacije.core.complaints.status import DECISIONS, TRANSITIONS, Status
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
@@ -361,6 +363,10 @@ class ResponseDialog(FormDialog):
         f.text("sent", _("Datum slanja odgovora"), _fmt(c.response_sent_at) or _today(state), required=True)
         f.text("delivered", _("Datum kada je kupac primio odgovor"), _fmt(c.response_delivered_at),
                hint=_("prazno ako još nije primljen"))
+        f.choice("decision", _("Odluka"), [(None, _("— izaberite —"))] + list(DECISION_LABELS.items()),
+                 Decision(c.decision) if c.decision else None)
+        f.choice("delivery", _("Način dostavljanja"), [(None, _("— izaberite —"))] + list(DELIVERY_LABELS.items()),
+                 DeliveryMethod(c.response_delivery_method) if c.response_delivery_method else None)
         f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=320)
         f.text("proposal", _("Predlog rešavanja"), c.proposed_resolution, multiline=True, width=320)
         self.finish(note=_("Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
@@ -373,7 +379,8 @@ class ResponseDialog(FormDialog):
         self.state.complaints.record_response(
             self.state.user, self.c.id, sent_on=sent,
             delivered_on=parse_date(f.get("delivered"), _("Datum prijema odgovora"), required=False),
-            decision_reason=f.get("reason"), proposed_resolution=f.get("proposal"))
+            decision_reason=f.get("reason"), proposed_resolution=f.get("proposal"),
+            decision=f.value("decision"), delivery_method=f.value("delivery"))
         return True
 
 

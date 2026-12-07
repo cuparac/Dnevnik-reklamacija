@@ -117,5 +117,20 @@ pyright-lsp i izmena PATH-a nisu urađene), prvi commit i GitHub repozitorijum.
 | Obaveštenja i podsetnici | ✅ | Obaveštenja (broj u meniju) |
 | Podešavanja, praznici, zakonska pravila (pregled), rezervne kopije, bezbednost/audit | ✅ | Podešavanja |
 | Prvo pokretanje, prijava, zaključavanje, promena lozinke | ✅ | `dialogs.py` (ADR-018) |
-| §13 dokumenti, štampa, §14 izveštaji, izvoz podataka | 📄 Faza 4 |
+| §13 dokumenti, štampa, §14 izveštaji, izvoz podataka | ✅ Faza 4 (vidi ispod) |
 | Windows i macOS Intel | 🟡 pripremljeno, nije testirano |
+
+## Stanje posle Faze 4 (07.12.2026)
+
+| Zahtev (glavni prompt) | Stanje | Gde |
+|---|---|---|
+| §13 potvrda o prijemu, odgovor, obaveštenje o produženju roka, zahtev za dodatnu dokumentaciju, dokument o realizaciji | ✅ | `core/documents/templates.py`, detalj → „Dokumenti / štampa…“ |
+| §13 interni izveštaji (interni list reklamacije), evidencija reklamacija | ✅ | interni list; Izveštaji → Evidencija reklamacija |
+| §13 profesionalan PDF, latinica i ćirilica, Unicode font, podaci pravnog lica i prodavnice na svakom dokumentu | ✅ | `infrastructure/documents/pdf.py`, pismo po pravnom licu (ADR-022) |
+| §13 pregled pre štampe, štampa direktno iz programa | ✅ (macOS) | `apps/desktop/pdf_preview.py` (pypdfium2); štampa na fizičkom štampaču **nije isprobana** – proveren je sistemski dijalog i PDF |
+| Izdati dokument sačuvan uz reklamaciju, audit, datum potvrde u evidenciji | ✅ | `DocumentService.issue` |
+| §14 izveštaji po periodu, prodavnici, artiklu, kupcu, statusu; prihvaćene/odbijene; istekli rokovi; prosečno vreme rešavanja; po zaposlenom; poređenje godina | ✅ | `core/services/reports.py`, stranica Izveštaji |
+| §14 izvoz u PDF i Excel, izbor perioda | ✅ | Izveštaji (brzi izbor perioda ili od–do) |
+| Izvoz kompletnih podataka firme (verzionisan, dokumentovan, sa prilozima i vezama), kontrolisan uvoz bez dupliranja | ✅ | `core/services/transfer.py`, `docs/database/IZVOZ-FORMAT.md` |
+| Windows i macOS Intel | 🟡 pripremljeno, nije testirano (macOS Intel paket nije ponovo napravljen u Fazi 4) |
+
