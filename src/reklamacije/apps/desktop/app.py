@@ -12,7 +12,7 @@ from pathlib import Path
 import wx
 
 from reklamacije.apps.desktop import preferences, theme
-from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap
+from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap, close_logging
 from reklamacije.apps.desktop.dialogs import FirstRunDialog, RecoveryKeyDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.main_frame import MainFrame, run_auto_backup_if_due, sign_in_flow
@@ -224,6 +224,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
         wx.CallLater(auto_close_ms, frame.Close)
         app.MainLoop()
         ctx.store.close()
+        close_logging()  # log je u privremenom folderu – na Windows-u mora biti zatvoren pre brisanja
     if problems:
         print("GUI provera nije uspela: " + "; ".join(problems), file=sys.stderr)
         return 1

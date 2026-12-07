@@ -17,8 +17,15 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "pyinstaller==6.22.3",
+]
+# Provera tipova je posebna grupa: pyright[nodejs] nema Node.js za 32-bitni Windows,
+# pa se na Windows x86 CI poslu ne instalira (tipovi se proveravaju na ostalim platformama).
+typecheck = [
     "pyright[nodejs]==1.1.414",
 ]
+
+[tool.uv]
+default-groups = ["dev", "typecheck"]
 
 [project.scripts]
 dnevnik-reklamacija = "reklamacije.apps.desktop.main:main"

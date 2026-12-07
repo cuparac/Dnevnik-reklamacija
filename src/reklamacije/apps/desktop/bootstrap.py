@@ -36,6 +36,14 @@ def setup_logging(paths: AppPaths) -> None:
     root.setLevel(logging.INFO)
 
 
+def close_logging() -> None:
+    """Zatvara log fajl (Windows ne dozvoljava brisanje otvorenog fajla – npr. privremeni folder provere)."""
+    root = logging.getLogger("reklamacije")
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+        handler.close()
+
+
 def bootstrap(paths: AppPaths | None = None, keystore: KeyStore | None = None) -> AppContext:
     """Priprema okruženje; bazu NE otvara – to radi GUI prema stanju (NEW / READY / KEY_MISSING).
 

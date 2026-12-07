@@ -100,6 +100,7 @@ wheels = [
 name = "dnevnik-reklamacija"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "typecheck"]
 dependencies = [
     { name = "alembic" },
     { name = "openpyxl" },
@@ -113,8 +114,10 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "pyinstaller" },
-    { name = "pyright", extra = ["nodejs"] },
     { name = "pytest" },
+]
+typecheck = [
+    { name = "pyright", extra = ["nodejs"] },
 ]
 
 [package.metadata]
@@ -131,9 +134,9 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "pyinstaller", specifier = "==6.22.3" },
-    { name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" },
     { name = "pytest", specifier = "==9.2.0" },
 ]
+typecheck = [{ name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" }]
 
 [[package]]
 name = "et-xmlfile"

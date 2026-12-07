@@ -32,12 +32,14 @@ jobs:
           architecture: ${{ matrix.arch }}
       - uses: astral-sh/setup-uv@v7
       - name: Zavisnosti (zaključane verzije iz uv.lock)
-        run: uv sync --locked --python "${{ steps.py.outputs.python-path }}"
+        # Windows x86: bez grupe „typecheck“ (pyright/Node.js nema 32-bitni Windows paket)
+        run: uv sync --locked --python "${{ steps.py.outputs.python-path }}" ${{ matrix.arch == 'x86' && '--no-group typecheck' || '' }}
       - name: Provera arhitekture interpretera
         run: uv run --no-sync python -c "import platform,struct;print(platform.machine(),struct.calcsize('P')*8)"
       - name: Testovi
         run: uv run --no-sync pytest -q
       - name: Provera tipova
+        if: matrix.arch != 'x86'
         run: uv run --no-sync pyright
       - name: Portable build
         run: uv run --no-sync python installers/pyinstaller/build_portable.py
