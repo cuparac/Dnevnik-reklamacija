@@ -87,8 +87,9 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
   SQLCipher-a), 47/47 arm64, smoke i GUI provera iz raspakovanog ZIP-a – **fizički testirano**.
 - macOS Intel: 140 testova prošlo pod Rosetta 2; 39/39 x86_64; smoke i GUI provera iz ZIP-a pod
   Rosetta 2 – **nije na fizičkom Intel Mac-u**.
-- Windows: izmene Faze 6 (oporavak oštećene baze, uputstvo u paketu, novi test Windows DPAPI-ja)
-  **još nisu prošle CI** – važe rezultati Faze 5 dok se workflow ponovo ne pokrene.
+- Windows x64 / x86 / ARM64 (CI #3, commit 74d8d28): 139 testova prošlo (3 preskočena), uključujući
+  novi test Windows DPAPI-ja; arhitektura 100/100, 56/56, 95/95; `UPUTSTVO.txt` u ZIP-u; smoke i GUI
+  provera – **CI virtuelne mašine, ne fizički računar**.
 - Nadogradnja: podaci napravljeni kodom iz Faze 3 otvoreni trenutnim kodom (migracija 0001 → 0002,
   kopija pre migracije, svi podaci ispravni) – na macOS ARM64.
 

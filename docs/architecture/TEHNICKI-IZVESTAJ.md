@@ -67,9 +67,9 @@ Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0
 |---|---|---|
 | macOS ARM64 | 140 prošlo, 2 preskočena | fizički računar (razvojni) |
 | macOS Intel | 140 prošlo, 1 preskočen (pre dodavanja Windows DPAPI testa) | x86_64 Python pod Rosetta 2 |
-| Windows x64 / x86 / ARM64 | 137 prošlo, 3 preskočena (Faza 5, commit e3aebb5) | GitHub Actions, virtuelne mašine |
+| Windows x64 / x86 / ARM64 | 139 prošlo, 3 preskočena (CI #3, commit 74d8d28) | GitHub Actions, virtuelne mašine |
 
-Preskočeni: Windows DPAPI na macOS-u (novi test u Fazi 6, pokreće se samo na Windows-u – na CI-ju još nije pokrenut), macOS Keychain (samo uz `DNEVNIK_TEST_KEYCHAIN=1`; uz tu oznaku pokrenut i prošao u Fazi 2) i na
+Preskočeni: Windows DPAPI na macOS-u (pokreće se samo na Windows-u – na CI-ju prošao na sve tri arhitekture), macOS Keychain (samo uz `DNEVNIK_TEST_KEYCHAIN=1`; uz tu oznaku pokrenut i prošao u Fazi 2) i na
 Windows-u dva testa POSIX dozvola. pyright: 0 grešaka. Testovi zakonskih rokova imaju unapred
 izračunate očekivane datume iz dokumentovanih pravila (`docs/legal/ZAKONSKI-ROKOVI.md`).
 
@@ -131,9 +131,9 @@ izračunate očekivane datume iz dokumentovanih pravila (`docs/legal/ZAKONSKI-RO
    (Windows Server 2025, Windows 11 ARM64). Nije pokrenut na fizičkom računaru; Windows 10 nije
    isproban, a 32-bitni paket nije isproban na pravom 32-bitnom Windows-u.
 2. macOS Intel testiran samo pod Rosetta 2 na Apple Silicon računaru.
-3. Čuvanje ključa u Windows DPAPI nije testirano: nema automatskog testa, a smoke test i GUI
-   provera namerno koriste privremeno skladište ključeva u memoriji. Prvo pravo pokretanje na
-   Windows-u je zato i prva provera DPAPI-ja.
+3. Čuvanje ključa u Windows DPAPI testirano je samo automatskim testom na CI-ju (x64, x86,
+   ARM64); smoke test i GUI provera koriste skladište u memoriji, pa ceo tok prvog pokretanja sa
+   DPAPI-jem nije prošao kroz pravi prozor programa.
 4. Štampa na fizičkom štampaču nije isprobana (proveren sistemski dijalog i PDF).
 5. Tamni izgled na Windows-u je eksperimentalan (podrška wxPython-a); na CI-ju je samo otvoren.
 6. Ručni rad korisnika (unos, dokumenti, izveštaji) proveren na macOS-u; na Windows-u samo

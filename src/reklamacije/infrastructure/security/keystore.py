@@ -105,7 +105,8 @@ class MacKeychainKeyStore:
 
 
 class WindowsDpapiKeyStore:
-    """NAPOMENA: napisano prema Windows API dokumentaciji; nije testirano na Windows-u."""
+    """Ključ šifrovan Windows DPAPI-jem (vezan za korisnički nalog). Testirano na CI-ju (Windows Server 2025,
+    Windows 11 ARM64), ne na fizičkom računaru."""
 
     def __init__(self, folder: Path) -> None:
         from ctypes import wintypes

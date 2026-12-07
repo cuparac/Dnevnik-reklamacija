@@ -148,7 +148,7 @@ fazama – važi ova tabela.
 | Faza 5: prenos podataka | ✅ | izvoz/uvoz firme (`test_transfer`), kopija na drugi računar uz ključ za oporavak (`test_backup`) |
 | 20 testiranje – 22 obavezna testa | ✅ | mapa u TEHNICKI-IZVESTAJ §4.2 |
 | Oštećena baza: ponuditi oporavak iz kopije | ✅ Faza 6 | ADR-024 (ranije samo poruka i izlaz) |
-| Enkripcija, ključ u Keychain/DPAPI | ✅ macOS / 🟡 Windows DPAPI | DPAPI test dodat u Fazi 6, čeka sledeće CI pokretanje |
+| Enkripcija, ključ u Keychain/DPAPI | ✅ macOS / 🟡 Windows DPAPI | DPAPI test prošao na CI-ju (x64, x86, ARM64), nije na fizičkom računaru |
 | THIRD-PARTY-NOTICES u paketu | ✅ | uključujući pun tekst licence SQLCipher-a (Faza 6) |
 | Faza 6: testovi, ispravke, dokumentacija, korisničko uputstvo, README, tehnički izveštaj | ✅ | FAZA-6-IZVESTAJ |
 | §23 uputstva: pokretanje, backup/restore, nadogradnja; kompatibilnost; ograničenja | ✅ | KORISNICKO-UPUTSTVO (u paketu UPUTSTVO.txt), KOMPATIBILNOST, TEHNICKI-IZVESTAJ §6 |

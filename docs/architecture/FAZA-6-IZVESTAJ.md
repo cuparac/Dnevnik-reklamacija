@@ -12,7 +12,7 @@ ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveš
 | pyright | 0 grešaka |
 | macOS ARM64 paket | ponovo napravljen; 47/47 arm64; smoke + GUI svetli/tamni iz raspakovanog ZIP-a ✅ |
 | macOS Intel paket | ponovo napravljen; 39/39 x86_64; smoke + GUI svetli/tamni iz ZIP-a pod Rosetta 2 ✅ |
-| Windows paketi | **nisu ponovo izgrađeni** – izmene Faze 6 čekaju sledeće CI pokretanje |
+| Windows x64 / x86 / ARM64 (CI #3, commit 74d8d28) | ✅ svaki: 139 prošlo, 3 preskočena (Keychain, 2× POSIX); **DPAPI test prošao**; 100/100 x64, 56/56 x86, 95/95 arm64; `UPUTSTVO.txt` u ZIP-u; smoke (x86 kao 32-bitni proces) + GUI svetli/tamni ✅ – virtuelne mašine |
 | 22 obavezna testa iz specifikacije (§20) | svi pokriveni – mapa u `TEHNICKI-IZVESTAJ.md` §4.2 |
 | Nadogradnja sa verzije iz Faze 3 | ✅ (vidi ispod) |
 
@@ -28,7 +28,7 @@ ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveš
   i audit lanac ispravni. Rađeno na nivou servisa, ne klikom kroz dve zamrznute verzije.
 - **Novi test Windows DPAPI-ja** (čuvanje ključa i ceo tok prvo pokretanje → ponovno otvaranje).
   Do sada DPAPI nije bio proveren nigde – smoke test na CI-ju koristi skladište u memoriji.
-  Test se pokreće samo na Windows-u, dakle tek pri sledećem CI pokretanju.
+  Test se pokreće samo na Windows-u; na CI pokretanju #3 prošao je na x64, x86 i ARM64.
 
 ### Ispravke grešaka
 - **Oštećena baza – nije bilo načina da se vrate podaci (ozbiljno).** Program je javljao
@@ -54,10 +54,8 @@ ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveš
 
 ## Šta treba da uradite
 
-1. Commit i push izmena Faze 6 (na vaš zahtev).
-2. Ponovo pokrenite **Actions → portable → Run workflow** (`windows`) – da Windows paketi dobiju
-   izmene Faze 6 i da se prvi put pokrene test Windows DPAPI-ja. Javite kad se završi.
-3. Pre prodaje (vaše odluke): sertifikati za potpisivanje, pravna provera (N1–N7, tekstovi
+Izmene su commit-ovane (74d8d28) i Windows paketi napravljeni na CI-ju (pokretanje #3,
+artefakti do 21.12.2026). Pre prodaje (vaše odluke): sertifikati za potpisivanje, pravna provera (N1–N7, tekstovi
    dokumenata, zaštita podataka o ličnosti), ručna provera na fizičkom Windows računaru.
 
 ## Nije urađeno / ograničenja
@@ -65,7 +63,7 @@ ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveš
 Pun spisak: `TEHNICKI-IZVESTAJ.md` §6. Najvažnije:
 - Windows nije isproban na fizičkom računaru (samo CI virtuelne mašine); macOS Intel samo pod
   Rosetta 2.
-- Windows DPAPI još nije testiran (test čeka CI); izmene Faze 6 na Windows-u još nisu izgrađene.
+- Windows DPAPI testiran samo automatskim testom na CI virtuelnim mašinama.
 - Oporavak oštećene baze pri pokretanju nije ručno klikan (logika testirana; dijalozi su
   standardni wx dijalozi, tok proveren simulacijom).
 - Paketi nisu potpisani; pravna pitanja otvorena; štampa na fizičkom štampaču neisprobana.
