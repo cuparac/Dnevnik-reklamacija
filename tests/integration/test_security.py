@@ -1,4 +1,5 @@
 import os
+import sys
 import uuid
 from datetime import timedelta
 
@@ -191,3 +192,27 @@ def test_macos_keychain_roundtrip():
         ks.delete(name)
     assert ks.get(name) is None
 
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="samo Windows (DPAPI)")
+def test_windows_dpapi_roundtrip_and_datastore(app_paths):
+    from reklamacije.infrastructure.database.datastore import DataState, DataStore
+    from reklamacije.infrastructure.security.keystore import KeyStoreError, WindowsDpapiKeyStore
+
+    ks = WindowsDpapiKeyStore(app_paths.config / "keys")
+    ks.put("test", b"k" * 32)
+    assert ks.get("test") == b"k" * 32
+    assert b"k" * 32 not in (app_paths.config / "keys" / "test.dpapi").read_bytes()  # šifrovano
+    with pytest.raises(KeyStoreError):  # postojeći ključ se nikad ne prepisuje
+        ks.put("test", b"z" * 32)
+    ks.delete("test")
+    assert ks.get("test") is None
+    # ceo tok: prvo pokretanje, pa ponovno otvaranje ključem iz DPAPI-ja (novi objekat skladišta)
+    ds = DataStore(app_paths, ks)
+    ds.create_new()
+    ds.close()
+    ds2 = DataStore(app_paths, WindowsDpapiKeyStore(app_paths.config / "keys"))
+    assert ds2.state() is DataState.READY
+    ds2.open()
+    assert ds2.engine is not None
+    ds2.close()

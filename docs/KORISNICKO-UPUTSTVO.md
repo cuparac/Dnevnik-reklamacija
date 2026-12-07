@@ -1,0 +1,194 @@
+# Dnevnik reklamacija – korisničko uputstvo
+
+Verzija programa 0.1.0. Program vodi reklamacije u maloprodaji (B2C – potrošači) i
+veleprodaji (B2B – poslovni partneri). Radi na računaru, bez interneta; ništa se ne šalje
+na internet.
+
+## 1. Pokretanje
+
+1. Raspakujte ZIP za vaš računar:
+
+   | Računar | Paket |
+   |---|---|
+   | Windows 10/11, 64-bitni (većina računara) | `DnevnikReklamacija-Windows-x64-Portable.zip` |
+   | Windows 10, 32-bitni | `DnevnikReklamacija-Windows-x86-Portable.zip` |
+   | Windows na ARM procesoru (npr. Snapdragon) | `DnevnikReklamacija-Windows-ARM64-Portable.zip` |
+   | Mac sa Apple procesorom (M1, M2…) | `DnevnikReklamacija-macOS-ARM64-Portable.zip` |
+   | Mac sa Intel procesorom | `DnevnikReklamacija-macOS-Intel-Portable.zip` |
+
+2. Pokrenite program:
+   - **Windows:** `DnevnikReklamacija.exe` u raspakovanom folderu. Ako se pojavi plavi prozor
+     „Windows je zaštitio vaš računar“ (Windows protected your PC): **Više informacija → Ipak
+     pokreni** (More info → Run anyway), jer program još nije digitalno potpisan.
+   - **macOS (13 Ventura ili noviji):** `DnevnikReklamacija.app`. Prvi put: desni klik →
+     **Open (Otvori)** → **Open**, jer aplikacija još nije potpisana kod Apple-a.
+
+Instalacija i administratorska prava nisu potrebni.
+
+### Gde su podaci
+
+Podaci se **ne čuvaju** u folderu programa, već u sistemskom folderu vašeg korisničkog naloga:
+
+- Windows: `%LOCALAPPDATA%\MJ\DnevnikReklamacija`
+- macOS: `~/Library/Application Support/MJ/DnevnikReklamacija`
+
+U tom folderu su `Data` (šifrovana baza i prilozi), `Backups` (rezervne kopije), `Config`
+(podešavanja) i `Logs` (dnevnik rada programa, bez ličnih podataka kupaca). Folder programa
+smete da premestite, obrišete ili zamenite novom verzijom – podaci ostaju. Ne menjajte i ne
+brišite fajlove u folderu podataka ručno.
+
+## 2. Prvo pokretanje
+
+Pri prvom pokretanju program traži:
+
+1. **Naziv firme** i podatke **administratora** (ime, korisničko ime, lozinka).
+   Lozinka: najmanje 10 znakova, slova i cifre ili znakovi. Podrazumevanih lozinki nema.
+2. **Ključ za oporavak podataka** – prikazuje se jednom. Zapišite ga ili odštampajte i čuvajte
+   van računara (npr. u sefu). Bez njega se podaci ne mogu otvoriti na drugom računaru ili posle
+   reinstalacije operativnog sistema. Program nastavlja tek kad potvrdite da ste ga sačuvali.
+
+Ako prelazite sa drugog računara, umesto nove firme izaberite **Uvezi postojeće podatke iz
+izvoza…** (vidi odeljak 8).
+
+Zatim u delu **Organizacija** unesite pravno lice (naziv, PIB, matični broj, adresa, logo) i
+prodavnice. U **Korisnici** dodajte radnike.
+
+## 3. Prijava, zaključavanje, korisnici
+
+- Svako radi pod svojim korisničkim imenom. Posle 5 pogrešnih lozinki nalog se zaključava
+  na 15 minuta.
+- Program se sam zaključava posle neaktivnosti (podrazumevano 10 minuta; Podešavanja). Za
+  nastavak unesite lozinku. Odmah zaključavanje: Podešavanja → Bezbednost → **Zaključaj
+  program sada**.
+- Uloge:
+
+  | Uloga | Može |
+  |---|---|
+  | Administrator firme | sve, uključujući korisnike, organizaciju, vraćanje kopija |
+  | Rukovodilac | pregled, unos, izmena, odobravanje, izvoz, brisanje |
+  | Operater | pregled, unos, izmena |
+  | Samo pregled | samo pregled |
+
+  Korisniku se može ograničiti rad na jedno pravno lice, jednu prodavnicu ili samo B2C/B2B.
+- Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku
+  radnika postavlja administrator (Korisnici).
+
+## 4. Glavni prozor
+
+- **Gornja traka:** pravno lice, B2C (maloprodaja) ili B2B (veleprodaja), prodavnica ili
+  „Sve prodavnice“; „Promeni firmu…“ ako radite za više firmi.
+- **Kontrolna tabla:** kartice Ukupno, Nove, U obradi, Prihvaćene, Odbijene, Istekao rok, Rok
+  uskoro ističe i Završene – klik na karticu filtrira tabelu.
+- **Tabela reklamacija:** pretraga po broju, kupcu, artiklu, šifri i serijskom broju; filteri
+  po statusu, datumu prijema i kupovine, „Samo istekli rokovi“; sortiranje klikom na kolonu;
+  stranice po 100 redova (‹ Prethodna / Sledeća ›).
+- **Statusna traka:** „Lokalni režim – server nije podešen“, prijavljeni korisnik, slobodan
+  prostor na disku i vreme poslednje automatske kopije.
+
+## 5. Reklamacije
+
+### Nova reklamacija
+**+ Nova reklamacija** – za B2C se bira prodavnica; podaci prodavnice i pravnog lica se
+popunjavaju sami i čuvaju u reklamaciji (kasnija izmena prodavnice ne menja staru reklamaciju).
+Unose se kupac, artikli (naziv, šifra, serijski broj, količina, cena), datum kupovine, opis
+nedostatka, zahtev potrošača i prilozi (račun, fotografije). Za B2B se bira poslovni partner;
+rokovi se računaju po ugovorenim danima partnera, ne po Zakonu o zaštiti potrošača.
+
+Broj reklamacije dodeljuje program pri čuvanju: posebno za svaku prodavnicu (B2C) i za svako
+pravno lice (B2B), po formatu iz Organizacije. Brojevi se ne ponavljaju; storno ne oslobađa broj.
+Reklamacija je sačuvana tek kada su upisani i svi prilozi – ako nešto ne uspe, ništa se ne čuva
+i program to jasno kaže.
+
+### Rad sa reklamacijom (dvoklik na red)
+- **Promeni status…** – samo dozvoljeni sledeći statusi; svaka promena ostaje u istoriji.
+  Storno traži razlog.
+- **Odgovor…**, **Izjašnjenje potrošača…**, **Produži rok…** (jednom, uz razlog), **Rešeno…**
+- **Rokovi** – rok za odgovor i rok za rešavanje sa zakonskim osnovom. Oznaka „čeka pravnu
+  proveru“ znači da tumačenje pravila treba da potvrdi pravnik (vidi odeljak 11).
+- **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
+- **Dokumenti / štampa…** – vidi odeljak 6.
+
+### Obaveštenja
+Meni **Obaveštenja** prikazuje rokove koji ističu (podrazumevano 2 dana ranije; Podešavanja) i istekle rokove.
+
+## 6. Dokumenti i štampa
+
+U reklamaciji: **Dokumenti / štampa…** → izbor dokumenta:
+potvrda o prijemu, odgovor na reklamaciju, obaveštenje o produženju roka, zahtev za dodatnu
+dokumentaciju, dokument o realizaciji, interni list reklamacije.
+
+**Prikaži dokument** otvara pregled pre štampe (uvećanje, strane); zatim **Štampaj…** ili
+**Sačuvaj kao PDF…**. Štampom ili čuvanjem PDF-a dokument se smatra izdatim: kopija se čuva uz
+reklamaciju kao prilog i beleži u evidenciji aktivnosti (za potvrdu o prijemu i datum izdavanja).
+Interni list se ne izdaje stranci i ne čuva se kao izdat dokument. Izdavanje traži pravo izmene
+reklamacije; ostali mogu samo da pregledaju. Pismo dokumenata (latinica ili
+ćirilica) podešava se po pravnom licu u Organizaciji.
+
+## 7. Izveštaji
+
+Meni **Izveštaji**: po periodu, prodavnici, artiklu, kupcu (B2B: poslovnom partneru), statusu,
+prihvaćene i odbijene, istekli rokovi, prosečno vreme rešavanja, po zaposlenom, poređenje
+godina i evidencija reklamacija. Izaberite period (brzi izbor ili od–do, najviše tri godine) i
+izvezite u **PDF** ili **Excel**. Izveštaje mogu da prave korisnici sa pravom izvoza.
+
+## 8. Rezervne kopije i vraćanje podataka
+
+Podešavanja → **Rezervne kopije**.
+
+- **Automatska kopija** – podrazumevano na svakih 24 sata dok program radi (podešava se u
+  Podešavanjima; 0 = isključeno). Čuva se poslednjih 10 automatskih kopija.
+- **Napravi kopiju sada** – ručna kopija (ručne kopije se ne brišu automatski).
+- Program sam pravi kopiju i **pre svake nadogradnje baze** i pre vraćanja ili uvoza podataka.
+- **Proveri izabranu** – proverava kontrolne zbirove i ispravnost baze u kopiji.
+- **Izvezi na spoljni disk…** – kopira izabranu kopiju na USB disk ili drugi folder.
+  Preporuka: bar jednom nedeljno kopija na spoljni disk koji se čuva odvojeno od računara.
+
+**Vraćanje** (samo administrator firme): **Vrati iz izabrane…** ili **Vrati iz foldera…**
+(npr. sa spoljnog diska – folder sa fajlom `manifest.json`). Program prvo proverava kopiju; ako
+nije ispravna, ništa se ne menja. Dotadašnji podaci se ne brišu, nego premeštaju u folder
+`pre-vracanja-…`, čija se putanja prikaže. Kopija napravljena na drugom računaru traži **ključ za
+oporavak**.
+
+### Izvoz i uvoz podataka firme
+Podešavanja → **Podaci firme – izvoz i uvoz**:
+- **Izvezi sve podatke firme…** – jedan fajl sa svim reklamacijama, prilozima, šifarnicima i
+  korisnicima (za prelazak na drugi računar ili arhivu; format je javno dokumentovan u tehničkoj
+  dokumentaciji programa). Fajl nije šifrovan – čuvajte ga kao poverljiv.
+- **Uvezi podatke…** – dodaje ono što nedostaje; postojeće zapise nikad ne menja i ne duplira.
+  Pre uvoza se automatski pravi kopija.
+- Na novom računaru: pri prvom pokretanju **Uvezi postojeće podatke iz izvoza…**, zatim se
+  prijavite korisničkim imenom i lozinkom iz izvezenih podataka.
+
+## 9. Nadogradnja na novu verziju
+
+1. Napravite ručnu rezervnu kopiju (Podešavanja → Rezervne kopije → Napravi kopiju sada) i
+   zatvorite program.
+2. Raspakujte novu verziju i zamenite (ili obrišite) stari folder programa. Folder podataka
+   (odeljak 1) se ne dira.
+3. Pokrenite novu verziju. Ako nova verzija menja strukturu baze, program sam napravi kopiju
+   `pre-migracije-…`, pa tek onda nadogradi bazu. Ako nadogradnja ne uspe, originalna baza ostaje
+   nepromenjena.
+
+Starija verzija programa **odbija** da otvori bazu koju je već nadogradila novija verzija (da
+ne bi oštetila podatke) – u tom slučaju koristite noviju verziju.
+
+## 10. Kada nešto ne radi
+
+| Poruka / problem | Šta uraditi |
+|---|---|
+| „Nije moguće pristupiti folderu sa podacima aplikacije“ | Proverite prava nad folderom podataka i da li je disk dostupan (odeljak 1); program ne premešta podatke sam. |
+| Program traži ključ za oporavak | Podaci su prebačeni na drugi računar ili je sistemski ključ izgubljen – unesite ključ za oporavak. |
+| Baza je oštećena | Program oštećenu bazu ne briše (čuva kopiju za dijagnostiku) i pri pokretanju nudi vraćanje iz proverene rezervne kopije – uz korisničko ime i lozinku administratora firme. Kopiju sa spoljnog diska prvo iskopirajte u folder `Backups`. |
+| „MALO PROSTORA!“ u statusnoj traci | Oslobodite prostor na disku; kopije i prilozi se ne brišu sami. |
+| Automatska kopija NIJE uspela | Napravite kopiju ručno i proverite prostor na disku. |
+| „Evidencija aktivnosti je IZMENJENA van programa“ | Neko je menjao bazu mimo programa – obavestite odgovornu osobu, sačuvajte kopiju. |
+
+Dnevnik rada programa (`Logs`) možete poslati podršci – ne sadrži lične podatke kupaca.
+
+## 11. Važne napomene
+
+- Zakonski rokovi se računaju po pravilima iz Zakona o zaštiti potrošača (Podešavanja →
+  Zakonska pravila, samo pregled). Pravila označena „čeka pravnu proveru“ treba da potvrdi
+  pravnik pre oslanjanja na njih. Praznike unosi firma (Podešavanja → Praznici).
+- Program tehnički štiti podatke (šifrovanje, prava pristupa, evidencija aktivnosti), ali
+  usklađenost sa Zakonom o zaštiti podataka o ličnosti zavisi i od pravila rada u firmi.

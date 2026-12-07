@@ -82,6 +82,16 @@ za 32-bitni Windows – kod je isti, pa provera na ostalim platformama pokriva i
 Prvo pokretanje (#1) je palo: (a) log fajl ostajao otvoren pa Windows nije dao brisanje
 privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na x86 – ispravljeno.
 
+### Faza 6 (07.12.2026)
+- macOS ARM64: 140 testova prošlo; paket ponovo napravljen (sa `UPUTSTVO.txt` i licencom
+  SQLCipher-a), 47/47 arm64, smoke i GUI provera iz raspakovanog ZIP-a – **fizički testirano**.
+- macOS Intel: 140 testova prošlo pod Rosetta 2; 39/39 x86_64; smoke i GUI provera iz ZIP-a pod
+  Rosetta 2 – **nije na fizičkom Intel Mac-u**.
+- Windows: izmene Faze 6 (oporavak oštećene baze, uputstvo u paketu, novi test Windows DPAPI-ja)
+  **još nisu prošle CI** – važe rezultati Faze 5 dok se workflow ponovo ne pokrene.
+- Nadogradnja: podaci napravljeni kodom iz Faze 3 otvoreni trenutnim kodom (migracija 0001 → 0002,
+  kopija pre migracije, svi podaci ispravni) – na macOS ARM64.
+
 ## 4a. Minimalne verzije sistema (od Faze 4)
 
 - **macOS 13 (Ventura) ili noviji** – zbog PDFium biblioteke u pypdfium2 (ADR-022);

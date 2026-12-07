@@ -104,6 +104,10 @@ class DataStore:
             raise DataStoreError("Ključ baze nije pronađen na ovom računaru. Unesite ključ za oporavak.")
         self._open(key)
 
+    def stored_key(self) -> bytes | None:
+        """Ključ iz sistemskog skladišta (bez otvaranja baze) – za vraćanje oštećene baze iz kopije."""
+        return self.keystore.get(self.key_name)
+
     def open_with_key(self, key: bytes) -> None:
         """Ponovno otvaranje već poznatim ključem (npr. posle vraćanja iz kopije)."""
         self._open(key)

@@ -45,12 +45,13 @@ jobs:
         run: uv run --no-sync python installers/pyinstaller/build_portable.py
       - name: Provera arhitekture svih binarnih fajlova u paketu
         run: uv run --no-sync python installers/pyinstaller/check_binaries.py "dist/${{ matrix.name }}/portable" ${{ matrix.arch }}
-      - name: Provera sadržaja paketa (README, licence)
+      - name: Provera sadržaja paketa (README, uputstvo, licence)
         shell: python
         run: |
           import zipfile, sys
           names = zipfile.ZipFile("dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip").namelist()
-          need = ["DnevnikReklamacija/README.txt", "DnevnikReklamacija/THIRD-PARTY-NOTICES.txt"]
+          need = ["DnevnikReklamacija/README.txt", "DnevnikReklamacija/THIRD-PARTY-NOTICES.txt",
+                  "DnevnikReklamacija/UPUTSTVO.txt"]
           missing = [n for n in need if n not in names]
           print(len(names), "fajlova u ZIP-u; nedostaje:", missing)
           sys.exit(1 if missing else 0)

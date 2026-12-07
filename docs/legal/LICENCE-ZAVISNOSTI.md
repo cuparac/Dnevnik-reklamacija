@@ -19,7 +19,8 @@
 | Python | PSF License | Da |
 
 THIRD-PARTY-NOTICES.txt je od Faze 5 u svakom Portable paketu i pravi se automatski pri build-u
-(ADR-023). Otvoreno: wheel `sqlcipher3-wheels` ne sadrži tekst licence samog SQLCipher-a
-(Zetetic LLC, BSD-stil, traži navođenje autora) – u obaveštenjima je naveden, a pun tekst treba
-dodati sa zvanične stranice projekta pre prodaje. Ovo nije pravni savet; konačnu proveru treba da
+(ADR-023). Wheel `sqlcipher3-wheels` ne sadrži tekst licence samog SQLCipher-a (Zetetic LLC,
+BSD-stil, traži navođenje autora) – od Faze 6 pun tekst se čuva u repou
+(`installers/pyinstaller/licenses/SQLCipher-LICENSE.md`, sa zvaničnog GitHub-a projekta) i
+prilaže u obaveštenja. Ovo nije pravni savet; konačnu proveru treba da
 potvrdi pravnik.

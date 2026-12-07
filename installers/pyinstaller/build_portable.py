@@ -30,6 +30,7 @@ Podaci se NE čuvaju u ovom folderu, već u sistemskom folderu korisnika:
 Ovaj folder možete premestiti, zameniti novom verzijom ili obrisati –
 baza, dokumenti i prilozi ostaju sačuvani.
 
+Uputstvo (prvo pokretanje, rezervne kopije i vraćanje, nadogradnja): UPUTSTVO.txt
 Licence komponenti otvorenog koda: THIRD-PARTY-NOTICES.txt
 """
 
@@ -69,6 +70,7 @@ def main() -> None:
     (portable / "README.txt").write_text(
         README.format(version=__version__, target=target, exe=exe), encoding="utf-8"
     )
+    shutil.copyfile(ROOT / "docs" / "KORISNICKO-UPUTSTVO.md", portable / "UPUTSTVO.txt")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from third_party import write_notices
 

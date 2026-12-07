@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import shutil
+import tempfile
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -176,9 +177,43 @@ class BackupService:
         return target
 
     # ------------------------------------------------------------------ vraćanje
-    def restore(self, folder: Path, actor: uuid.UUID | None = None) -> Path:
-        """Vraća podatke iz kopije. Vraća folder u koji su premešteni dotadašnji fajlovi."""
-        key = self.store.key
+    def admin_in_backup(self, folder: Path, key: bytes, username: str, password: str) -> uuid.UUID:
+        """Proverava administratora firme u samoj kopiji – za vraćanje kada se baza ne može otvoriti.
+
+        Kopija se ne menja: proverava se njen privremeni duplikat.
+        """
+        from sqlalchemy import select
+
+        from reklamacije.infrastructure.database.engine import make_engine
+        from reklamacije.infrastructure.database.models import TenantUser, User
+        from reklamacije.infrastructure.security.passwords import verify_password
+
+        denied = BackupError("Vraćanje dozvoljeno samo administratoru firme: pogrešno korisničko ime ili lozinka.")
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / self.store.db_file.name
+            shutil.copy2(folder / self.store.db_file.name, db)
+            engine = make_engine(db, key)
+            try:
+                with engine.connect() as c:
+                    u = c.execute(select(User.id, User.password_hash, User.is_active)
+                                  .where(User.username == username.strip().lower())).first()
+                    if u is None or not u.is_active or not verify_password(password, u.password_hash):
+                        raise denied
+                    admin = c.execute(select(TenantUser.id).where(
+                        TenantUser.user_id == u.id, TenantUser.role_code == "tenant_admin",
+                        TenantUser.is_active.is_(True))).first()
+            finally:
+                engine.dispose()
+        if admin is None:
+            raise denied
+        return u.id
+
+    def restore(self, folder: Path, actor: uuid.UUID | None = None, key: bytes | None = None) -> Path:
+        """Vraća podatke iz kopije. Vraća folder u koji su premešteni dotadašnji fajlovi.
+
+        ``key`` se daje kada baza nije otvorena (npr. oštećena baza pri pokretanju).
+        """
+        key = key or self.store.key
         problems = self.verify(folder, key)
         if problems:
             raise BackupError("Vraćanje nije moguće – kopija nije ispravna: " + "; ".join(problems))

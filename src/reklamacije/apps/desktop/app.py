@@ -16,9 +16,12 @@ from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap, close_logg
 from reklamacije.apps.desktop.dialogs import FirstRunDialog, RecoveryKeyDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.main_frame import MainFrame, run_auto_backup_if_due, sign_in_flow
+from reklamacije.apps.desktop.presenters import BACKUP_LABELS, fmt_datetime
 from reklamacije.apps.desktop.state import AppState
+from reklamacije.core.services.auth import MAX_FAILED
+from reklamacije.infrastructure.backups.service import BackupService
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
-from reklamacije.infrastructure.database.datastore import DataState, DataStoreError
+from reklamacije.infrastructure.database.datastore import CorruptedDatabaseError, DataState, DataStoreError
 from reklamacije.infrastructure.database.migrate import MigrationError
 from reklamacije.infrastructure.paths import AppPaths, DataLocationError
 from reklamacije.infrastructure.security.keystore import KeyStoreError, MemoryKeyStore
@@ -67,10 +70,64 @@ def open_data(ctx: AppContext) -> bool:
                     wx.MessageBox(str(exc), _("Ključ za oporavak"), wx.OK | wx.ICON_ERROR)
         else:
             ctx.store.open()
+    except CorruptedDatabaseError as exc:
+        return offer_restore(ctx, exc)
     except (DataStoreError, MigrationError, KeyStoreError, BackupError) as exc:
         wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
         return False
     return True
+
+
+def offer_restore(ctx: AppContext, exc: CorruptedDatabaseError) -> bool:
+    """Oštećena baza: ponudi vraćanje iz ispravne rezervne kopije (samo administrator firme).
+
+    Oštećena baza se ne briše – kopija je u dijagnostici, a original se premešta u ``pre-vracanja-…``.
+    """
+    title = _("Baza je oštećena")
+    key = ctx.store.stored_key()
+    bs = BackupService(ctx.store)
+    good = [b for b in bs.list() if key and not bs.verify(b.folder, key)]
+    if not good:
+        wx.MessageBox(_("Baza je oštećena, a na ovom računaru nema ispravne rezervne kopije.\n\n"
+                        "Ako imate kopiju na spoljnom disku, iskopirajte njen folder u:\n") + str(ctx.paths.backups) +
+                      _("\ni ponovo pokrenite program. Kopija oštećene baze za dijagnostiku je u:\n") +
+                      str(exc.quarantine), title, wx.OK | wx.ICON_ERROR)
+        return False
+    labels = [f"{fmt_datetime(b.created_at)}  –  {_(BACKUP_LABELS.get(b.label, b.label))}" for b in good]
+    choice = wx.SingleChoiceDialog(None, _("Baza je oštećena i ne može da se otvori. Oštećena baza se neće obrisati.\n\n"
+                                           "Izaberite rezervnu kopiju iz koje se vraćaju podaci\n"
+                                           "(sve ponuđene kopije su proverene):"), title, labels)
+    ok = choice.ShowModal() == wx.ID_OK
+    picked = good[choice.GetSelection()] if ok else None
+    choice.Destroy()
+    if picked is None or key is None:
+        return False
+    for _attempt in range(MAX_FAILED):  # kao pri prijavi – provera u kopiji ne vodi brojač
+        user_dlg = wx.TextEntryDialog(None, _("Vraćanje podataka može da izvrši samo administrator firme.\n"
+                                              "Korisničko ime administratora:"), title)
+        ok = user_dlg.ShowModal() == wx.ID_OK
+        username = user_dlg.GetValue()
+        user_dlg.Destroy()
+        if not ok:
+            return False
+        pw_dlg = wx.PasswordEntryDialog(None, _("Lozinka administratora:"), title)
+        ok = pw_dlg.ShowModal() == wx.ID_OK
+        password = pw_dlg.GetValue()
+        pw_dlg.Destroy()
+        if not ok:
+            return False
+        try:
+            actor = bs.admin_in_backup(picked.folder, key, username, password)
+            aside = bs.restore(picked.folder, actor=actor, key=key)
+        except (BackupError, DataStoreError, MigrationError) as err:
+            log.warning("Vraćanje oštećene baze iz kopije nije uspelo")
+            wx.MessageBox(str(err), title, wx.OK | wx.ICON_ERROR)
+            continue
+        log.info("Oštećena baza vraćena iz kopije %s", picked.folder.name)
+        wx.MessageBox(_("Podaci su vraćeni iz kopije.\nOštećena baza je sačuvana u:\n") + str(aside),
+                      title, wx.OK | wx.ICON_INFORMATION)
+        return True
+    return False
 
 
 def _startup_checks(state: AppState, ctx: AppContext) -> None:

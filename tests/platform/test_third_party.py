@@ -21,3 +21,4 @@ def test_notices_list_all_runtime_components(tmp_path):
     assert "SIL OPEN FONT LICENSE" in text.upper()
     assert "PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2" in text.upper()
     assert "pdfium.txt" in text  # licence biblioteka u PDFium-u
+    assert "ZETETIC LLC" in text  # SQLCipher – tekst licence nije u wheel-u, prilaže se iz repoa

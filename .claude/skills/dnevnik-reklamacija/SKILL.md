@@ -173,7 +173,8 @@ THIRD-PARTY-NOTICES.
 4. Dokumenti i izveštaji – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-4-IZVESTAJ.md`).
 5. Portable za svih 5 platformi – **završeno** (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`); Windows izgrađen i testiran samo na CI virtuelnim mašinama, macOS Intel pod Rosetta 2.
    (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`).
-6. Završna provera.
+6. Završna provera – **urađeno** (izveštaj: `docs/architecture/FAZA-6-IZVESTAJ.md`; tehnički izveštaj i
+   poznata ograničenja: `docs/architecture/TEHNICKI-IZVESTAJ.md`; korisničko uputstvo: `docs/KORISNICKO-UPUTSTVO.md`).
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
 Odobreno 06.12.2026: ADR-002 (struktura), ADR-006 (SQLCipher baza + zasebna SQLCipher baza
@@ -183,6 +184,8 @@ ADR-016 SQLite 3.51.1, ADR-017 rezervne kopije. Faza 3: ADR-018 prvo pokretanje 
 vlasnik), ADR-019 zakonska pravila samo pregled (odobrio vlasnik), ADR-020 tehničke odluke
 GUI-ja (prezenteri, UTC/lokalno vreme, privremene kopije priloga, `--gui-smoke`), ADR-021 izbor
 izgleda svetli/tamni/sistemski (odobrio vlasnik; boje samo iz palete u `theme.py`, nikad heks u ekranu).
+Faza 5: ADR-023 (ikonica, THIRD-PARTY-NOTICES, provera arhitekture). Faza 6: ADR-024 (oporavak
+oštećene baze pri pokretanju – samo administrator, provera u kopiji; uputstvo u paketu).
 Faza 4: ADR-022 (odobrio vlasnik) – pypdfium2 pregled i štampa, `Document` model nezavisan od
 formata (šabloni u `core/documents`, PDF u `infrastructure/documents/pdf.py`), pismo dokumenata
 po pravnom licu (`core/script.py`, `Raw` se ne preslovljava), izdati dokument = šifrovan prilog

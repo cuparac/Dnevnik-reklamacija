@@ -98,3 +98,38 @@ def test_single_file_backup_reports_corrupt_source(app_paths):
     with pytest.raises(BackupError):
         backup_database(bad, b"\x01" * 32, app_paths.backups)
     assert list(app_paths.backups.glob("*.db")) == []
+
+
+def test_corrupted_db_restored_at_startup_only_by_admin(world):
+    """Oštećena baza se ne može otvoriti – vraćanje iz kopije bez otvaranja, uz proveru administratora u kopiji."""
+    from conftest import PASSWORD
+    from reklamacije.core.security.permissions import Role
+    from reklamacije.infrastructure.database.datastore import CorruptedDatabaseError, DataStore
+
+    b2c(world)
+    world.svc["users"].create_user(world.admin, "operater", "Operater", PASSWORD, Role.OPERATOR)
+    info = BackupService(world.store).create("rucno")
+    paths, ks = world.store.paths, world.store.keystore
+    world.store.close()
+    for f in paths.database_dir.glob("reklamacije.db-*"):
+        f.unlink()
+    raw = bytearray(paths.database_file.read_bytes())
+    for i in range(8192, 8192 + 4096):
+        raw[i] ^= 0xFF
+    paths.database_file.write_bytes(bytes(raw))
+    damaged = paths.database_file.read_bytes()
+
+    ds = DataStore(paths, ks)
+    with pytest.raises(CorruptedDatabaseError):
+        ds.open()
+    bs, key = BackupService(ds), ds.stored_key()
+    assert key is not None
+    assert bs.verify(info.folder, key) == []
+    for user, pw in (("operater", PASSWORD), ("admin", "pogresna-lozinka-1"), ("nepoznat", PASSWORD)):
+        with pytest.raises(BackupError):
+            bs.admin_in_backup(info.folder, key, user, pw)
+    assert bs.admin_in_backup(info.folder, key, "Admin", PASSWORD) == world.admin_id
+    aside = bs.restore(info.folder, actor=world.admin_id, key=key)
+    assert (aside / "reklamacije.db").read_bytes() == damaged  # oštećena baza sačuvana
+    assert n_complaints(ds) == 1
+    ds.close()

@@ -268,3 +268,18 @@ Zamenjuje tačku „svetla tema“ iz ADR-020.
   (ARM64 nativno, Intel pod Rosetta 2 iz posebnog okruženja `.venv-intel`). Artefakti se
   čuvaju 14 dana.
 
+
+## ADR-024 Završna provera: oporavak oštećene baze pri pokretanju, uputstvo u paketu – P (Faza 6, 07.12.2026)
+- **Oporavak pri pokretanju**: kada provera integriteta pronađe oštećenu bazu, program je ranije
+  samo javio grešku i zatvorio se, a vraćanje iz kopije bilo je dostupno tek posle prijave – koja
+  bez baze nije moguća. Sada program odmah nudi proverene rezervne kopije iz foldera `Backups`
+  (`app.offer_restore`). Pravilo iz Podešavanja ostaje: vraća samo **administrator firme** –
+  korisničko ime i lozinka se proveravaju u samoj izabranoj kopiji (`BackupService.admin_in_backup`,
+  nad privremenim duplikatom; kopija se ne menja), najviše 5 pokušaja kao pri prijavi. Oštećena
+  baza se nikad ne briše: kopija ide u `dijagnostika/`, original u `pre-vracanja-…`. Ključ se
+  uzima iz sistemskog skladišta (`DataStore.stored_key`) bez otvaranja baze; vraćanje se beleži
+  u evidenciji aktivnosti vraćene baze.
+- **Korisničko uputstvo** (`docs/KORISNICKO-UPUTSTVO.md`) ulazi u svaki ZIP kao `UPUTSTVO.txt`
+  (provera u CI-ju).
+- **Licenca SQLCipher-a**: pun tekst (Zetetic LLC, sa zvaničnog GitHub-a projekta) čuva se u
+  `installers/pyinstaller/licenses/` i prilaže u THIRD-PARTY-NOTICES, jer ga wheel ne sadrži.

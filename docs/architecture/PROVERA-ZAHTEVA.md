@@ -1,4 +1,4 @@
-# Provera zahteva vlasnika – stanje 06.12.2026
+# Provera zahteva vlasnika – stanje 06.12.2026 (dopunjeno posle svake faze; konačno stanje: odeljak „Stanje posle Faze 6“ na kraju)
 
 Oznake: ✅ urađeno i testirano · 🟡 delimično · 📄 dokumentovano za kasniju fazu (tako je i
 traženo) · ❌ nije urađeno, a trebalo je ili treba odluka.
@@ -134,3 +134,24 @@ pyright-lsp i izmena PATH-a nisu urađene), prvi commit i GitHub repozitorijum.
 | Izvoz kompletnih podataka firme (verzionisan, dokumentovan, sa prilozima i vezama), kontrolisan uvoz bez dupliranja | ✅ | `core/services/transfer.py`, `docs/database/IZVOZ-FORMAT.md` |
 | Windows i macOS Intel | 🟡 pripremljeno, nije testirano (macOS Intel paket nije ponovo napravljen u Fazi 4) |
 
+
+## Stanje posle Faze 5 i 6 (07.12.2026) – konačno
+
+Gornje tabele (1)–(7) su stanje iz Faze 1; mnoge stavke označene 📄/❌ urađene su u kasnijim
+fazama – važi ova tabela.
+
+| Zahtev | Stanje | Gde / napomena |
+|---|---|---|
+| Portable ZIP za 5 platformi (§16.5) | ✅ macOS ARM64 (fizički), 🟡 macOS Intel (Rosetta 2), 🟡 Windows x86/x64/ARM64 (CI virtuelne mašine) | FAZA-5-IZVESTAJ, KOMPATIBILNOST |
+| Faza 5: čista instalacija | ✅ | smoke/GUI provera iz raspakovanog ZIP-a sa praznim folderom podataka (macOS lokalno, Windows na CI-ju) |
+| Faza 5: nadogradnja (§16.4) | ✅ | migracija + kopija pre migracije (testovi); stvarna provera Faza 3 → trenutna verzija (TEHNICKI-IZVESTAJ §4.3) |
+| Faza 5: prenos podataka | ✅ | izvoz/uvoz firme (`test_transfer`), kopija na drugi računar uz ključ za oporavak (`test_backup`) |
+| 20 testiranje – 22 obavezna testa | ✅ | mapa u TEHNICKI-IZVESTAJ §4.2 |
+| Oštećena baza: ponuditi oporavak iz kopije | ✅ Faza 6 | ADR-024 (ranije samo poruka i izlaz) |
+| Enkripcija, ključ u Keychain/DPAPI | ✅ macOS / 🟡 Windows DPAPI | DPAPI test dodat u Fazi 6, čeka sledeće CI pokretanje |
+| THIRD-PARTY-NOTICES u paketu | ✅ | uključujući pun tekst licence SQLCipher-a (Faza 6) |
+| Faza 6: testovi, ispravke, dokumentacija, korisničko uputstvo, README, tehnički izveštaj | ✅ | FAZA-6-IZVESTAJ |
+| §23 uputstva: pokretanje, backup/restore, nadogradnja; kompatibilnost; ograničenja | ✅ | KORISNICKO-UPUTSTVO (u paketu UPUTSTVO.txt), KOMPATIBILNOST, TEHNICKI-IZVESTAJ §6 |
+| Potpisivanje paketa | ❌ | odluka vlasnika (kupovina sertifikata) |
+| Pravna provera rokova i tekstova, zaštita podataka o ličnosti | ❌ | za pravnika (N1–N7) |
+| Fizički Windows računar | ❌ | nije dostupan – preporuka pre prodaje |

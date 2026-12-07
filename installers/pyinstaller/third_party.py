@@ -26,6 +26,11 @@ LICENSE_OVERRIDES = {
                    "programa pod bilo kojom licencom",
     "sqlcipher3-wheels": "zlib/libpng; ugrađen SQLCipher Community Edition (Zetetic LLC, BSD-stil licenca)",
 }
+# tekstovi licenci koje paket sadrži u sebi, a ne nosi u *.dist-info (čuvaju se u repou)
+EXTRA_LICENSES = {
+    "sqlcipher3-wheels": [("SQLCipher Community Edition (Zetetic LLC)",
+                           ROOT / "installers" / "pyinstaller" / "licenses" / "SQLCipher-LICENSE.md")],
+}
 PYTHON_COMPONENTS = (
     "Python standardna biblioteka u paketu sadrži i: OpenSSL (Apache-2.0), libffi (MIT), SQLite "
     "(javno vlasništvo), zlib (zlib), bzip2 (BSD-stil), XZ/liblzma (0BSD/javno vlasništvo), "
@@ -112,6 +117,8 @@ def write_notices(dest: Path) -> Path:
     for d in dists:
         body.append(sep + f"{d.metadata['Name']} {d.version} – {_license_name(d)}\n")
         files = _license_files(d)
+        files += [(title, path.read_text(encoding="utf-8"))
+                  for title, path in EXTRA_LICENSES.get(d.metadata["Name"].lower(), [])]
         if not files:
             body.append("(paket ne sadrži zaseban tekst licence; licenca je navedena iznad)\n")
         for name, text in files:

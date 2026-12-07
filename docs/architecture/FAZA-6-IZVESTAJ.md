@@ -1,0 +1,75 @@
+# Faza 6 – Završna provera: izveštaj
+
+Datum: 07.12.2026. Razvojni računar: macOS 27.2 ARM64. Specifikacija za Fazu 6: testovi,
+ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveštaj.
+
+## Rezultat provera
+
+| Provera | Rezultat |
+|---|---|
+| `uv run pytest` (macOS ARM64) | **140 prošlo**, 2 preskočena (Windows DPAPI – samo na Windows-u; macOS Keychain – samo uz `DNEVNIK_TEST_KEYCHAIN=1`) |
+| pytest macOS Intel (Rosetta 2) | 140 prošlo, 1 preskočen (pokrenuto pre dodavanja DPAPI testa) |
+| pyright | 0 grešaka |
+| macOS ARM64 paket | ponovo napravljen; 47/47 arm64; smoke + GUI svetli/tamni iz raspakovanog ZIP-a ✅ |
+| macOS Intel paket | ponovo napravljen; 39/39 x86_64; smoke + GUI svetli/tamni iz ZIP-a pod Rosetta 2 ✅ |
+| Windows paketi | **nisu ponovo izgrađeni** – izmene Faze 6 čekaju sledeće CI pokretanje |
+| 22 obavezna testa iz specifikacije (§20) | svi pokriveni – mapa u `TEHNICKI-IZVESTAJ.md` §4.2 |
+| Nadogradnja sa verzije iz Faze 3 | ✅ (vidi ispod) |
+
+## Urađeno
+
+### Testovi i provere
+- Svih 22 obavezna testa iz specifikacije povezano sa konkretnim testovima (tabela u tehničkom
+  izveštaju) – nijedan nije nedostajao.
+- **Stvarna provera nadogradnje:** kod iz Faze 3 (commit 6fb049e, šema 0001) napravio je firmu,
+  dve prodavnice, partnera, 3 reklamacije i prilog; trenutni kod je otvorio iste podatke:
+  migracija na 0002, automatska kopija `pre-migracije-0001-…`, prijava starom lozinkom, sve
+  reklamacije i prilog čitljivi, za staru reklamaciju izdat novi dokument (Faza 4), veze priloga
+  i audit lanac ispravni. Rađeno na nivou servisa, ne klikom kroz dve zamrznute verzije.
+- **Novi test Windows DPAPI-ja** (čuvanje ključa i ceo tok prvo pokretanje → ponovno otvaranje).
+  Do sada DPAPI nije bio proveren nigde – smoke test na CI-ju koristi skladište u memoriji.
+  Test se pokreće samo na Windows-u, dakle tek pri sledećem CI pokretanju.
+
+### Ispravke grešaka
+- **Oštećena baza – nije bilo načina da se vrate podaci (ozbiljno).** Program je javljao
+  „podatke vratite iz rezervne kopije“ i zatvarao se, a vraćanje je moguće samo posle prijave,
+  koja bez baze ne radi. Sada program pri pokretanju nudi proverene kopije; vraća samo
+  administrator firme (korisničko ime i lozinka se proveravaju u samoj kopiji, najviše 5
+  pokušaja); oštećena baza se čuva. ADR-024; integracioni test + provera toka programa skriptom
+  sa simuliranim odgovorima u dijalozima.
+- **Licenca SQLCipher-a:** pun tekst (sa zvaničnog GitHub-a projekta) sada je u
+  THIRD-PARTY-NOTICES svakog paketa (zatvoreno ograničenje iz Faze 5).
+
+### Dokumentacija
+- **Korisničko uputstvo** `docs/KORISNICKO-UPUTSTVO.md` – pokretanje po platformi, prvo
+  podešavanje i ključ za oporavak, prijava i uloge, rad sa reklamacijama, dokumenti, izveštaji,
+  rezervne kopije i vraćanje, izvoz/uvoz, nadogradnja, rešavanje problema. Ulazi u svaki ZIP kao
+  `UPUTSTVO.txt` (i proverava se u CI-ju). Tekst je usklađen sa stvarnim ekranima i
+  podrazumevanim vrednostima u kodu.
+- **README** – ažuriran (bio je iz Faze 1).
+- **Tehnički izveštaj** `docs/architecture/TEHNICKI-IZVESTAJ.md` – arhitektura, verzije,
+  bezbednost, testovi, isporuka po §23 i **spisak poznatih ograničenja** (16 stavki).
+- `PROVERA-ZAHTEVA.md` (konačna tabela), `KOMPATIBILNOST.md`, `ODLUKE.md` (ADR-024),
+  `LICENCE-ZAVISNOSTI.md`, skill projekta.
+
+## Šta treba da uradite
+
+1. Commit i push izmena Faze 6 (na vaš zahtev).
+2. Ponovo pokrenite **Actions → portable → Run workflow** (`windows`) – da Windows paketi dobiju
+   izmene Faze 6 i da se prvi put pokrene test Windows DPAPI-ja. Javite kad se završi.
+3. Pre prodaje (vaše odluke): sertifikati za potpisivanje, pravna provera (N1–N7, tekstovi
+   dokumenata, zaštita podataka o ličnosti), ručna provera na fizičkom Windows računaru.
+
+## Nije urađeno / ograničenja
+
+Pun spisak: `TEHNICKI-IZVESTAJ.md` §6. Najvažnije:
+- Windows nije isproban na fizičkom računaru (samo CI virtuelne mašine); macOS Intel samo pod
+  Rosetta 2.
+- Windows DPAPI još nije testiran (test čeka CI); izmene Faze 6 na Windows-u još nisu izgrađene.
+- Oporavak oštećene baze pri pokretanju nije ručno klikan (logika testirana; dijalozi su
+  standardni wx dijalozi, tok proveren simulacijom).
+- Paketi nisu potpisani; pravna pitanja otvorena; štampa na fizičkom štampaču neisprobana.
+
+Aplikacija **nije proglašena završenom za prodaju**: funkcionalnosti iz specifikacije za prvu
+verziju su implementirane i testirane na macOS-u, ali Windows i pravna strana zahtevaju gore
+navedene korake.

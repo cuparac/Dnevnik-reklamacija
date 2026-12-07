@@ -11,7 +11,7 @@ from reklamacije.apps.desktop import preferences, theme
 from reklamacije.apps.desktop.admin_dialogs import HolidayDialog
 from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
+from reklamacije.apps.desktop.presenters import BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_error, show_info
@@ -21,7 +21,6 @@ from reklamacije.core.services.settings import SETTINGS
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 
-LABEL_NAMES = {"rucno": "ručna", "auto": "automatska", "pre-nadogradnje": "pre nadogradnje", "pre-uvoza": "pre uvoza"}
 
 
 class SettingsView(wx.Panel):
@@ -196,7 +195,7 @@ class SettingsView(wx.Panel):
 
     def _load_backups(self) -> None:
         items = self.state.backups.list()
-        self.backup_list.set_rows([(b, [fmt_datetime(b.created_at), LABEL_NAMES.get(b.label, b.label),
+        self.backup_list.set_rows([(b, [fmt_datetime(b.created_at), BACKUP_LABELS.get(b.label, b.label),
                                         f"{b.size / 1024 / 1024:.1f} MB", b.app_version, b.folder.name])
                                    for b in items])
         self.backup_note.SetLabel(_(
