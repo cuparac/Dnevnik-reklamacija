@@ -17,7 +17,7 @@ from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
 from reklamacije.infrastructure.database.models import Tenant, TenantUser, User
-from reklamacije.infrastructure.security.passwords import hash_password, validate_password
+from reklamacije.infrastructure.security.passwords import hash_password
 
 
 class SetupService(ServiceBase):
@@ -29,7 +29,7 @@ class SetupService(ServiceBase):
                                   password: str) -> tuple[uuid.UUID, uuid.UUID]:
         if not company_name.strip():
             raise ValidationError("Naziv firme je obavezan.")
-        validate_password(password)
+        self.check_password(password)
         uname = _validate_username(username)
         with self.store.session() as s, s.begin():
             if s.scalar(select(exists().where(User.id.is_not(None)))):

@@ -47,29 +47,31 @@ def _fonts() -> None:
         pdfmetrics.registerFontFamily(REG, normal=REG, bold=BOLD, italic=REG, boldItalic=BOLD)
 
 
-def _styles() -> dict[str, ParagraphStyle]:
-    base = ParagraphStyle("base", fontName=REG, fontSize=9.5, leading=13)
+def _styles(size: float = 9.5, accent: colors.Color = NAVY) -> dict[str, ParagraphStyle]:
+    """Stilovi teksta; ``size`` i ``accent`` dolaze iz šablona pravnog lica (ADR-025), ostalo se skalira."""
+    k = size / 9.5
+    base = ParagraphStyle("base", fontName=REG, fontSize=size, leading=13 * k)
     return {
         "body": ParagraphStyle("body", parent=base, alignment=TA_JUSTIFY, spaceAfter=4),
         "bold": ParagraphStyle("bold", parent=base, fontName=BOLD, spaceAfter=4),
-        "small": ParagraphStyle("small", parent=base, fontSize=8, leading=10.5, textColor=MUTED),
-        "issuer": ParagraphStyle("issuer", parent=base, fontName=BOLD, fontSize=12.5, leading=15, textColor=NAVY),
-        "party_title": ParagraphStyle("pt", parent=base, fontName=BOLD, fontSize=9, leading=12),
-        "title": ParagraphStyle("title", parent=base, fontName=BOLD, fontSize=15, leading=19,
-                                alignment=TA_CENTER, textColor=NAVY, spaceBefore=6),
-        "subtitle": ParagraphStyle("sub", parent=base, fontSize=10, alignment=TA_CENTER, textColor=MUTED,
+        "small": ParagraphStyle("small", parent=base, fontSize=8 * k, leading=10.5 * k, textColor=MUTED),
+        "issuer": ParagraphStyle("issuer", parent=base, fontName=BOLD, fontSize=12.5 * k, leading=15 * k, textColor=accent),
+        "party_title": ParagraphStyle("pt", parent=base, fontName=BOLD, fontSize=9 * k, leading=12 * k),
+        "title": ParagraphStyle("title", parent=base, fontName=BOLD, fontSize=15 * k, leading=19 * k,
+                                alignment=TA_CENTER, textColor=accent, spaceBefore=6),
+        "subtitle": ParagraphStyle("sub", parent=base, fontSize=10 * k, alignment=TA_CENTER, textColor=MUTED,
                                    spaceAfter=8),
         "right": ParagraphStyle("right", parent=base, alignment=TA_RIGHT),
-        "heading": ParagraphStyle("h", parent=base, fontName=BOLD, fontSize=10.5, leading=14, textColor=NAVY,
+        "heading": ParagraphStyle("h", parent=base, fontName=BOLD, fontSize=10.5 * k, leading=14 * k, textColor=accent,
                                   spaceBefore=8, spaceAfter=3),
-        "cell": ParagraphStyle("cell", parent=base, fontSize=8.5, leading=11),
-        "cell_r": ParagraphStyle("cell_r", parent=base, fontSize=8.5, leading=11, alignment=TA_RIGHT),
-        "head": ParagraphStyle("head", parent=base, fontName=BOLD, fontSize=8.5, leading=11, textColor=colors.white),
-        "cell_s": ParagraphStyle("cell_s", parent=base, fontSize=7, leading=9),
-        "cell_s_r": ParagraphStyle("cell_s_r", parent=base, fontSize=7, leading=9, alignment=TA_RIGHT),
-        "head_s": ParagraphStyle("head_s", parent=base, fontName=BOLD, fontSize=7, leading=9, textColor=colors.white),
-        "bold_s": ParagraphStyle("bold_s", parent=base, fontName=BOLD, fontSize=7, leading=9),
-        "label": ParagraphStyle("label", parent=base, fontName=BOLD, fontSize=9, textColor=MUTED),
+        "cell": ParagraphStyle("cell", parent=base, fontSize=8.5 * k, leading=11 * k),
+        "cell_r": ParagraphStyle("cell_r", parent=base, fontSize=8.5 * k, leading=11 * k, alignment=TA_RIGHT),
+        "head": ParagraphStyle("head", parent=base, fontName=BOLD, fontSize=8.5 * k, leading=11 * k, textColor=colors.white),
+        "cell_s": ParagraphStyle("cell_s", parent=base, fontSize=7 * k, leading=9 * k),
+        "cell_s_r": ParagraphStyle("cell_s_r", parent=base, fontSize=7 * k, leading=9 * k, alignment=TA_RIGHT),
+        "head_s": ParagraphStyle("head_s", parent=base, fontName=BOLD, fontSize=7 * k, leading=9 * k, textColor=colors.white),
+        "bold_s": ParagraphStyle("bold_s", parent=base, fontName=BOLD, fontSize=7 * k, leading=9 * k),
+        "label": ParagraphStyle("label", parent=base, fontName=BOLD, fontSize=9 * k, textColor=MUTED),
     }
 
 
@@ -122,25 +124,35 @@ def _header(doc: Document, st: dict[str, ParagraphStyle], width: float) -> list[
     if doc.issuer:
         left = _party(doc.issuer, st, "issuer")
     right = _party(doc.store, st) if doc.store else []
-    cells: list[object] = []
-    widths: list[float] = []
-    if doc.logo:
+    logo: Image | None = None
+    logo_w = 0.0
+    if doc.logo and doc.logo_position != "bez":
         try:
             img = ImageReader(io.BytesIO(doc.logo))
             iw, ih = img.getSize()
-            h = 18 * mm
-            w = min(40 * mm, h * iw / ih)
-            cells.append(Image(io.BytesIO(doc.logo), width=w, height=w * ih / iw))
-            widths.append(w + 4 * mm)
+            h = doc.logo_height_mm * mm
+            logo_w = min(2.2 * h, h * iw / ih)
+            logo = Image(io.BytesIO(doc.logo), width=logo_w, height=logo_w * ih / iw)
         except Exception:  # noqa: BLE001 – neispravna slika ne sme da spreči dokument
-            pass
-    rest = width - sum(widths)
-    cells += [left, right]
-    widths += [rest * 0.58, rest * 0.42]
+            logo = None
+    rest = width - (logo_w + 4 * mm if logo else 0)
+    cells: list[object] = [left, right]
+    widths: list[float] = [rest * 0.58, rest * 0.42]
+    if logo is not None and doc.logo_position == "desno":
+        cells, widths = [*cells, logo], [*widths, logo_w + 4 * mm]
+    elif logo is not None:
+        cells, widths = [logo, *cells], [logo_w + 4 * mm, *widths]
     t = RLTable([cells], colWidths=widths)
-    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                           ("LINEBELOW", (0, 0), (-1, 0), 1.2, NAVY), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-    return [t, Spacer(1, 4 * mm)]
+    style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+             ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor(doc.accent)),
+             ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]
+    if logo is not None and doc.logo_position == "desno":
+        style.append(("ALIGN", (-1, 0), (-1, 0), "RIGHT"))
+    t.setStyle(TableStyle(style))
+    out: list[Flowable] = [t]
+    if doc.header_note:
+        out.append(_p(doc.header_note, st["small"]))
+    return [*out, Spacer(1, 4 * mm)]
 
 
 def _fields(block: Fields, st: dict[str, ParagraphStyle], width: float) -> Flowable | None:
@@ -186,7 +198,7 @@ def _column_widths(block: Table, width: float, cell: ParagraphStyle, head: Parag
     return widths
 
 
-def _table(block: Table, st: dict[str, ParagraphStyle], width: float) -> Flowable:
+def _table(block: Table, st: dict[str, ParagraphStyle], width: float, accent: colors.Color = NAVY) -> Flowable:
     sfx = "_s" if len(block.columns) > 9 else ""  # široke tabele (evidencija) – sitniji font
     cell, cell_r, head, bold = st["cell" + sfx], st["cell_r" if not sfx else "cell_s_r"], st["head" + sfx], st["bold" + sfx]
     widths = _column_widths(block, width, cell, head)
@@ -198,13 +210,13 @@ def _table(block: Table, st: dict[str, ParagraphStyle], width: float) -> Flowabl
     if len(data) == 1:
         data.append([_p("–", st["cell"])] + [_p("", st["cell"]) for _ in block.columns[1:]])
     t = RLTable(data, colWidths=widths, repeatRows=1)
-    style = [("BACKGROUND", (0, 0), (-1, 0), NAVY), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    style = [("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]
     for i in range(2, len(data), 2):
         style.append(("BACKGROUND", (0, i), (-1, i), ZEBRA))
     if block.totals:
-        style.append(("LINEABOVE", (0, -1), (-1, -1), 1, NAVY))
+        style.append(("LINEABOVE", (0, -1), (-1, -1), 1, accent))
     t.setStyle(TableStyle(style))
     return t
 
@@ -221,7 +233,8 @@ def _signatures(block: Signatures, st: dict[str, ParagraphStyle], width: float) 
 def render_pdf(doc: Document, now: datetime | None = None) -> bytes:
     """Vraća PDF kao bajtove (bez upisa na disk – kopija se čuva šifrovana)."""
     _fonts()
-    st = _styles()
+    accent = colors.HexColor(doc.accent)
+    st = _styles(doc.font_size, accent)
     pagesize = landscape(A4) if doc.landscape else A4
     buf = io.BytesIO()
     margin = 15 * mm
@@ -252,7 +265,7 @@ def render_pdf(doc: Document, now: datetime | None = None) -> bytes:
             if f is not None:
                 story += [f, Spacer(1, 2 * mm)]
         elif isinstance(block, Table):
-            story += [_table(block, st, width), Spacer(1, 2 * mm)]
+            story += [_table(block, st, width, accent), Spacer(1, 2 * mm)]
         elif isinstance(block, Signatures):
             story.append(_signatures(block, st, width))
     stamp = (now or datetime.now()).strftime("%d.%m.%Y %H:%M")

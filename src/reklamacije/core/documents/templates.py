@@ -6,7 +6,7 @@ a osnov i broj dana iz tabele ``legal_rules`` (ADR-019). Za B2B se pominju samo 
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -22,6 +22,7 @@ from reklamacije.core.complaints.status import Status
 from reklamacije.core.documents.model import (
     Document, Fields, Heading, Paragraph, Party, Signatures, Table,
 )
+from reklamacije.core.documents.style import DEFAULT_STYLE, DocumentStyle, fill
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.script import Raw
 
@@ -57,6 +58,7 @@ class DocInput:
     attachments: list[str] = field(default_factory=list)
     extra_text: str = ""                # zahtev za dokumentaciju: šta se traži
     extra_due: date | None = None       # zahtev za dokumentaciju: do kada
+    style: DocumentStyle = DEFAULT_STYLE  # šablon izgleda pravnog lica (ADR-025)
 
 
 def _d(v: date | datetime | None) -> str:
@@ -85,17 +87,17 @@ def _place(d: dict[str, Any]) -> str:
     return _join(d.get("address", ""), _join(d.get("postal_code", ""), d.get("city", ""), sep=" "))
 
 
-def _issuer(c: Any) -> Party:
-    return issuer_party(c.entity_snapshot or {})
+def _issuer(c: Any, style: DocumentStyle = DEFAULT_STYLE) -> Party:
+    return issuer_party(c.entity_snapshot or {}, style)
 
 
-def issuer_party(e: dict[str, Any]) -> Party:
+def issuer_party(e: dict[str, Any], style: DocumentStyle = DEFAULT_STYLE) -> Party:
     """Zaglavlje pravnog lica (iz snimka u reklamaciji ili trenutnih podataka – izveštaji)."""
     lines = [e.get("full_name") or "", _place(e),
              _join(f"PIB: {e['pib']}" if e.get("pib") else "", f"MB: {e['maticni_broj']}" if e.get("maticni_broj") else "",
-                   sep=" · "),
+                   sep=" · ") if style.show_ids else "",
              _join(f"Tel: {e['phone']}" if e.get("phone") else "", Raw(e.get("email") or ""),
-                   Raw(e.get("website") or ""), sep=" · ")]
+                   Raw(e.get("website") or ""), sep=" · ") if style.show_contact else ""]
     return Party(e.get("name", ""), tuple(x for x in lines if x))
 
 
@@ -147,14 +149,23 @@ def _basis(inp: DocInput, kind: str) -> str:
     return r.basis if r else ""
 
 
+def style_fields(style: DocumentStyle) -> dict[str, Any]:
+    """Vizuelni deo šablona za ``Document`` (isto i za izveštaje)."""
+    return {"accent": style.color, "font_size": style.font_size, "logo_position": style.logo_position,
+            "logo_height_mm": style.logo_height_mm, "header_note": style.header_note}
+
+
 def _base(inp: DocInput, kind: str, recipient: bool = True) -> dict[str, Any]:
-    c = inp.complaint
+    c, st = inp.complaint, inp.style
+    title = st.for_kind(kind).title or KINDS[kind]
     return {
-        "kind": kind, "title": KINDS[kind].upper(), "subtitle": f"Broj reklamacije: {c.number_display}",
-        "issuer": _issuer(c), "store": _store(c), "recipient": _customer(c) if recipient else None,
+        "kind": kind, "title": title.upper(), "subtitle": f"Broj reklamacije: {c.number_display}",
+        "issuer": _issuer(c, st), "store": _store(c), "recipient": _customer(c) if recipient else None,
         "place_date": _join((c.store_snapshot or c.entity_snapshot or {}).get("city", ""), _d(inp.today)),
-        "logo": inp.logo, "footer": KINDS[kind],
+        "logo": inp.logo if st.logo_position != "bez" else None,
+        "footer": _join(KINDS[kind], st.footer_text, sep=" · "),
         "filename": f"{kind}-{c.number_display}.pdf".replace("/", "-").replace(" ", "_"),
+        **style_fields(st),
     }
 
 
@@ -316,8 +327,53 @@ def internal_sheet(inp: DocInput) -> Document:
     if inp.attachments:
         blocks += [Heading("Prilozi"), Paragraph(", ".join(inp.attachments))]
     base = _base(inp, "interni", recipient=False)
-    base["footer"] = "Interni dokument – nije za potrošača"
+    base["footer"] = _join("Interni dokument – nije za potrošača", inp.style.footer_text, sep=" · ")
     return Document(**base, blocks=tuple(blocks))
+
+
+def with_texts(doc: Document, inp: DocInput) -> Document:
+    """Dodatni tekstovi iz šablona: uvod na početku, zaključak pre potpisa. Ništa se ne uklanja."""
+    kt = inp.style.for_kind(doc.kind)
+    if not (kt.intro or kt.closing):
+        return doc
+    c = inp.complaint
+    values = {"{broj}": c.number_display, "{datum_prijema}": _d(c.received_at),
+              "{kupac}": (c.customer_snapshot or {}).get("name", ""), "{datum}": _d(inp.today)}
+    blocks = list(doc.blocks)
+    if kt.closing:
+        at = next((i for i, b in enumerate(blocks) if isinstance(b, Signatures)), len(blocks))
+        blocks.insert(at, Paragraph(fill(kt.closing, values)))
+    if kt.intro:
+        blocks.insert(0, Paragraph(fill(kt.intro, values)))
+    return replace(doc, blocks=tuple(blocks))
+
+
+def style_preview(style: DocumentStyle, entity: dict[str, Any], logo: bytes | None, today: date) -> Document:
+    """Primer dokumenta (izmišljeni kupac i artikal) za pregled šablona pre uvoza."""
+    kt = style.for_kind("potvrda_prijema")
+    values = {"{broj}": "P1-123", "{datum_prijema}": _d(today), "{kupac}": "Petar Petrović", "{datum}": _d(today)}
+    blocks: list[Any] = [Paragraph(fill(kt.intro, values))] if kt.intro else []
+    blocks += [Fields((("Broj reklamacije", Raw("P1-123")), ("Datum i vreme prijema", _d(today)),
+                       ("Zahtev potrošača", "Opravka"))),
+               Heading("Reklamirana roba"),
+               Table(("R. br.", "Naziv", "Šifra", "Kol.", "Cena"),
+                     (("1", "Primer artikla", Raw("10025"), Raw("1"), Raw(_money(Decimal("12990")))),),
+                     (0.8, 4.0, 1.6, 0.8, 1.6), (0, 3, 4)),
+               Heading("Opis nedostatka"), Paragraph("Primer teksta – ovako izgleda običan pasus u dokumentu.")]
+    if kt.closing:
+        blocks.append(Paragraph(fill(kt.closing, values)))
+    blocks.append(Signatures(("Reklamaciju primio", "Podnosilac reklamacije")))
+    return Document(kind="potvrda_prijema", title=(kt.title or KINDS["potvrda_prijema"]).upper(),
+                    subtitle="PRIMER – pregled šablona", issuer=issuer_party(entity, style),
+                    recipient=Party("Potrošač", ("Petar Petrović", "Primer ulica 1, 11000 Beograd")),
+                    place_date=_join(entity.get("city", ""), _d(today)),
+                    logo=logo if style.logo_position != "bez" else None,
+                    footer=_join("Pregled šablona", style.footer_text, sep=" · "),
+                    blocks=tuple(blocks), filename="primer-sablona.pdf", **style_fields(style))
+
+
+def build(kind: str, inp: DocInput) -> Document:
+    return with_texts(BUILDERS[kind](inp), inp)
 
 
 BUILDERS = {

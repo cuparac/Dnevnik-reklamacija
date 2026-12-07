@@ -72,6 +72,15 @@ class Document:
     landscape: bool = False
     filename: str = "dokument.pdf"
     page_labels: tuple[str, str, str] = ("Strana", "od", "Izrađeno")  # podnožje, prevodi se sa pismom
+    header_note: str = ""                 # napomena ispod zaglavlja (šablon, ADR-025)
+    # izgled iz šablona pravnog lica (ADR-025) – podrazumevano = dosadašnji izgled
+    accent: str = "#1F3A5F"
+    font_size: float = 9.5
+    logo_position: str = "levo"           # levo | desno | bez
+    logo_height_mm: int = 18
+
+
+NOT_CONVERTED = ("logo", "kind", "filename", "accent", "logo_position")
 
 
 def _convert(value: object) -> object:
@@ -83,7 +92,7 @@ def _convert(value: object) -> object:
         return tuple(_convert(v) for v in value)
     if is_dataclass(value) and not isinstance(value, type):
         return replace(value, **{f.name: _convert(getattr(value, f.name)) for f in fields(value)
-                                 if f.name not in ("logo", "kind", "filename")})
+                                 if f.name not in NOT_CONVERTED})
     return value
 
 

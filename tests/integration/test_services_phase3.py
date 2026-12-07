@@ -36,8 +36,26 @@ def test_local_installation_validation(store, clock):
     with pytest.raises(ValidationError):
         setup.create_local_installation("", "admin", "A", PASSWORD)
     with pytest.raises(ValidationError):
-        setup.create_local_installation("Firma", "admin", "A", "kratka")
+        setup.create_local_installation("Firma", "admin", "A", "")  # prazna lozinka nikad
     assert not setup.is_initialized()
+
+
+def test_password_rule_chosen_by_admin(world):
+    """ADR-025: podrazumevano bilo koja neprazna lozinka; administrator može da traži dužu."""
+    from reklamacije.core.services.settings import PASSWORD_MIN_KEY
+
+    users, st = world.svc["users"], SettingsService(world.store, world.clock)
+    uid = users.create_user(world.admin, "kratki", "Kratki", "1", Role.OPERATOR)
+    assert world.svc["auth"].login("kratki", "1") == uid
+    st.set_int(world.admin, PASSWORD_MIN_KEY, 6)
+    with pytest.raises(ValidationError):
+        users.create_user(world.admin, "drugi", "Drugi", "12345", Role.OPERATOR)
+    users.create_user(world.admin, "drugi", "Drugi", "123456", Role.OPERATOR)
+    with pytest.raises(ValidationError):
+        users.reset_password(world.admin, uid, "abc")
+    operator = world.svc["auth"].context(uid, world.tenant)
+    with pytest.raises(PermissionDenied):  # pravilo menja samo administrator
+        st.set_int(operator, PASSWORD_MIN_KEY, 1)
 
 
 def test_settings_range_and_permissions(world):

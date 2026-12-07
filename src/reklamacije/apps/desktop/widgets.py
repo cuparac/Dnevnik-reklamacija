@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Any, TypeVar
 
 import wx
@@ -152,6 +153,105 @@ class StatCard(wx.Panel):
         self.value.SetLabel(str(value))
 
 
+# ------------------------------------------------------------------ datum
+class CalendarDialog(wx.Dialog):
+    """Mali kalendar za izbor datuma mišem (dvoklik ili „Izaberi“)."""
+
+    def __init__(self, parent: wx.Window, initial: date | None) -> None:
+        import wx.adv
+
+        super().__init__(parent, title=_("Izaberite datum"))
+        self.cal = wx.adv.GenericCalendarCtrl(
+            self, style=wx.adv.CAL_MONDAY_FIRST | wx.adv.CAL_SHOW_HOLIDAYS | wx.adv.CAL_SHOW_SURROUNDING_WEEKS)
+        d = initial or date.today()
+        self.cal.SetDate(wx.DateTime.FromDMY(d.day, d.month - 1, d.year))
+        self.cal.Bind(wx.adv.EVT_CALENDAR, lambda _e: self.EndModal(wx.ID_OK))
+        btns = wx.StdDialogButtonSizer()
+        ok = wx.Button(self, wx.ID_OK, _("Izaberi"))
+        ok.SetDefault()
+        btns.AddButton(ok)
+        btns.AddButton(wx.Button(self, wx.ID_CANCEL, _("Otkaži")))
+        btns.Realize()
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(self.cal, 0, wx.ALL, 10)
+        s.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 8)
+        self.SetSizerAndFit(s)
+        self.CentreOnParent()
+
+    def value(self) -> date:
+        dt = self.cal.GetDate()
+        return date(dt.GetYear(), dt.GetMonth() + 1, dt.GetDay())
+
+
+class DateInput(wx.Panel):
+    """Polje za datum: tačke se dodaju same dok se kucaju cifre, a dugme otvara kalendar."""
+
+    def __init__(self, parent: wx.Window, value: str = "", width: int = 110, hint: str = "DD.MM.GGGG") -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(parent.GetBackgroundColour())
+        self.text = wx.TextCtrl(self, value=value, size=wx.Size(width, -1))
+        self.text.SetHint(hint)
+        self.text.SetMaxLength(10)
+        self.text.Bind(wx.EVT_TEXT, self._on_text)
+        self.text.Bind(wx.EVT_KILL_FOCUS, self._on_leave)
+        self._last = value
+        btn = wx.Button(self, label="📅", size=wx.Size(34, -1), style=wx.BU_EXACTFIT)
+        btn.SetToolTip(_("Izaberite datum iz kalendara"))
+        btn.Bind(wx.EVT_BUTTON, self._pick)
+        s = wx.BoxSizer(wx.HORIZONTAL)
+        s.Add(self.text, 1, wx.ALIGN_CENTER_VERTICAL)
+        s.Add(btn, 0, wx.LEFT | wx.ALIGN_CENTER_VERTICAL, 3)
+        self.SetSizer(s)
+
+    def _on_leave(self, evt: wx.FocusEvent) -> None:
+        from reklamacije.apps.desktop.presenters import normalize_date
+
+        raw = self.text.GetValue()
+        fixed = normalize_date(raw)
+        if fixed != raw:
+            self.text.ChangeValue(fixed)
+            self._last = fixed
+        evt.Skip()
+
+    def _on_text(self, evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.presenters import auto_date
+
+        raw = self.text.GetValue()
+        fixed = auto_date(raw, growing=len(raw) > len(self._last))
+        if fixed != raw:
+            self.text.ChangeValue(fixed)
+            self.text.SetInsertionPointEnd()
+        self._last = fixed
+        evt.Skip()  # roditelj (npr. izveštaji) i dalje dobija EVT_TEXT
+
+    def _pick(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.presenters import fmt_date, parse_date
+
+        try:
+            initial = parse_date(self.text.GetValue(), required=False)
+        except DomainError:
+            initial = None
+        dlg = CalendarDialog(self, initial)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.SetValue(fmt_date(dlg.value()))
+        dlg.Destroy()
+        self.text.SetFocus()
+
+    def GetValue(self) -> str:  # noqa: N802 – isto ime kao wx.TextCtrl
+        return self.text.GetValue()
+
+    def SetValue(self, value: str) -> None:  # noqa: N802
+        self._last = value
+        self.text.SetValue(value)
+
+    def ChangeValue(self, value: str) -> None:  # noqa: N802
+        self._last = value
+        self.text.ChangeValue(value)
+
+    def SetHint(self, hint: str) -> bool:  # noqa: N802
+        return self.text.SetHint(hint)
+
+
 # ------------------------------------------------------------------ forme
 class Form:
     """Dvokolonska forma: oznaka + polje. Polja se čitaju po ključu."""
@@ -175,6 +275,13 @@ class Form:
                            size=wx.Size(width, 64 if multiline else -1))
         if hint:
             ctrl.SetHint(hint)
+        self._add(key, label, ctrl, required)
+        return ctrl
+
+    def date(self, key: str, label: str, value: str = "", *, required: bool = False,
+             hint: str = "DD.MM.GGGG") -> DateInput:
+        """Datum sa automatskim tačkama i kalendarom; ``get(key)`` vraća tekst kao kod običnog polja."""
+        ctrl = DateInput(self.parent, value, hint=hint)
         self._add(key, label, ctrl, required)
         return ctrl
 
@@ -211,7 +318,7 @@ class Form:
 
     def get(self, key: str) -> str:
         ctrl = self.fields[key]
-        assert isinstance(ctrl, wx.TextCtrl)
+        assert isinstance(ctrl, wx.TextCtrl | DateInput)
         return ctrl.GetValue().strip()
 
     def value(self, key: str) -> Any:
@@ -221,7 +328,7 @@ class Form:
             return ctrl.values[sel] if sel != wx.NOT_FOUND else None  # type: ignore[attr-defined]
         if isinstance(ctrl, wx.CheckBox):
             return ctrl.GetValue()
-        assert isinstance(ctrl, wx.TextCtrl)
+        assert isinstance(ctrl, wx.TextCtrl | DateInput)
         return ctrl.GetValue().strip()
 
 

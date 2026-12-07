@@ -51,7 +51,8 @@ jobs:
           import zipfile, sys
           names = zipfile.ZipFile("dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip").namelist()
           need = ["DnevnikReklamacija/README.txt", "DnevnikReklamacija/THIRD-PARTY-NOTICES.txt",
-                  "DnevnikReklamacija/UPUTSTVO.txt"]
+                  "DnevnikReklamacija/UPUTSTVO.txt",
+                  "DnevnikReklamacija/SABLON-DOKUMENATA.txt"]
           missing = [n for n in need if n not in names]
           print(len(names), "fajlova u ZIP-u; nedostaje:", missing)
           sys.exit(1 if missing else 0)

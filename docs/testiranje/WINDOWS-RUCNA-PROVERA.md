@@ -1,0 +1,136 @@
+# Ručna provera na Windows računaru – spisak
+
+Verzija programa 0.1.0 (prva provera: CI pokretanje #3, commit 74d8d28 – urađena 07.12.2026 na
+Windows 11 ARM64; za izmene posle nje – odeljak **I** – koristite novo CI pokretanje i stranicu tog
+pokretanja umesto adrese u A1). Za svaku stavku upišite ✅ (radi),
+❌ (ne radi – opišite šta se desilo) ili — (nije probano).
+
+Računar: Windows ______ (10 / 11), tip sistema: ______ (64-bitni / 32-bitni / ARM)
+Paket: ______ (x64 / x86 / ARM64)   Datum: ________
+
+---
+
+## A. Preuzimanje
+
+1. Na Windows računaru otvorite stranicu:
+   **https://github.com/cuparac/Dnevnik-reklamacija/actions/runs/47922105297**
+   (prijavite se na GitHub – repozitorijum je privatan).
+2. Izaberite paket za vaš računar. Tip sistema piše u **Podešavanja → Sistem → Osnovni
+   podaci → Tip sistema**:
+
+   | Tip sistema | Paket (dole na stranici, deo **Artifacts**) |
+   |---|---|
+   | 64-bitni operativni sistem, procesor x64 (Intel/AMD) | `DnevnikReklamacija-Windows-x64-Portable` |
+   | 32-bitni operativni sistem | `DnevnikReklamacija-Windows-x86-Portable` |
+   | procesor ARM (npr. Snapdragon) | `DnevnikReklamacija-Windows-ARM64-Portable` |
+
+3. Preuzeti fajl je ZIP u kome je još jedan ZIP: desni klik → **Izdvoji sve…**, pa isto i za
+   unutrašnji `DnevnikReklamacija-Windows-…-Portable.zip`.
+4. U raspakovanom folderu `DnevnikReklamacija` su `DnevnikReklamacija.exe`, `UPUTSTVO.txt`,
+   `README.txt` i `THIRD-PARTY-NOTICES.txt`.
+
+Artefakti se čuvaju do **21.12.2026**. Posle toga: Actions → portable → Run workflow.
+
+---
+
+## B. Pokretanje i prvo podešavanje
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| B1 | Dvoklik na `DnevnikReklamacija.exe` | Plavi prozor „Windows je zaštitio vaš računar“ → **Više informacija → Ipak pokreni** | |
+| B2 | — | Program se otvara za par sekundi; ikonica „MJ“ na prozoru i u traci zadataka | |
+| B3 | Prvo pokretanje: naziv firme, ime administratora, korisničko ime, lozinka (bilo koja, ne prazna) | Prazna lozinka ili lozinke koje se ne poklapaju se odbijaju sa porukom na srpskom | |
+| B4 | Prozor **Ključ za oporavak** | Ključ se prikazuje; **Kopiraj u privremenu memoriju** radi; dalje tek kad štiklirate „Sačuvao/la sam…“ | |
+| B5 | Prijava korisničkim imenom i lozinkom | Otvara se glavni prozor; dole piše „Lokalni režim – server nije podešen“, korisnik, slobodan disk | |
+| B6 | Proverite da postoji folder `%LOCALAPPDATA%\MJ\DnevnikReklamacija` (nalepite u adresnu traku Explorer-a) | Folderi `Data`, `Backups`, `Config`, `Logs`; u folderu programa NEMA podataka | |
+
+## C. Organizacija i korisnici
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| C1 | Organizacija → **Novo pravno lice…** (naziv, PIB, matični broj, adresa, mesto; po želji logo) | Pravno lice se pojavljuje u listi i u gornjoj traci | |
+| C2 | **Nova prodavnica…** – dve prodavnice | Obe u listi i u izboru prodavnice u gornjoj traci | |
+| C3 | **Izmeni prodavnicu i numeraciju…** – npr. prefiks „P1-“ | Sačuvano bez greške | |
+| C4 | Poslovni partneri → **Novi partner…** (rok odgovor 5, rok rešavanje 20 dana) | Partner u listi | |
+| C5 | Korisnici → **Novi korisnik…** sa ulogom Operater | Korisnik u listi | |
+
+## D. Reklamacije
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| D1 | B2C, prodavnica 1 → **+ Nova reklamacija**: kupac, artikal, datum kupovine, opis, prilog (slika ili PDF) | Sačuvano; dodeljen broj (npr. „P1-1“); podaci prodavnice popunjeni sami | |
+| D2 | Ista stvar u prodavnici 2 | Broj počinje od 1 – numeracija je posebna po prodavnici | |
+| D3 | Dvoklik na reklamaciju → kartica **Rokovi** | Rok za odgovor i rok za rešavanje sa datumima (DD.MM.GGGG) | |
+| D4 | **Prilozi** → **Otvori** priloga | Prilog se otvara u Windows programu (Photos, PDF čitač) | |
+| D5 | **Promeni status…** → npr. „U obradi“ | Status promenjen; vidi se u **Istorija statusa** | |
+| D6 | **Odgovor…**, **Produži rok…**, **Rešeno…** (po želji) | Bez grešaka; rokovi se menjaju | |
+| D7 | B2B (gornja traka) → nova reklamacija za partnera | Rokovi po ugovoru partnera (5 / 20 dana), ne po zakonu | |
+| D8 | Pretraga: ukucajte deo imena kupca ili artikla; filter statusa; „Samo istekli rokovi“ | Tabela se filtrira | |
+| D9 | Klik na karticu na kontrolnoj tabli (npr. „Nove“) | Tabela prikazuje samo te reklamacije | |
+| D10 | Unos sa slovima č ć ž š đ (npr. „Đorđe Čičić“) | Slova ispravno prikazana i sačuvana | |
+
+## E. Dokumenti, štampa, izveštaji
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| E1 | U reklamaciji **Dokumenti / štampa…** → Potvrda o prijemu → **Prikaži dokument** | Pregled PDF-a sa podacima pravnog lica i prodavnice; uvećanje radi | |
+| E2 | **Sačuvaj kao PDF…** | PDF se otvara u Windows PDF čitaču, slova č ć ž š đ ispravna | |
+| E3 | **Štampaj…** (ako imate štampač, ili „Microsoft Print to PDF“) | Otvara se Windows dijalog za štampu; odštampano izgleda kao pregled | |
+| E4 | Organizacija → pravno lice → **Izmeni…** → Pismo dokumenata: Ćirilica, pa ponovo E1 | Dokument na ćirilici | |
+| E5 | Izveštaji → npr. „Reklamacije po prodavnici“ → izvoz u **PDF** i **Excel** | Oba fajla se otvaraju (Excel ili LibreOffice) | |
+
+## F. Rezervne kopije i podaci
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| F1 | Podešavanja → Rezervne kopije → **Napravi kopiju sada** | „Rezervna kopija je napravljena i proverena.“ | |
+| F2 | **Proveri izabranu** | „Kopija je ispravna…“ | |
+| F3 | **Izvezi na spoljni disk…** (USB ili bilo koji folder) | Kopija izvezena i proverena | |
+| F4 | Dodajte još jednu reklamaciju, pa **Vrati iz izabrane…** (kopija iz F1) | Podaci kao u trenutku kopije; poruka gde su sačuvani prethodni podaci | |
+| F5 | Podaci firme → **Izvezi sve podatke firme…** | Fajl izvoza napravljen (upozorenje da nije šifrovan) | |
+
+## G. Ponovno pokretanje, bezbednost (najvažnije za Windows)
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| G1 | Zatvorite program i pokrenite ga ponovo | Otvara se prijava **bez traženja ključa za oporavak** (ključ je u Windows DPAPI) | |
+| G2 | Odjava, pa prijava kao Operater (C5) | U meniju nema Korisnika ni Izveštaja; izmena organizacije i vraćanje kopije se odbijaju porukom | |
+| G3 | 5 puta pogrešna lozinka | Nalog zaključan 15 minuta, poruka na srpskom | |
+| G4 | Podešavanja → Bezbednost → **Zaključaj program sada** | Traži lozinku za nastavak | |
+| G5 | **Proveri evidenciju aktivnosti** | „Evidencija aktivnosti je neizmenjena…“ | |
+| G6 | Premestite ceo folder programa (npr. na Desktop) i pokrenite odatle | Isti podaci, sve radi | |
+| G7 | Restart računara, pa pokretanje programa | Bez traženja ključa za oporavak | |
+
+## H. Izgled i ostalo (po želji)
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| H1 | Podešavanja → Izgled programa → Tamni, ponovo pokrenuti | Tamni izgled (na Windows-u eksperimentalan – zabeležite šta ne izgleda dobro) | |
+| H2 | Menjanje veličine prozora, uvećan prikaz Windows-a (125 % / 150 %) | Tekst se ne seče, dugmad vidljiva | |
+| H3 | Rad posle 10 minuta neaktivnosti | Program se sam zaključava | |
+
+## I. Izmene posle prve provere (ADR-025)
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| I1 | Nova B2C reklamacija: u „Datum kupovine“ ukucajte samo `71226` (ili `7122026`), pa Tab | Polje pokazuje `07.12.2026`; dugme sa kalendarom otvara kalendar, dvoklik upisuje datum | |
+| I2 | Pokušajte da sačuvate reklamaciju bez računa, datuma kupovine, zahteva, opisa ili telefona/e-maila | Poruka „Popunite obavezna polja: …“; polja su označena sa * | |
+| I3 | Pri unosu: dodajte artikal, pa **Izmeni izabrani…** (ili dvoklik) i promenite serijski broj | Izmena vidljiva u listi | |
+| I4 | Sačuvanu reklamaciju otvorite → kartica **Artikli** → **Izmeni izabrani…** / **Dodaj artikal…** | Izmena sačuvana | |
+| I5 | Meni **Artikli** → **Sačuvaj primer Excel fajla…**, otvorite ga u Excel-u, dodajte par redova, pa **Uvezi iz Excel-a…** | Prikaz broja artikala, potvrda, artikli u listi | |
+| I6 | Nova reklamacija → Dodaj artikal → u „Iz šifarnika“ ukucajte šifru iz I5 + Enter | Naziv i šifra se popune | |
+| I7 | Organizacija → pravno lice → **Šablon dokumenata…** → **Sačuvaj primer šablona…**, pa **Uvezi šablon…** sa tim fajlom | Pregled zelenog primera; posle potvrde dokumenti (E1) imaju novi izgled | |
+| I8 | Podešavanja → „Najmanja dužina lozinke“ = 6, pa novi korisnik sa lozinkom od 3 znaka | Odbijeno sa porukom; sa 6 znakova prolazi | |
+| I9 | E4 – ćirilica (nije probano u prvoj proveri) | Dokument na ćirilici | |
+
+---
+
+## Kada nešto ne radi
+Pošaljite: broj stavke, šta ste uradili, tačnu poruku (snimak ekrana: **Win + Shift + S**) i fajl
+`%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs\dnevnik.log` (ne sadrži lične podatke kupaca).
+
+## Posle probe – brisanje probnih podataka
+1. Zatvorite program.
+2. Obrišite folder programa (`DnevnikReklamacija`).
+3. Obrišite folder `%LOCALAPPDATA%\MJ\DnevnikReklamacija` (tu su i baza, kopije i ključ u
+   `Config\keys`). Fajl izvoza iz F5 i kopiju iz F3 obrišite ručno.

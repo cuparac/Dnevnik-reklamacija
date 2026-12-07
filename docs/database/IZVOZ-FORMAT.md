@@ -23,7 +23,7 @@ blobs/<uuid>              prilozi i logotipi, nešifrovani sadržaj (originalni 
 | `format` | uvek `"dnevnik-reklamacija-izvoz"` |
 | `format_version` | `1` – menja se pri nekompatibilnoj promeni formata |
 | `app_version` | verzija programa koji je napravio izvoz |
-| `schema_revision` | Alembic revizija baze (npr. `"0002"`) – uvoz traži istu reviziju |
+| `schema_revision` | Alembic revizija baze (npr. `"0003"`) – uvoz traži istu reviziju |
 | `created_at` | vreme izvoza (ISO 8601, UTC) |
 | `tenant` | `{"id": UUID, "name": naziv firme}` |
 | `tables` | `{tabela: {"rows": broj, "sha256": heš JSON fajla}}` |

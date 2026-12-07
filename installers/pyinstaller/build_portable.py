@@ -31,6 +31,7 @@ Ovaj folder možete premestiti, zameniti novom verzijom ili obrisati –
 baza, dokumenti i prilozi ostaju sačuvani.
 
 Uputstvo (prvo pokretanje, rezervne kopije i vraćanje, nadogradnja): UPUTSTVO.txt
+Format šablona izgleda dokumenata: SABLON-DOKUMENATA.txt
 Licence komponenti otvorenog koda: THIRD-PARTY-NOTICES.txt
 """
 
@@ -71,6 +72,7 @@ def main() -> None:
         README.format(version=__version__, target=target, exe=exe), encoding="utf-8"
     )
     shutil.copyfile(ROOT / "docs" / "KORISNICKO-UPUTSTVO.md", portable / "UPUTSTVO.txt")
+    shutil.copyfile(ROOT / "docs" / "documents" / "SABLON-DOKUMENATA.md", portable / "SABLON-DOKUMENATA.txt")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from third_party import write_notices
 

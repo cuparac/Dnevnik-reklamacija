@@ -101,3 +101,38 @@ def test_cyrillic_transliteration():
     assert to_cyrillic("Reklamacija primljena") == "Рекламација примљена"
     assert to_cyrillic("Ljubljana, NJEGOŠ, džep, Đorđe, Ćuprija") == "Љубљана, ЊЕГОШ, џеп, Ђорђе, Ћуприја"
     assert to_cyrillic("PIB 123, e-mail") == "ПИБ 123, е-маил"
+
+
+def test_auto_date_inserts_dots_while_typing():
+    """ADR-025: korisnik kuca samo cifre, tačke se dodaju same."""
+    from reklamacije.apps.desktop.presenters import auto_date, fmt_decimal
+
+    assert auto_date("0") == "0"
+    assert auto_date("07") == "07."
+    assert auto_date("0712") == "07.12."
+    assert auto_date("07122026") == "07.12.2026"
+    assert auto_date("071220261") == "07.12.2026"  # najviše 4 cifre godine
+    assert auto_date("7.") == "07."  # separator posle jedne cifre dopunjava nulom
+    assert auto_date("7/1/2026") == "07.01.2026"
+    assert auto_date("07", growing=False) == "07"  # posle brisanja tačke ona se ne vraća
+    assert parse_date("07122026") == date(2026, 12, 7)
+    assert parse_date("7.12.26") == date(2026, 12, 7)
+    with pytest.raises(ValidationError):
+        parse_date("31.02.2026")
+    assert fmt_decimal(Decimal("1234.5")) == "1234,50" and fmt_decimal(None) == ""
+
+
+def test_short_digit_dates_recognized_and_padded():
+    """Vlasnik: 71226 ili 7122026 → 07.12.2026 (dan i mesec uvek sa dve cifre)."""
+    from reklamacije.apps.desktop.presenters import auto_date, normalize_date
+
+    assert auto_date("71") == "07.1"
+    assert auto_date("71226") == "07.12.26"
+    assert auto_date("7122026") == "07.12.2026"
+    assert auto_date("35") == "03.5"
+    assert auto_date("0713") == "07.01.3"  # mesec 13 ne postoji → 01
+    assert auto_date("1122026") == "11.02.2026"  # 11 je ispravan dan, 22 nije mesec
+    for typed in ("71226", "7122026", "071226", "07122026", "7.12.26", "7.12.2026", "07.12.2026"):
+        assert parse_date(typed) == date(2026, 12, 7), typed
+        assert normalize_date(typed) == "07.12.2026", typed
+    assert normalize_date("") == "" and normalize_date("31.02.2026") == "31.02.2026"  # neispravno ostaje vidljivo

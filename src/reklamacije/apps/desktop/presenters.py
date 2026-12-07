@@ -69,16 +69,66 @@ def fmt_timestamp(d: datetime | None) -> str:
     return d.astimezone().strftime("%d.%m.%Y %H:%M")
 
 
+DATE_SEPARATORS = ".,/- "
+
+
+def auto_date(text: str, growing: bool = True) -> str:
+    """Dok korisnik kuca datum: same se dodaju tačke (``07122026`` → ``07.12.2026``, ``7.12.`` → ``07.12.``).
+
+    ``growing`` = tekst je upravo produžen; pri brisanju se tačka ne dodaje ponovo (da bi brisanje radilo).
+    Korisnikov separator (tačka, zarez, kosa crta…) posle jedne cifre dopunjava dan/mesec nulom.
+    """
+    parts = [""]
+    for ch in text:
+        if ch.isdigit():
+            # „71…“ ne može biti dan (> 31), „…13“ ne može biti mesec (> 12): prethodna cifra je
+            # ceo dan/mesec, dopunjava se nulom (71226 → 07.12.26, 7122026 → 07.12.2026)
+            limit = 31 if len(parts) == 1 else 12
+            if len(parts) < 3 and len(parts[-1]) == 1 and int(parts[-1] + ch) > limit:
+                parts[-1] = parts[-1].zfill(2)
+                parts.append("")
+            if len(parts) < 3 and len(parts[-1]) == 2:
+                parts.append("")
+            if len(parts) == 3 and len(parts[-1]) == 4:
+                break
+            parts[-1] += ch
+        elif ch in DATE_SEPARATORS and parts[-1] and len(parts) < 3:
+            parts[-1] = parts[-1].zfill(2)
+            parts.append("")
+        elif ch in DATE_SEPARATORS and len(parts) == 3 and parts[-1]:
+            break  # posle godine nema ničega (npr. „2026-01-07“ nije DD.MM.GGGG)
+    out = ".".join(parts)
+    if growing and len(parts) < 3 and len(parts[-1]) == 2:
+        out += "."
+    return out
+
+
 def parse_date(text: str, field: str = "Datum", required: bool = True) -> date | None:
-    t = text.strip().rstrip(".")
+    t = auto_date(text.strip(), growing=False).rstrip(".")
     if not t:
         if required:
             raise ValidationError(f"{field}: unesite datum (DD.MM.GGGG).")
         return None
+    day, _sep, rest = t.partition(".")
+    month, _sep, year = rest.partition(".")
+    if len(year) == 2:  # 07.12.26 → 2026
+        t = f"{day}.{month}.20{year}"
+    elif len(year) != 4:
+        raise ValidationError(f"{field}: datum mora biti u obliku DD.MM.GGGG (npr. 07.12.2026).")
     try:
         return datetime.strptime(t, "%d.%m.%Y").date()
     except ValueError:
         raise ValidationError(f"{field}: datum mora biti u obliku DD.MM.GGGG (npr. 07.12.2026).") from None
+
+
+def normalize_date(text: str) -> str:
+    """Pun oblik DD.MM.GGGG kada korisnik napusti polje (7.12.26 → 07.12.2026); neispravan unos ostaje
+    kakav jeste, da bi ga korisnik video i ispravio (greška se javlja pri čuvanju)."""
+    try:
+        d = parse_date(text, required=False)
+    except ValidationError:
+        return text
+    return fmt_date(d)
 
 
 def parse_datetime(date_text: str, time_text: str, field: str = "Datum prijema") -> datetime:
@@ -130,6 +180,13 @@ def fmt_money(value: Decimal | None) -> str:
         return ""
     q = f"{value:,.2f}"  # 1,234.50
     return q.replace(",", " ").replace(".", ",").replace(" ", ".") + " RSD"
+
+
+def fmt_decimal(value: Decimal | None) -> str:
+    """Iznos za polje za unos (bez „RSD“ i bez tačke za hiljade): 1234,50."""
+    if value is None:
+        return ""
+    return f"{value:.2f}".replace(".", ",")
 
 
 def fmt_quantity(value: Decimal) -> str:

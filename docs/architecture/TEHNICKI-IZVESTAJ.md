@@ -33,7 +33,7 @@ installers/pyinstaller/          jedan spec, build nativno po arhitekturi, prove
 | ReportLab / openpyxl / pypdfium2 | 5.1.3 / 3.1.5 / 5.15.2 |
 | PyInstaller / pytest / pyright | 6.22.3 / 9.2.0 / 1.1.414 |
 
-Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0002_dokumenti`.
+Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0002_dokumenti`, `0003_sablon_dokumenata` (ADR-025).
 
 ## 3. Podaci, bezbednost, integritet
 
@@ -44,7 +44,8 @@ Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0
   Windows DPAPI, odvojen od baze; ključ za oporavak se prikazuje jednom (ADR-006).
 - **Multi-tenant:** svaka poslovna tabela ima `tenant_id`, složeni strani ključevi
   `(tenant_id, id)` sprečavaju mešanje firmi u samoj bazi; provera ovlašćenja u servisnom sloju.
-- **Nalozi:** bez podrazumevanih lozinki i skrivenih naloga; scrypt heš; 5 neuspelih prijava =
+- **Nalozi:** bez podrazumevanih lozinki i skrivenih naloga; lozinka bilo koja neprazna, najmanju
+  dužinu bira administrator firme (ADR-025); scrypt heš; 5 neuspelih prijava =
   zaključavanje 15 min; zaključavanje posle neaktivnosti; vlasnik platforme nema podrazumevani
   pristup podacima firmi (ADR-008, ADR-018).
 - **Audit:** append-only (trigeri zabranjuju izmenu i brisanje) + lanac heševa; bez ličnih
@@ -111,6 +112,11 @@ izračunate očekivane datume iz dokumentovanih pravila (`docs/legal/ZAKONSKI-RO
   lozinka odbijena → ispravna → vraćanje → baza otvorena) proveren skriptom koja simulira odgovore
   u dijalozima; dijalozi nisu klikani ručno.
 - macOS ARM64 i Intel paketi ponovo napravljeni i provereni iz raspakovanog ZIP-a.
+- **Vlasnik na fizičkom Windows 11 ARM64** (paket CI #3): spisak `docs/testiranje/WINDOWS-RUCNA-PROVERA.md`
+  – sve celine rade (štampa i PDF, rezervne kopije, DPAPI posle ponovnog pokretanja i restarta,
+  premeštanje foldera); ćirilica nije probana na Windows-u. Tražene izmene urađene po ADR-025
+  (posle njih: 162 testa prošla na macOS ARM64, GUI pregledan snimcima ekrana; Windows paket sa
+  izmenama još nije napravljen).
 
 ## 5. Isporuka (specifikacija §23)
 

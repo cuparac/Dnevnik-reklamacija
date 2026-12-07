@@ -13,7 +13,7 @@ from reklamacije.apps.desktop.presenters import (
     deadline_state, fmt_datetime, fmt_deadline, parse_date, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import Column, StatCard, VirtualTable, button, run_action
+from reklamacije.apps.desktop.widgets import Column, DateInput, StatCard, VirtualTable, button, run_action
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.security.permissions import Action
@@ -69,14 +69,10 @@ class ComplaintsView(wx.Panel):
         self.search.Bind(wx.EVT_SEARCH_CANCEL, lambda _e: (self.search.SetValue(""), self.apply_filters()))
         self.status = wx.Choice(self, choices=[_("Svi statusi")] + [status_label(st) for st in Status])
         self.status.SetSelection(0)
-        self.date_from = wx.TextCtrl(self, size=wx.Size(100, -1))
-        self.date_from.SetHint(_("prijem od"))
-        self.date_to = wx.TextCtrl(self, size=wx.Size(100, -1))
-        self.date_to.SetHint(_("prijem do"))
-        self.purchase_from = wx.TextCtrl(self, size=wx.Size(100, -1))
-        self.purchase_from.SetHint(_("kupovina od"))
-        self.purchase_to = wx.TextCtrl(self, size=wx.Size(100, -1))
-        self.purchase_to.SetHint(_("kupovina do"))
+        self.date_from = DateInput(self, width=95, hint=_("prijem od"))
+        self.date_to = DateInput(self, width=95, hint=_("prijem do"))
+        self.purchase_from = DateInput(self, width=95, hint=_("kupovina od"))
+        self.purchase_to = DateInput(self, width=95, hint=_("kupovina do"))
         self.overdue = wx.CheckBox(self, label=_("Samo istekli rokovi"))
         for w in (self.search, self.status, self.date_from, self.date_to, self.purchase_from, self.purchase_to,
                   self.overdue):

@@ -27,6 +27,15 @@ class ServiceBase:
         self.store = store
         self.clock = clock
 
+    def check_password(self, password: str) -> None:
+        """Lozinka po pravilu firme (najmanja dužina iz Podešavanja; ADR-025)."""
+        from reklamacije.core.services.settings import password_min_length
+        from reklamacije.infrastructure.security.passwords import validate_password
+
+        with self.store.session() as s:
+            minimum = password_min_length(s)
+        validate_password(password, minimum)
+
     @property
     def blobs(self) -> AttachmentStore:
         if self.store.attachments is None:

@@ -150,6 +150,7 @@ fazama – važi ova tabela.
 | Oštećena baza: ponuditi oporavak iz kopije | ✅ Faza 6 | ADR-024 (ranije samo poruka i izlaz) |
 | Enkripcija, ključ u Keychain/DPAPI | ✅ macOS / 🟡 Windows DPAPI | DPAPI test prošao na CI-ju (x64, x86, ARM64), nije na fizičkom računaru |
 | THIRD-PARTY-NOTICES u paketu | ✅ | uključujući pun tekst licence SQLCipher-a (Faza 6) |
+| Zahtevi vlasnika posle ručne provere na Windows-u | ✅ macOS / 🟡 Windows (čeka novi CI paket) | ADR-025: lozinka po pravilu administratora, datumi sa tačkama i kalendarom, obavezna polja „*“, izmena artikala, šifarnik i uvoz iz Excel-a, šablon dokumenata |
 | Faza 6: testovi, ispravke, dokumentacija, korisničko uputstvo, README, tehnički izveštaj | ✅ | FAZA-6-IZVESTAJ |
 | §23 uputstva: pokretanje, backup/restore, nadogradnja; kompatibilnost; ograničenja | ✅ | KORISNICKO-UPUTSTVO (u paketu UPUTSTVO.txt), KOMPATIBILNOST, TEHNICKI-IZVESTAJ §6 |
 | Potpisivanje paketa | ❌ | odluka vlasnika (kupovina sertifikata) |

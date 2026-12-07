@@ -16,12 +16,13 @@ from sqlalchemy import select
 
 from reklamacije.core.complaints.status import FINAL, LABELS, Status
 from reklamacije.core.documents.model import Document, in_script
-from reklamacije.core.documents.templates import BUILDERS, KINDS, DocInput, RuleInfo
+from reklamacije.core.documents.style import DocumentStyle, stored_style
+from reklamacije.core.documents.templates import BUILDERS, KINDS, DocInput, RuleInfo, build, style_preview
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
-from reklamacije.core.services.complaints import AttachmentInput, ComplaintService
+from reklamacije.core.services.complaints import SNAP_ENTITY, AttachmentInput, ComplaintService
 from reklamacije.infrastructure.database.models import BusinessEntity, LegalRule, User
 
 
@@ -63,10 +64,23 @@ class DocumentService(ServiceBase):
                        reply_rule=rule_basis(reply) if reply else None, today=self._today(), logo=logo,
                        issued_by=issued_by, history=history,
                        attachments=[d.filename for d in data["documents"]],
-                       extra_text=extra_text, extra_due=extra_due)
-        doc = BUILDERS[kind](inp)
+                       extra_text=extra_text, extra_due=extra_due,
+                       style=stored_style(entity.document_style if entity is not None else None))
+        doc = build(kind, inp)
         script = entity.document_script if entity is not None else "latinica"
         return in_script(doc, script)
+
+    def preview_style(self, ctx: AuthContext, entity_id: uuid.UUID, style: DocumentStyle) -> Document:
+        """Primer dokumenta sa šablonom (pre uvoza) – sa podacima i logom pravnog lica, u njegovom pismu."""
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            e = s.get(BusinessEntity, entity_id)
+            if e is None or e.tenant_id != ctx.tenant_id:
+                raise ValidationError("Pravno lice nije pronađeno.")
+            snap = {k: getattr(e, k) for k in SNAP_ENTITY}
+            logo_ref, script = e.logo_ref, e.document_script
+        logo = self.blobs.get(uuid.UUID(logo_ref)) if logo_ref else None
+        return in_script(style_preview(style, snap, logo, self._today()), script)
 
     @staticmethod
     def render(doc: Document) -> bytes:

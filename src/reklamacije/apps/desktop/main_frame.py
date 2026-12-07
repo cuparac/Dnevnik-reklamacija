@@ -17,7 +17,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.icons import apply_icon
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, UsersView
+from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, ProductsView, UsersView
 from reklamacije.apps.desktop.views.complaints import ComplaintsView
 from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
 from reklamacije.apps.desktop.views.notifications import NotificationsView
@@ -68,6 +68,7 @@ class MainFrame(wx.Frame):
         self.sidebar.add("dashboard", _("Kontrolna tabla"))
         self.sidebar.add("notifications", _("Obaveštenja"))
         self.sidebar.add("partners", _("Poslovni partneri"))
+        self.sidebar.add("products", _("Artikli"))
         self.sidebar.add("reports", _("Izveštaji"))
         self.sidebar.add_section(_("Administracija"))
         self.sidebar.add("organization", _("Organizacija"))
@@ -86,6 +87,7 @@ class MainFrame(wx.Frame):
             "dashboard": ComplaintsView(self.book, state, self.open_row, self.new_complaint),
             "notifications": NotificationsView(self.book, state, self.open_complaint, self._set_badge),
             "partners": PartnersView(self.book, state),
+            "products": ProductsView(self.book, state),
             "reports": ReportsView(self.book, state),
             "organization": OrganizationView(self.book, state, self.reload_selection),
             "users": UsersView(self.book, state),

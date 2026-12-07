@@ -9,6 +9,7 @@ from datetime import date
 from sqlalchemy import select
 
 from reklamacije.core.complaints.enums import DocumentScript
+from reklamacije.core.documents.style import DEFAULT_STYLE, DocumentStyle, parse_style, stored_style, style_to_json
 from reklamacije.core.errors import NotFound, ValidationError
 from reklamacije.core.numbering.format import validate_pattern
 from reklamacije.core.security.permissions import Action, AuthContext
@@ -101,6 +102,27 @@ class OrgService(ServiceBase):
             e.updated_by, e.version = ctx.user_id, e.version + 1
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="pravno_lice.izmenjeno", object_type="business_entity", object_id=e.id)
+
+    def set_document_style(self, ctx: AuthContext, entity_id: uuid.UUID, style_json: str | None) -> DocumentStyle:
+        """Uvoz šablona izgleda dokumenata (strogo proveren JSON); ``None`` vraća podrazumevani izgled."""
+        tid = self._tid(ctx)
+        style = DEFAULT_STYLE if style_json is None else parse_style(style_json)
+        stored = "" if style.is_default else style_to_json(style)
+        with self.store.session() as s, s.begin():
+            e = self._entity(s, tid, entity_id)
+            e.document_style, e.updated_by, e.version = stored, ctx.user_id, e.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.sablon" if stored else "pravno_lice.sablon_podrazumevani",
+                         object_type="business_entity", object_id=e.id, details={"naziv": style.name[:60]})
+        return style
+
+    def document_style(self, ctx: AuthContext, entity_id: uuid.UUID) -> DocumentStyle:
+        if ctx.tenant_id is None:
+            raise ValidationError("Izaberite firmu.")
+        ctx.require(Action.VIEW)
+        with self.store.session() as s:
+            e = self._entity(s, ctx.tenant_id, entity_id)
+            return stored_style(e.document_style)
 
     def set_logo(self, ctx: AuthContext, entity_id: uuid.UUID, data: bytes | None) -> None:
         """Logo za dokumente (PNG ili JPEG, najviše 2 MB). ``None`` uklanja logo."""

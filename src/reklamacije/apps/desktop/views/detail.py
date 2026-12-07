@@ -20,10 +20,11 @@ from reklamacije.apps.desktop.presenters import (
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, run_action, show_info
-from reklamacije.core.complaints.enums import ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
+from reklamacije.core.complaints.enums import ConsumerRequest, Module, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
 from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
 from reklamacije.core.complaints.status import FINAL, Status
 from reklamacije.core.security.permissions import Action
+from reklamacije.core.services.complaints import ItemInput
 from reklamacije.infrastructure.database.models import Complaint
 
 
@@ -80,13 +81,24 @@ class ComplaintDetailDialog(wx.Dialog):
 
         nb = wx.Notebook(root)
         self.info = wx.TextCtrl(nb, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.BORDER_NONE)
-        self.items = SimpleList(nb, [(_("Naziv"), 220), (_("Šifra"), 90), (_("Serijski broj"), 120),
+        items_panel = wx.Panel(nb)
+        self.items = SimpleList(items_panel, [(_("Naziv"), 220), (_("Šifra"), 90), (_("Serijski broj"), 120),
                                      (_("Količina"), 70), (_("Cena"), 110), (_("Nabavna cena"), 110),
                                      (_("Opis nedostatka"), 220)])
         self.deadlines = SimpleList(nb, [(_("Rok"), 200), (_("Datum"), 220), (_("Osnov"), 220),
                                          (_("Napomena"), 260)])
         self.history = SimpleList(nb, [(_("Vreme"), 130), (_("Prethodni status"), 180), (_("Novi status"), 180),
                                        (_("Korisnik"), 150), (_("Napomena"), 260)])
+        i_s = wx.BoxSizer(wx.VERTICAL)
+        i_s.Add(self.items, 1, wx.EXPAND)
+        i_row = wx.BoxSizer(wx.HORIZONTAL)
+        self.add_item_btn = button(items_panel, _("Dodaj artikal…"), lambda _e: self._item_dialog(None))
+        self.edit_item_btn = button(items_panel, _("Izmeni izabrani…"), lambda _e: self._edit_item())
+        i_row.Add(self.add_item_btn, 0, wx.RIGHT, 6)
+        i_row.Add(self.edit_item_btn, 0)
+        i_s.Add(i_row, 0, wx.ALL, 6)
+        items_panel.SetSizer(i_s)
+        self.items.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_item())  # dvoklik = izmena
         att = wx.Panel(nb)
         self.docs = SimpleList(att, [(_("Fajl"), 280), (_("Vrsta"), 140), (_("Veličina"), 90), (_("Dodato"), 130)])
         a_s = wx.BoxSizer(wx.VERTICAL)
@@ -99,7 +111,7 @@ class ComplaintDetailDialog(wx.Dialog):
         a_s.Add(row, 0, wx.ALL, 6)
         att.SetSizer(a_s)
         nb.AddPage(self.info, _("Podaci"))
-        nb.AddPage(self.items, _("Artikli"))
+        nb.AddPage(items_panel, _("Artikli"))
         nb.AddPage(self.deadlines, _("Rokovi"))
         nb.AddPage(self.history, _("Istorija statusa"))
         nb.AddPage(att, _("Prilozi"))
@@ -173,6 +185,9 @@ class ComplaintDetailDialog(wx.Dialog):
         self.btn["reply"].Enable(can_edit and c.response_delivered_at is not None)
         self.btn["extend"].Enable(can_edit and c.extension_until is None)
         self.remove_doc_btn.Enable(can_edit)
+        self.add_item_btn.Enable(can_edit)
+        self.edit_item_btn.Enable(can_edit)
+        self.can_edit_items = can_edit
 
     # ---------------------------------------------------------------- radnje
     def _dialog(self, cls: type) -> None:
@@ -188,6 +203,28 @@ class ComplaintDetailDialog(wx.Dialog):
         dlg = DocumentChooserDialog(self, self.state, self.c)
         if dlg.ShowModal() == wx.ID_OK:
             self.changed = True
+        dlg.Destroy()
+        self.reload()
+
+    def _edit_item(self) -> None:
+        it = self.items.selected()
+        if it is None:
+            show_info(self, _("Izaberite artikal u listi."))
+            return
+        if self.can_edit_items:
+            self._item_dialog(it)
+
+    def _item_dialog(self, it: Any | None) -> None:
+        current = None if it is None else ItemInput(
+            name=it.name, code=it.code, serial_number=it.serial_number, quantity=it.quantity,
+            price=it.price, purchase_price=it.purchase_price, defect_description=it.defect_description,
+            product_id=it.product_id)
+        dlg = cd.ItemDialog(self, Module(self.c.module), current, state=self.state)
+        if dlg.ShowModal() == wx.ID_OK and dlg.item is not None:
+            item, item_id, version = dlg.item, None if it is None else it.id, self.c.version
+            if run_action(self, lambda: self.state.complaints.save_item(
+                    self.state.user, self.complaint_id, item, item_id, expected_version=version)):
+                self.changed = True
         dlg.Destroy()
         self.reload()
 

@@ -20,13 +20,18 @@ RECEIVED = datetime(2026, 12, 7, 10, 30)  # lokalno vreme prijema (unosi ga radn
 
 
 def b2c(world, store=None, received=RECEIVED, **kw):
+    kw.setdefault("proof_of_purchase", "Račun 1/2026")
+    kw.setdefault("consumer_request", ConsumerRequest.OPRAVKA)
+    kw.setdefault("defect_description", "Ne uključuje se.")
+    kw.setdefault("purchase_date", date(2026, 11, 20))
     d = B2CInput(store_id=store or world.store_a, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
                  items=[ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123")],
-                 received_at=received, purchase_date=date(2026, 11, 20), **kw)
+                 received_at=received, **kw)
     return world.svc["complaints"].create_b2c(world.admin, d)
 
 
 def b2b(world, **kw):
+    kw.setdefault("defect_description", "Oštećeno pri isporuci.")
     d = B2BInput(business_entity_id=world.entity, partner_id=world.partner,
                  items=[ItemInput(name="Paleta pločica", quantity=Decimal(10))], received_at=RECEIVED,
                  invoice_number="F-100", **kw)
@@ -82,6 +87,31 @@ def test_validation(world):
     with pytest.raises(ValidationError):
         world.svc["complaints"].create_b2c(world.admin, d)
     assert count(world, Complaint) == 0
+
+
+def test_required_fields(world):
+    """ADR-025: bez obaveznih polja reklamacija se ne čuva; poruka navodi šta nedostaje."""
+    from reklamacije.core.services.complaints import required_b2c
+
+    empties: list[dict[str, object]] = [{"proof_of_purchase": ""}, {"purchase_date": None},
+                                        {"consumer_request": None}, {"defect_description": "  "}]
+    for kw in empties:
+        with pytest.raises(ValidationError):
+            b2c(world, **kw)  # type: ignore[arg-type]
+    d = B2CInput(store_id=world.store_a, consumer=ConsumerData(name="Ana"), items=[ItemInput(name="x")],
+                 received_at=RECEIVED, proof_of_purchase="R1", purchase_date=date(2026, 11, 1),
+                 consumer_request=ConsumerRequest.ZAMENA, defect_description="Pukao")
+    with pytest.raises(ValidationError, match="kontakt kupca"):
+        required_b2c(d)
+    d.consumer.email = "ana@example.com"  # dovoljan je telefon ILI e-mail
+    required_b2c(d)
+    with pytest.raises(ValidationError, match="opis nedostatka"):
+        b2b(world, defect_description="")
+    assert count(world, Complaint) == 0
+    r = b2c(world)
+    with pytest.raises(ValidationError):
+        world.svc["complaints"].update_details(world.admin, r.complaint_id, expected_version=None,
+                                               defect_description="", employee_note="")
 
 
 def test_request_warning_does_not_block(world):
@@ -183,6 +213,33 @@ def test_status_flow_history_and_audit(world):
     assert got["deadlines"]["resavanje"].fulfilled_at is not None
     assert AuditService(world.store).verify_chain() == []
     assert count(world, ComplaintStatusHistory) == 5
+
+
+def test_items_added_and_corrected_after_save(world):
+    """ADR-025: zaboravljen podatak artikla može se ispraviti i posle čuvanja (uz audit)."""
+    from reklamacije.core.errors import NotFound
+
+    svc = world.svc["complaints"]
+    r = b2c(world)
+    first = svc.get(world.admin, r.complaint_id)["items"][0]
+    v = svc.get(world.admin, r.complaint_id)["complaint"].version
+    fixed = ItemInput(name="Frižider X", code="F-1", serial_number="SN-123", quantity=Decimal(1))
+    svc.save_item(world.admin, r.complaint_id, fixed, first.id, expected_version=v)
+    with pytest.raises(ConflictError):  # stara verzija
+        svc.save_item(world.admin, r.complaint_id, fixed, first.id, expected_version=v)
+    svc.save_item(world.admin, r.complaint_id, ItemInput(name="Polica", quantity=Decimal(2)))
+    items = svc.get(world.admin, r.complaint_id)["items"]
+    assert sorted(i.name for i in items) == ["Frižider X", "Polica"]
+    assert next(i for i in items if i.id == first.id).serial_number == "SN-123"
+    with pytest.raises(ValidationError):
+        svc.save_item(world.admin, r.complaint_id, ItemInput(name="x", quantity=Decimal(0)), first.id)
+    other = b2c(world)
+    with pytest.raises(NotFound):  # artikal druge reklamacije
+        svc.save_item(world.admin, other.complaint_id, fixed, first.id)
+    svc.change_status(world.admin, r.complaint_id, Status.STORNIRANA, "greška")
+    with pytest.raises(ValidationError):
+        svc.save_item(world.admin, r.complaint_id, fixed, first.id)
+    assert AuditService(world.store).verify_chain() == []
 
 
 def test_storno_requires_reason(world):

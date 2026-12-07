@@ -9,16 +9,16 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import ROLE_LABELS, parse_date, parse_int
+from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, ROLE_LABELS, parse_date, parse_int
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog
-from reklamacije.core.complaints.enums import Module
+from reklamacije.core.complaints.enums import GoodsCategory, Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.numbering.format import format_number
 from reklamacije.core.security.permissions import Role, Scope
-from reklamacije.core.services.catalog import PartnerData
+from reklamacije.core.services.catalog import PartnerData, ProductRow
 from reklamacije.core.services.org import EntityData, NumberingSettings, StoreData
-from reklamacije.infrastructure.database.models import BusinessEntity, Customer, NumberingSequence, Store
+from reklamacije.infrastructure.database.models import BusinessEntity, Customer, NumberingSequence, Product, Store
 
 ENTITY_LABELS = {"name": "Naziv firme", "full_name": "Puno poslovno ime", "pib": "PIB",
                  "maticni_broj": "Matični broj", "address": "Adresa sedišta", "city": "Mesto",
@@ -258,7 +258,7 @@ class HolidayDialog(FormDialog):
     def __init__(self, parent: wx.Window, state: AppState) -> None:
         super().__init__(parent, _("Novi praznik / neradni dan"), cols=1)
         self.state = state
-        self.form.text("day", _("Datum"), hint="DD.MM.GGGG", required=True)
+        self.form.date("day", _("Datum"), required=True)
         self.form.text("name", _("Naziv"), required=True)
         self.finish(note=_("Praznici utiču na rokove koji se računaju u radnim danima (npr. ugovoreni B2B rokovi)."))
 
@@ -270,3 +270,26 @@ class HolidayDialog(FormDialog):
 
 
 MODULE_LABELS = {Module.B2B: "B2B – veleprodaja", Module.B2C: "B2C – maloprodaja"}
+
+
+class ProductDialog(FormDialog):
+    """Artikal kataloga (šifra, naziv, vrsta robe)."""
+
+    def __init__(self, parent: wx.Window, state: AppState, product: Product | None = None) -> None:
+        super().__init__(parent, _("Artikal") if product is None else _(f"Artikal – {product.name}"))
+        self.state, self.product_id = state, (product.id if product else None)
+        f = self.form
+        f.text("code", _("Šifra"), product.code if product else "")
+        f.text("name", _("Naziv"), product.name if product else "", required=True, width=300)
+        f.choice("category", _("Vrsta robe"), [(k.value, v) for k, v in CATEGORY_LABELS.items()],
+                 product.category if product else GoodsCategory.OSTALO.value)
+        self.finish()
+
+    def submit(self) -> bool:
+        f = self.form
+        d = ProductRow(name=f.get("name"), code=f.get("code"), category=f.value("category"))
+        if self.product_id is None:
+            self.product_id = self.state.catalog.create_product(self.state.user, d.name, d.code, d.category)
+        else:
+            self.state.catalog.update_product(self.state.user, self.product_id, d)
+        return True

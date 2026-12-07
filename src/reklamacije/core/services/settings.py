@@ -30,7 +30,9 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
     SettingDef(deadlines.REMINDER_KEY, "Podsetnik pre isteka roka (dana)", deadlines.DEFAULT_DAYS_BEFORE, 0, 30),
     SettingDef("zakljucavanje_minuta", "Zaključavanje posle neaktivnosti (minuta)", 10, 1, 120),
     SettingDef("auto_kopija_sati", "Automatska rezervna kopija na svakih (sati, 0 = isključeno)", 24, 0, 720),
+    SettingDef("lozinka_min_znakova", "Najmanja dužina lozinke (1 = bilo koja lozinka)", 1, 1, 30),
 )}
+PASSWORD_MIN_KEY = "lozinka_min_znakova"
 SESSION_TIMEOUT_KEY = "zakljucavanje_minuta"
 AUTO_BACKUP_KEY = "auto_kopija_sati"
 LAST_AUTO_BACKUP_KEY = "poslednja_auto_kopija"
@@ -44,6 +46,16 @@ def _group(kind: str) -> str:
 def _get(s: Session, key: str) -> str | None:
     row = s.get(AppMeta, key)
     return row.value if row else None
+
+
+def password_min_length(s: Session) -> int:
+    """Pravilo lozinke koje je izabrao administrator (ADR-025)."""
+    d = SETTINGS[PASSWORD_MIN_KEY]
+    try:
+        value = int(_get(s, PASSWORD_MIN_KEY) or d.default)
+    except ValueError:
+        value = d.default
+    return min(max(value, d.minimum), d.maximum)
 
 
 class SettingsService(ServiceBase):

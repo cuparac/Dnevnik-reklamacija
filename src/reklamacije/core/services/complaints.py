@@ -169,6 +169,25 @@ def request_warnings(request: ConsumerRequest | None, purchase: date | None, rec
     return w
 
 
+def required_b2c(d: "B2CInput") -> None:
+    """Obavezni podaci B2C reklamacije (odluka vlasnika, ADR-025). U formi su označeni zvezdicom."""
+    missing = [label for label, ok in (
+        ("ime i prezime kupca", d.consumer.name.strip()),
+        ("kontakt kupca (telefon ili e-mail)", d.consumer.phone.strip() or d.consumer.email.strip()),
+        ("račun / dokaz kupovine", d.proof_of_purchase.strip()),
+        ("datum kupovine", d.purchase_date is not None),
+        ("zahtev potrošača", d.consumer_request is not None),
+        ("opis nedostatka", d.defect_description.strip()),
+    ) if not ok]
+    if missing:
+        raise ValidationError("Popunite obavezna polja: " + ", ".join(missing) + ".")
+
+
+def required_b2b(d: "B2BInput") -> None:
+    if not d.defect_description.strip():
+        raise ValidationError("Popunite obavezna polja: opis nedostatka.")
+
+
 class ComplaintService(ServiceBase):
     # ------------------------------------------------------------------ pomoćne
     def _tid(self, ctx: AuthContext) -> uuid.UUID:
@@ -248,9 +267,8 @@ class ComplaintService(ServiceBase):
     # ------------------------------------------------------------------ unos
     def create_b2c(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
         tid = self._tid(ctx)
+        required_b2c(d)
         self._validate_items(d.items)
-        if not d.consumer.name.strip():
-            raise ValidationError("Ime i prezime potrošača je obavezno.")
         warnings = request_warnings(d.consumer_request, d.purchase_date, d.received_at.date(),
                                     d.consumer_request_note)
         with self.store.session() as s:
@@ -294,6 +312,7 @@ class ComplaintService(ServiceBase):
 
     def create_b2b(self, ctx: AuthContext, d: B2BInput) -> SaveResult:
         tid = self._tid(ctx)
+        required_b2b(d)
         self._validate_items(d.items)
         ctx.require(Action.CREATE, business_entity_id=d.business_entity_id, module="B2B")
         with self.store.session() as s:
@@ -616,6 +635,10 @@ class ComplaintService(ServiceBase):
                        proof_of_purchase: str | None = None, invoice_number: str | None = None,
                        delivery_note_number: str | None = None) -> None:
         """Izmena opisnih podataka. Broj, datum prijema, prodavnica i snimci se ne menjaju."""
+        if not defect_description.strip():
+            raise ValidationError("Popunite obavezna polja: opis nedostatka.")
+        if proof_of_purchase is not None and not proof_of_purchase.strip():
+            raise ValidationError("Popunite obavezna polja: račun / dokaz kupovine.")
         with self.store.session() as s, s.begin():
             c = self._load(s, ctx, complaint_id, Action.EDIT)
             if Status(c.status) in FINAL:
@@ -633,6 +656,34 @@ class ComplaintService(ServiceBase):
                     c.delivery_note_number = delivery_note_number
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action="reklamacija.izmenjena", object_type="complaint", object_id=c.id)
+
+    def save_item(self, ctx: AuthContext, complaint_id: uuid.UUID, item: ItemInput,
+                  item_id: uuid.UUID | None = None, expected_version: int | None = None) -> uuid.UUID:
+        """Dodaje artikal (``item_id`` = None) ili ispravlja postojeći – npr. zaboravljen serijski broj."""
+        self._validate_items([item])
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL:
+                raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            if item_id is None:
+                row = ComplaintItem(tenant_id=c.tenant_id, complaint_id=c.id, created_by=ctx.user_id)
+                s.add(row)
+                action = "artikal.dodat"
+            else:
+                found = s.get(ComplaintItem, item_id)
+                if found is None or found.complaint_id != c.id or found.tenant_id != c.tenant_id:
+                    raise NotFound("Artikal nije pronađen.")
+                row, action = found, "artikal.izmenjen"
+                row.version += 1
+            row.product_id, row.name, row.code = item.product_id, item.name.strip(), item.code
+            row.serial_number, row.quantity, row.price = item.serial_number, item.quantity, item.price
+            row.purchase_price, row.defect_description = item.purchase_price, item.defect_description
+            row.updated_by = ctx.user_id
+            self._bump(c, ctx, expected_version)
+            s.flush()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id, action=action,
+                         object_type="complaint_item", object_id=row.id, details={"reklamacija": str(c.id)})
+            return row.id
 
     def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
                   store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:

@@ -10,14 +10,17 @@ import secrets
 from reklamacije.core.errors import ValidationError
 
 N, R, P = 2**15, 8, 1
-MIN_LENGTH = 10
 
 
-def validate_password(password: str) -> None:
-    if len(password) < MIN_LENGTH:
-        raise ValidationError(f"Lozinka mora imati najmanje {MIN_LENGTH} znakova.")
-    if password.isdigit() or password.isalpha():
-        raise ValidationError("Lozinka mora da sadrži i slova i druge znakove (cifre ili simbole).")
+def validate_password(password: str, min_length: int = 1) -> None:
+    """Pravilo bira administrator firme (ADR-025): najmanja dužina, podrazumevano bilo koja neprazna lozinka.
+
+    Prazna lozinka nikad nije dozvoljena – to bi bilo isto što i nalog bez lozinke.
+    """
+    if not password:
+        raise ValidationError("Lozinka ne može biti prazna.")
+    if len(password) < min_length:
+        raise ValidationError(f"Lozinka mora imati najmanje {min_length} znakova (pravilo firme).")
 
 
 def hash_password(password: str) -> str:

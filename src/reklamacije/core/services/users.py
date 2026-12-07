@@ -13,7 +13,7 @@ from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
 from reklamacije.infrastructure.database.models import TenantUser, User, UserPermission
-from reklamacije.infrastructure.security.passwords import hash_password, validate_password, verify_password
+from reklamacije.infrastructure.security.passwords import hash_password, verify_password
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class UserService(ServiceBase):
     def create_user(self, ctx: AuthContext, username: str, display_name: str, password: str,
                     role: Role) -> uuid.UUID:
         tid = self._admin(ctx)
-        validate_password(password)
+        self.check_password(password)
         uname = _validate_username(username)
         with self.store.session() as s, s.begin():
             if s.scalar(select(exists().where(User.username == uname))):
@@ -111,7 +111,7 @@ class UserService(ServiceBase):
     def reset_password(self, ctx: AuthContext, user_id: uuid.UUID, new_password: str) -> None:
         """Administrator firme postavlja novu lozinku korisniku svoje firme."""
         tid = self._admin(ctx)
-        validate_password(new_password)
+        self.check_password(new_password)
         with self.store.session() as s, s.begin():
             self._membership(s, tid, user_id)
             u = s.get(User, user_id)
@@ -123,7 +123,7 @@ class UserService(ServiceBase):
                          action="korisnik.lozinka_postavljena", object_type="user", object_id=user_id)
 
     def change_own_password(self, ctx: AuthContext, old_password: str, new_password: str) -> None:
-        validate_password(new_password)
+        self.check_password(new_password)
         with self.store.session() as s:
             u = s.get(User, ctx.user_id)
             ok = u is not None and verify_password(old_password, u.password_hash)

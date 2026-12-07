@@ -92,6 +92,11 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
   provera – **CI virtuelne mašine, ne fizički računar**.
 - Nadogradnja: podaci napravljeni kodom iz Faze 3 otvoreni trenutnim kodom (migracija 0001 → 0002,
   kopija pre migracije, svi podaci ispravni) – na macOS ARM64.
+- **Windows 11 ARM64 – fizički računar vlasnika** (paket CI #3, 07.12.2026): ručna provera po spisku
+  `docs/testiranje/WINDOWS-RUCNA-PROVERA.md` – radi (ćirilica u dokumentima nije probana).
+  Windows x64 i x86 i dalje samo na CI virtuelnim mašinama.
+- Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; Windows paket sa njima treba
+  ponovo napraviti (CI) i proveriti.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)
 

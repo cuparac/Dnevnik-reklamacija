@@ -283,3 +283,37 @@ Zamenjuje tačku „svetla tema“ iz ADR-020.
   (provera u CI-ju).
 - **Licenca SQLCipher-a**: pun tekst (Zetetic LLC, sa zvaničnog GitHub-a projekta) čuva se u
   `installers/pyinstaller/licenses/` i prilaže u THIRD-PARTY-NOTICES, jer ga wheel ne sadrži.
+
+## ADR-025 Izmene posle ručne provere vlasnika na Windows-u – P (07.12.2026, odobrio vlasnik)
+Vlasnik je program ručno proverio na Windows 11 ARM64 (CI paket #3) i tražio izmene; izbor je
+potvrđen pitanjima („Pravilo bira administrator“, „Šablon-fajl za uvoz (Preporučeno)“, obavezna
+polja sa zvezdicom).
+- **Lozinke**: podrazumevano je dovoljna bilo koja neprazna lozinka (mnogi korisnici se ne snalaze
+  sa složenim lozinkama). Administrator firme u Podešavanjima bira najmanju dužinu
+  (`lozinka_min_znakova`, 1–30) – važi za nove lozinke i promene (`ServiceBase.check_password`).
+  Ostala zaštita ostaje: spori heš (scrypt), zaključavanje posle 5 pogrešnih pokušaja,
+  šifrovana baza, automatsko zaključavanje programa.
+- **Datumi**: tačke se dodaju same dok se kucaju cifre (`presenters.auto_date`); cifra posle koje
+  dan bio > 31 ili mesec > 12 zatvara dan/mesec sa vodećom nulom (`71226` → `07.12.26`), a pri
+  napuštanju polja datum dobija pun oblik DD.MM.GGGG (`normalize_date`; godina sa dve cifre = 20GG); uz svako polje datuma je dugme sa kalendarom (`widgets.DateInput`,
+  `wx.adv.GenericCalendarCtrl` – deo wxPython-a, bez nove zavisnosti).
+- **Obavezna polja** (označena „*“), proverava ih servisni sloj: B2C – ime kupca, kontakt
+  (telefon ILI e-mail), račun/dokaz kupovine, datum kupovine, zahtev potrošača, opis nedostatka;
+  B2B – opis nedostatka. Reklamacija se bez njih ne čuva; poruka navodi šta nedostaje.
+- **Artikli**: izmena artikla pri unosu i posle čuvanja (`ComplaintService.save_item` – dodavanje
+  ili ispravka, ne za zatvorene/stornirane, kontrola verzije, audit `artikal.dodat/izmenjen`).
+- **Šifarnik artikala i uvoz iz Excel-a**: ekran „Artikli“ (pretraga, novi, izmena); pri unosu
+  artikla polje „Iz šifarnika“ popunjava naziv i šifru. Uvoz `.xlsx` (openpyxl, već zavisnost):
+  kolone se prepoznaju po zaglavlju (Šifra, Naziv, opciono Vrsta robe; sinonimi), postojeći artikal
+  se prepoznaje po šifri (bez šifre po nazivu) i dobija novi naziv, ništa se ne briše, sve u
+  jednoj transakciji, samo administrator firme, audit `artikli.uvezeni`. Ograničenja: 30 MB
+  fajl, 300 MB raspakovano, 100.000 artikala; makroi i formule se ne izvršavaju. Primer fajla
+  se čuva iz programa. Format konkretne firme prilagodiće se kada vlasnik dostavi njen fajl.
+- **Šablon izgleda dokumenata** po pravnom licu: JSON fajl sa dokumentovanim formatom
+  (`docs/documents/SABLON-DOKUMENATA.md`, `core/documents/style.py`) – boja, veličina slova,
+  položaj i visina logotipa, prikaz PIB/MB i kontakta, napomena u zaglavlju, tekst podnožja,
+  naslov/uvod/zaključak po vrsti dokumenta. Samo podaci: stroga provera (nepoznato polje =
+  greška), bez izvršavanja koda, zamene samo fiksnih oznaka. Zakonski sadržaj (rokovi, osnov,
+  izjašnjenje potrošača) šablon ne može da ukloni. Čuva se u novoj koloni
+  `business_entities.document_style` (Alembic migracija **0003**; prazno = dosadašnji izgled);
+  izvoz/uvoz firme je prenosi automatski. Izveštaji zadržavaju standardni izgled.

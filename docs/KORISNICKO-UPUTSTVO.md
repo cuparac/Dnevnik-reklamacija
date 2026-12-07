@@ -42,7 +42,8 @@ brišite fajlove u folderu podataka ručno.
 Pri prvom pokretanju program traži:
 
 1. **Naziv firme** i podatke **administratora** (ime, korisničko ime, lozinka).
-   Lozinka: najmanje 10 znakova, slova i cifre ili znakovi. Podrazumevanih lozinki nema.
+   Lozinka može biti bilo koja (ne sme biti prazna). Administrator kasnije u **Podešavanjima**
+   može da odredi najmanju dužinu lozinke za firmu. Podrazumevanih lozinki nema.
 2. **Ključ za oporavak podataka** – prikazuje se jednom. Zapišite ga ili odštampajte i čuvajte
    van računara (npr. u sefu). Bez njega se podaci ne mogu otvoriti na drugom računaru ili posle
    reinstalacije operativnog sistema. Program nastavlja tek kad potvrdite da ste ga sačuvali.
@@ -70,6 +71,8 @@ prodavnice. U **Korisnici** dodajte radnike.
   | Samo pregled | samo pregled |
 
   Korisniku se može ograničiti rad na jedno pravno lice, jednu prodavnicu ili samo B2C/B2B.
+- Pravilo za lozinke bira administrator: Podešavanja → „Najmanja dužina lozinke“ (1 = bilo koja
+  lozinka). Važi za nove lozinke i promene lozinki.
 - Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku
   radnika postavlja administrator (Korisnici).
 
@@ -94,6 +97,18 @@ Unose se kupac, artikli (naziv, šifra, serijski broj, količina, cena), datum k
 nedostatka, zahtev potrošača i prilozi (račun, fotografije). Za B2B se bira poslovni partner;
 rokovi se računaju po ugovorenim danima partnera, ne po Zakonu o zaštiti potrošača.
 
+Polja označena zvezdicom (*) su obavezna; bez njih se reklamacija ne može sačuvati. Za B2C:
+ime i prezime kupca, telefon **ili** e-mail, račun / dokaz kupovine, datum kupovine, zahtev
+potrošača i opis nedostatka; za B2B: opis nedostatka.
+
+**Datumi:** dovoljno je kucati cifre – tačke se dodaju same, a dan i mesec se dopunjavaju nulom:
+`07122026`, `7122026`, `071226`, `71226` i `7.12.26` daju `07.12.2026` (pun oblik se upiše kada
+pređete na sledeće polje). Dugme sa kalendarom pored polja otvara kalendar (dvoklik ili **Izaberi**).
+
+**Artikli:** **Dodaj artikal…**; zaboravljen podatak ispravite sa **Izmeni izabrani…** ili
+dvoklikom na artikal. U prozoru artikla polje **Iz šifarnika** – ukucajte šifru ili deo naziva i
+pritisnite Enter – popunjava naziv i šifru iz šifarnika artikala (odeljak 5a).
+
 Broj reklamacije dodeljuje program pri čuvanju: posebno za svaku prodavnicu (B2C) i za svako
 pravno lice (B2B), po formatu iz Organizacije. Brojevi se ne ponavljaju; storno ne oslobađa broj.
 Reklamacija je sačuvana tek kada su upisani i svi prilozi – ako nešto ne uspe, ništa se ne čuva
@@ -105,11 +120,33 @@ i program to jasno kaže.
 - **Odgovor…**, **Izjašnjenje potrošača…**, **Produži rok…** (jednom, uz razlog), **Rešeno…**
 - **Rokovi** – rok za odgovor i rok za rešavanje sa zakonskim osnovom. Oznaka „čeka pravnu
   proveru“ znači da tumačenje pravila treba da potvrdi pravnik (vidi odeljak 11).
+- **Artikli** – **Dodaj artikal…** i **Izmeni izabrani…** (ili dvoklik) i posle čuvanja
+  reklamacije; izmena se beleži u evidenciji aktivnosti. Zatvorena ili stornirana reklamacija
+  se ne menja.
 - **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
 - **Dokumenti / štampa…** – vidi odeljak 6.
 
 ### Obaveštenja
 Meni **Obaveštenja** prikazuje rokove koji ističu (podrazumevano 2 dana ranije; Podešavanja) i istekle rokove.
+
+## 5a. Šifarnik artikala i uvoz iz Excel-a
+
+Meni **Artikli**: lista artikala firme (šifra, naziv, vrsta robe), pretraga, **Novi artikal…**,
+**Izmeni…**. Šifarnik služi za brži i ujednačen unos – pri unosu reklamacije artikal se bira
+poljem „Iz šifarnika“.
+
+**Uvoz iz Excel-a** (samo administrator firme):
+1. **Sačuvaj primer Excel fajla…** – primer sa kolonama **Šifra**, **Naziv** i (po želji)
+   **Vrsta robe** i listom „Uputstvo“.
+2. Popunite ga ili izvezite artikle iz svog programa u Excel (`.xlsx`). Redosled kolona nije
+   bitan; prepoznaju se i nazivi kao „Šifra artikla“, „Kod“, „Naziv artikla“. Zaglavlje može biti
+   i u nekom od prvih 20 redova (iznad mogu biti naslov ili datum). Stari format `.xls` sačuvajte
+   kao `.xlsx`.
+3. **Uvezi iz Excel-a…** – program pokazuje koliko je artikala pronašao i napomene (npr. red bez
+   naziva), pa traži potvrdu.
+
+Artikal sa istom šifrom kao postojeći dobija novi naziv i vrstu robe; artikal bez šifre se
+prepoznaje po nazivu. Ništa se ne briše. Ako je u fajlu greška, ne uvozi se ništa.
 
 ## 6. Dokumenti i štampa
 
@@ -123,6 +160,14 @@ reklamaciju kao prilog i beleži u evidenciji aktivnosti (za potvrdu o prijemu i
 Interni list se ne izdaje stranci i ne čuva se kao izdat dokument. Izdavanje traži pravo izmene
 reklamacije; ostali mogu samo da pregledaju. Pismo dokumenata (latinica ili
 ćirilica) podešava se po pravnom licu u Organizaciji.
+
+**Izgled dokumenata** (boja, veličina slova, položaj logotipa, prikaz PIB-a i kontakta, napomena
+u zaglavlju, tekst podnožja, naslovi i dodatni tekstovi) menja se po pravnom licu: Organizacija →
+izaberite pravno lice → **Šablon dokumenata…**. Tu su **Sačuvaj primer šablona…**, **Uvezi
+šablon…** (pre primene se prikazuje primer dokumenta), **Izvezi trenutni šablon…** i **Vrati
+podrazumevani izgled**. Šablon je tekstualni fajl (JSON) – format je opisan u
+`SABLON-DOKUMENATA.txt` u folderu programa. Zakonski
+sadržaj dokumenta šablon ne može da ukloni.
 
 ## 7. Izveštaji
 

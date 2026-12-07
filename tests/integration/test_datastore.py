@@ -146,7 +146,7 @@ def test_upgrade_0001_to_head_keeps_data(store, app_paths, keystore):
     assert ds.engine is not None
     assert migrate.current_revision(ds.engine) == migrate.head_revision()
     with ds.session() as s:
-        row = s.execute(text("SELECT name, document_script FROM business_entities")).one()
-    assert tuple(row) == ("Staro pravno lice", "latinica")
+        row = s.execute(text("SELECT name, document_script, document_style FROM business_entities")).one()
+    assert tuple(row) == ("Staro pravno lice", "latinica", "")
     assert list(app_paths.backups.glob("pre-migracije-0001-*"))
     ds.close()

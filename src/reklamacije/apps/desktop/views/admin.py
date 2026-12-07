@@ -1,15 +1,16 @@
-"""Administracija: pravna lica i prodavnice, korisnici i ovlašćenja, poslovni partneri."""
+"""Administracija: pravna lica i prodavnice, korisnici i ovlašćenja, poslovni partneri, katalog artikala."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
 import wx
 
 from reklamacije.apps.desktop import admin_dialogs as ad
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import ROLE_LABELS
+from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, ROLE_LABELS
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_info
 from reklamacije.core.security.permissions import Action, Role, Scope
@@ -38,7 +39,8 @@ class OrganizationView(wx.Panel):
         self.entities.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_entity(None))
         s.Add(self.entities, 0, wx.EXPAND | wx.ALL, 18)
         s.Add(_toolbar(self, [(_("Novo pravno lice…"), self._new_entity), (_("Izmeni…"), self._edit_entity),
-                              (_("B2B numeracija…"), self._b2b_numbering), (_("Arhiviraj"), self._archive)]),
+                              (_("B2B numeracija…"), self._b2b_numbering),
+                              (_("Šablon dokumenata…"), self._document_style), (_("Arhiviraj"), self._archive)]),
               0, wx.LEFT, 18)
         self.stores_title = theme.heading(self, _("Prodavnice"), 13)
         s.Add(self.stores_title, 0, wx.LEFT | wx.TOP, 18)
@@ -88,6 +90,15 @@ class OrganizationView(wx.Panel):
         e = self._entity()
         if e is not None:
             self._run(ad.B2BNumberingDialog(self, self.state, e))
+
+    def _document_style(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.document_dialogs import DocumentStyleDialog
+
+        e = self._entity()
+        if e is not None:
+            dlg = DocumentStyleDialog(self, self.state, e.id, e.name)
+            dlg.ShowModal()
+            dlg.Destroy()
 
     def _archive(self, _evt: wx.CommandEvent) -> None:
         e = self._entity()
@@ -259,3 +270,108 @@ class PartnersView(wx.Panel):
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()
+
+
+class ProductsView(wx.Panel):
+    """Katalog artikala (šifra i naziv) – za brži unos reklamacija; uvoz iz Excel-a (ADR-025)."""
+
+    LIMIT = 1000
+
+    def __init__(self, parent: wx.Window, state: AppState) -> None:
+        super().__init__(parent)
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        self.state = state
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, _("Artikli (šifarnik)")), 0, wx.ALL, 18)
+        self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
+        self.search.SetDescriptiveText(_("Šifra ili naziv…"))
+        self.search.Bind(wx.EVT_TEXT_ENTER, lambda _e: self.refresh_all())
+        self.search.Bind(wx.EVT_SEARCHCTRL_SEARCH_BTN, lambda _e: self.refresh_all())
+        top = wx.BoxSizer(wx.HORIZONTAL)
+        top.Add(self.search, 0, wx.RIGHT, 12)
+        self.count = theme.muted(self, "")
+        top.Add(self.count, 0, wx.ALIGN_CENTER_VERTICAL)
+        s.Add(top, 0, wx.LEFT | wx.BOTTOM, 18)
+        self.list = SimpleList(self, [(_("Šifra"), 120), (_("Naziv"), 380), (_("Vrsta robe"), 140)])
+        self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
+        s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
+        self.toolbar = _toolbar(self, [(_("Novi artikal…"), self._new), (_("Izmeni…"), self._edit),
+                                       (_("Uvezi iz Excel-a…"), self._import),
+                                       (_("Sačuvaj primer Excel fajla…"), self._example)])
+        s.Add(self.toolbar, 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
+        s.Add(theme.muted(self, _("Uvoz: prvi red tabele su zaglavlja „Šifra“ i „Naziv“ (po želji „Vrsta robe“). "
+                                  "Postojeći artikal sa istom šifrom dobija novi naziv; ništa se ne briše.")),
+              0, wx.ALL, 18)
+        self.SetSizer(s)
+
+    def refresh_all(self) -> None:
+        u = self.state.user
+        rows = run_action(self, lambda: self.state.catalog.search_products(u, self.search.GetValue(),
+                                                                          limit=self.LIMIT)) or []
+        total = run_action(self, lambda: self.state.catalog.count_products(u)) or 0
+        cats = {k.value: v for k, v in CATEGORY_LABELS.items()}
+        self.list.set_rows([(p, [p.code, p.name, cats.get(p.category, p.category)]) for p in rows])
+        shown = _(f"prikazano prvih {len(rows)}") if len(rows) >= self.LIMIT else _(f"prikazano {len(rows)}")
+        self.count.SetLabel(_(f"Ukupno artikala: {total} ({shown})"))
+        self.Layout()
+
+    def _new(self, _evt: wx.CommandEvent) -> None:
+        if not self.state.can(Action.CREATE):
+            show_info(self, _("Nemate pravo unosa."))
+            return
+        dlg = ad.ProductDialog(self, self.state)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _edit(self, _evt: wx.CommandEvent | None) -> None:
+        p = self.list.selected()
+        if p is None:
+            show_info(self, _("Izaberite artikal."))
+            return
+        dlg = ad.ProductDialog(self, self.state, p)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _import(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.infrastructure.documents.product_excel import read_products
+
+        if not self.state.can(Action.MANAGE_ORG):
+            show_info(self, _("Uvoz artikala može da uradi samo administrator firme."))
+            return
+        with wx.FileDialog(self, _("Izaberite Excel fajl sa artiklima"), wildcard="Excel (*.xlsx)|*.xlsx",
+                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            path = Path(dlg.GetPath())
+        got = run_action(self, lambda: read_products(path.read_bytes()))
+        if got is None:
+            return
+        notes = "\n".join(f"• {w}" for w in got.warnings[:8])
+        more = _(f"\n… i još {len(got.warnings) - 8} napomena") if len(got.warnings) > 8 else ""
+        sample = "\n".join(f"  {r.code or '—'}  {r.name}" for r in got.rows[:3])
+        if not got.rows:
+            show_info(self, _("U fajlu nema artikala za uvoz.") + ("\n\n" + notes if notes else ""))
+            return
+        if not confirm(self, _(f"List „{got.sheet}“: pronađeno {len(got.rows)} artikala, npr.:\n{sample}\n\n")
+                       + (notes + more + "\n\n" if notes else "") + _("Uvesti artikle?")):
+            return
+        res = run_action(self, lambda: self.state.catalog.import_products(self.state.user, got.rows))
+        if res is not None:
+            show_info(self, _(f"Uvoz završen.\nNovi artikli: {res.added}\nIzmenjeni nazivi: {res.updated}\n"
+                              f"Bez promene: {res.unchanged}\nPonovljene šifre u fajlu (preskočeno): {res.duplicates}"))
+            self.refresh_all()
+
+    def _example(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.infrastructure.documents.product_excel import example_xlsx
+
+        with wx.FileDialog(self, _("Sačuvaj primer"), defaultFile="Primer-uvoz-artikala.xlsx",
+                           wildcard="Excel (*.xlsx)|*.xlsx", style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            target = Path(dlg.GetPath())
+        if target.suffix.lower() != ".xlsx":
+            target = target.with_suffix(".xlsx")
+        if run_action(self, lambda: target.write_bytes(example_xlsx())) is not None:
+            show_info(self, _(f"Primer je sačuvan:\n{target}"))

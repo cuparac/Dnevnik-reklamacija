@@ -52,6 +52,27 @@ ispravke grešaka, dokumentacija, korisničko uputstvo, README, tehnički izveš
 - `PROVERA-ZAHTEVA.md` (konačna tabela), `KOMPATIBILNOST.md`, `ODLUKE.md` (ADR-024),
   `LICENCE-ZAVISNOSTI.md`, skill projekta.
 
+## Ručna provera vlasnika na fizičkom računaru (07.12.2026)
+
+Vlasnik je prošao spisak `docs/testiranje/WINDOWS-RUCNA-PROVERA.md` na **fizičkom računaru
+Windows 11 ARM64**, paket `DnevnikReklamacija-Windows-ARM64-Portable` (CI #3):
+
+| Deo | Rezultat |
+|---|---|
+| B pokretanje i prvo podešavanje | ✅ |
+| C organizacija i korisnici | ✅ |
+| D reklamacije | ✅ (sa zahtevima za poboljšanje – ispod) |
+| E štampa i čuvanje PDF-a | ✅; ćirilica nije probana na Windows-u |
+| F rezervne kopije i podaci | ✅ |
+| G ponovno pokretanje, DPAPI, prava, zaključavanje, premeštanje foldera, restart | ✅ |
+| H izgled (i tamni), prikaz | ✅ |
+
+Zahtevi vlasnika posle probe (odobreni 07.12.2026, ADR-025): unos datuma bez kucanja tačaka i
+kalendar, izmena artikla u formi, obavezna polja označena zvezdicom (datum kupovine i račun, opis
+nedostatka, zahtev potrošača, kontakt kupca), šifarnik artikala sa uvozom iz Excel-a (sa primerom),
+šablon izgleda dokumenata za uvoz (sa šemom), pravilo lozinke koje bira administrator
+(podrazumevano bilo koja neprazna lozinka).
+
 ## Šta treba da uradite
 
 Izmene su commit-ovane (74d8d28) i Windows paketi napravljeni na CI-ju (pokretanje #3,
@@ -61,9 +82,9 @@ artefakti do 21.12.2026). Pre prodaje (vaše odluke): sertifikati za potpisivanj
 ## Nije urađeno / ograničenja
 
 Pun spisak: `TEHNICKI-IZVESTAJ.md` §6. Najvažnije:
-- Windows nije isproban na fizičkom računaru (samo CI virtuelne mašine); macOS Intel samo pod
-  Rosetta 2.
-- Windows DPAPI testiran samo automatskim testom na CI virtuelnim mašinama.
+- Windows: fizički isproban samo Windows 11 ARM64 (vlasnik); x64 i x86 samo na CI virtuelnim
+  mašinama, Windows 10 nije isproban. macOS Intel samo pod Rosetta 2.
+- Windows DPAPI: automatski test na CI-ju (x64, x86, ARM64) i ručna provera na fizičkom Windows 11 ARM64.
 - Oporavak oštećene baze pri pokretanju nije ručno klikan (logika testirana; dijalozi su
   standardni wx dijalozi, tok proveren simulacijom).
 - Paketi nisu potpisani; pravna pitanja otvorena; štampa na fizičkom štampaču neisprobana.

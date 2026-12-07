@@ -171,8 +171,7 @@ THIRD-PARTY-NOTICES.
 2. Baza i poslovna logika – **završeno** (izveštaj: `docs/architecture/FAZA-2-IZVESTAJ.md`).
 3. Desktop interfejs – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-3-IZVESTAJ.md`).
 4. Dokumenti i izveštaji – **završeno na macOS-u** (izveštaj: `docs/architecture/FAZA-4-IZVESTAJ.md`).
-5. Portable za svih 5 platformi – **završeno** (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`); Windows izgrađen i testiran samo na CI virtuelnim mašinama, macOS Intel pod Rosetta 2.
-   (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`).
+5. Portable za svih 5 platformi – **završeno** (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`); Windows na CI virtuelnim mašinama, a vlasnik ga je ručno proverio na fizičkom Windows 11 ARM64 (07.12.2026); macOS Intel pod Rosetta 2.
 6. Završna provera – **urađeno** (izveštaj: `docs/architecture/FAZA-6-IZVESTAJ.md`; tehnički izveštaj i
    poznata ograničenja: `docs/architecture/TEHNICKI-IZVESTAJ.md`; korisničko uputstvo: `docs/KORISNICKO-UPUTSTVO.md`).
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
@@ -195,6 +194,12 @@ isključenim FK + `foreign_key_check`.
 Faza 5: ADR-023 – ikonica (`installers/ikonica`, izlaz u `assets/icons`), THIRD-PARTY-NOTICES
 se pravi pri build-u (`third_party.py`), `check_binaries.py` proverava arhitekturu svakog
 binarnog fajla; macOS Intel se gradi iz `.venv-intel` (x86_64 Python, `arch -x86_64`).
+Posle ručne provere vlasnika (Win11 ARM64): ADR-025 (odobrio vlasnik) – lozinka: bilo koja
+neprazna, najmanju dužinu bira administrator (`lozinka_min_znakova`); datumi sa automatskim
+tačkama i kalendarom (`DateInput`); obavezna polja sa „*“ provera u servisu; izmena artikala
+(`save_item`); šifarnik artikala + uvoz iz Excel-a (`product_excel.py`); šablon izgleda
+dokumenata po pravnom licu (JSON, `core/documents/style.py`, migracija 0003,
+`docs/documents/SABLON-DOKUMENATA.md`).
 
 GUI pravila: `apps/desktop` samo prikazuje i poziva servise (`run_action` za poruke grešaka);
 formatiranje/parsiranje ide u `presenters.py` (testirano bez wx); svaki tekst kroz `_()`;

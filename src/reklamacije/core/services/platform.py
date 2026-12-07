@@ -16,7 +16,7 @@ from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.models import SupportAccessGrant, Tenant, TenantUser, User
-from reklamacije.infrastructure.security.passwords import hash_password, validate_password
+from reklamacije.infrastructure.security.passwords import hash_password
 
 
 def _require_owner(ctx: AuthContext) -> None:
@@ -37,7 +37,7 @@ class PlatformService(ServiceBase):
             return bool(s.scalar(select(exists().where(User.is_platform_owner.is_(True)))))
 
     def create_owner(self, username: str, display_name: str, password: str) -> uuid.UUID:
-        validate_password(password)
+        self.check_password(password)
         uname = _validate_username(username)
         with self.store.session() as s, s.begin():
             if s.scalar(select(exists().where(User.is_platform_owner.is_(True)))):
@@ -84,7 +84,7 @@ class PlatformService(ServiceBase):
                             display_name: str, password: str) -> uuid.UUID:
         """Vlasnik kreira administratora firme (u lokalnoj verziji: lokalni administrator)."""
         _require_owner(ctx)
-        validate_password(password)
+        self.check_password(password)
         uname = _validate_username(username)
         with self.store.session() as s, s.begin():
             if s.get(Tenant, tenant_id) is None:

@@ -215,10 +215,14 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import datetime, timedelta
 
-    from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog
+    from reklamacije.apps.desktop.complaint_dialogs import ItemDialog
+    from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog, DocumentStyleDialog
     from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
     from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
     from reklamacije.apps.desktop.views.reports import ReportsView
+    from reklamacije.core.complaints.enums import ConsumerRequest, Module
+    from reklamacije.core.documents.style import EXAMPLE
+    from reklamacije.core.services.catalog import ProductRow
     from reklamacije.core.complaints.status import Status
     from reklamacije.core.services.complaints import B2CInput, ConsumerData, ItemInput
     from reklamacije.core.services.org import EntityData, StoreData
@@ -236,14 +240,19 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
         first = None
         for i in range(12):
             r = state.complaints.create_b2c(state.user, B2CInput(
-                store_id=store if i % 3 else store2, consumer=ConsumerData(name=f"Probni kupac {i + 1}"),
-                items=[ItemInput(name=f"Probni artikal {i + 1}")],
+                store_id=store if i % 3 else store2,
+                consumer=ConsumerData(name=f"Probni kupac {i + 1}", phone="060000000"),
+                items=[ItemInput(name=f"Probni artikal {i + 1}")], proof_of_purchase=f"Račun {i + 1}",
+                purchase_date=(datetime.now() - timedelta(days=2 * i + 10)).date(),
+                consumer_request=ConsumerRequest.OPRAVKA, defect_description="Probni opis nedostatka",
                 received_at=datetime.now() - timedelta(days=2 * i, hours=i)))
             first = first or r.complaint_id
             if i % 4 == 1:
                 state.complaints.change_status(state.user, r.complaint_id, Status.U_OBRADI)
             elif i % 4 == 2:
                 state.complaints.change_status(state.user, r.complaint_id, Status.PRIHVACENA)
+        state.catalog.import_products(state.user, [ProductRow(f"Probni artikal {i + 1}", f"{10000 + i}")
+                                                   for i in range(12)])
         frame = MainFrame(state, Path(tmp) / "privremeno")
         app.frame = frame
         frame.Show()
@@ -263,6 +272,11 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 doc = state.documents.prepare(state.user, first, "potvrda_prijema")
                 PdfPreviewDialog(frame, state.documents.render(doc), doc.title, doc.filename).Destroy()
                 FirstRunDialog(state).Destroy()  # uvoz pri prvom pokretanju (dugme u dijalogu)
+                # ADR-025: artikal iz šifarnika, šablon dokumenata i njegov pregled
+                ItemDialog(frame, Module.B2C, state=state).Destroy()
+                DocumentStyleDialog(frame, state, ent, "Probno pravno lice").Destroy()
+                PdfPreviewDialog(frame, state.documents.render(
+                    state.documents.preview_style(state.user, ent, EXAMPLE)), "Šablon", "sablon.pdf").Destroy()
                 reports = frame.pages["reports"]
                 assert isinstance(reports, ReportsView)
                 frame.show_page("reports")

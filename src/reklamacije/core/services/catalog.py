@@ -5,8 +5,9 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 
+from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.errors import NotFound, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
@@ -31,6 +32,26 @@ class PartnerData:
     agreed_response_days: int | None = None
     agreed_resolution_days: int | None = None
     agreed_day_type: str = "calendar"
+
+
+MAX_IMPORT_PRODUCTS = 100_000
+
+
+@dataclass
+class ProductRow:
+    """Artikal kataloga (red iz Excel-a ili ručni unos)."""
+
+    name: str
+    code: str = ""
+    category: str = GoodsCategory.OSTALO.value
+
+
+@dataclass
+class ProductImportResult:
+    added: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    duplicates: int = 0
 
 
 class CatalogService(ServiceBase):
@@ -109,8 +130,7 @@ class CatalogService(ServiceBase):
     def create_product(self, ctx: AuthContext, name: str, code: str = "", category: str = "ostalo",
                        supplier_id: uuid.UUID | None = None) -> uuid.UUID:
         tid = self._tid(ctx)
-        if not name.strip():
-            raise ValidationError("Naziv artikla je obavezan.")
+        self._validate_product(ProductRow(name, code, category))
         with self.store.session() as s, s.begin():
             p = Product(tenant_id=tid, name=name.strip(), code=code.strip(), category=category,
                         supplier_id=supplier_id, created_by=ctx.user_id)
@@ -119,3 +139,89 @@ class CatalogService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="artikal.kreiran", object_type="product", object_id=p.id)
             return p.id
+
+    # ------------------------------------------------------------ katalog artikala (ADR-025)
+    def _validate_product(self, d: ProductRow) -> None:
+        if not d.name.strip():
+            raise ValidationError("Naziv artikla je obavezan.")
+        if len(d.name.strip()) > 200 or len(d.code.strip()) > 60:
+            raise ValidationError("Naziv artikla može imati najviše 200, a šifra 60 znakova.")
+        if d.category not in {c.value for c in GoodsCategory}:
+            raise ValidationError("Nepoznata vrsta robe.")
+
+    def update_product(self, ctx: AuthContext, product_id: uuid.UUID, d: ProductRow) -> None:
+        """Izmena kataloga ne menja artikle u već evidentiranim reklamacijama."""
+        tid = self._tid(ctx, Action.EDIT)
+        self._validate_product(d)
+        with self.store.session() as s, s.begin():
+            p = s.get(Product, product_id)
+            if p is None or p.tenant_id != tid or p.deleted_at is not None:
+                raise NotFound("Artikal nije pronađen.")
+            p.name, p.code, p.category = d.name.strip(), d.code.strip(), d.category
+            p.updated_by, p.version = ctx.user_id, p.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="artikal.izmenjen", object_type="product", object_id=p.id)
+
+    def search_products(self, ctx: AuthContext, text: str = "", limit: int = 200) -> list[Product]:
+        """Pretraga po šifri ili nazivu; tačna šifra je prva."""
+        tid = self._tid(ctx, Action.VIEW)
+        t = text.strip()
+        q = select(Product).where(Product.tenant_id == tid, Product.deleted_at.is_(None))
+        if t:
+            like = f"%{t}%"
+            q = q.where(or_(Product.code.ilike(like), Product.name.ilike(like)))
+        with self.store.session() as s:
+            rows = list(s.scalars(q.order_by(Product.name).limit(limit)))
+        return sorted(rows, key=lambda p: (p.code.casefold() != t.casefold(), p.name.casefold()))
+
+    def count_products(self, ctx: AuthContext) -> int:
+        tid = self._tid(ctx, Action.VIEW)
+        with self.store.session() as s:
+            return s.scalar(select(func.count()).select_from(Product).where(
+                Product.tenant_id == tid, Product.deleted_at.is_(None))) or 0
+
+    def import_products(self, ctx: AuthContext, rows: list[ProductRow]) -> ProductImportResult:
+        """Uvoz šifara i naziva (npr. iz Excel-a). Postojeći artikal se prepoznaje po šifri (bez šifre – po
+        nazivu) i dobija novi naziv/vrstu; ništa se ne briše. Sve ili ništa (jedna transakcija)."""
+        tid = self._tid(ctx, Action.MANAGE_ORG)
+        if not rows:
+            raise ValidationError("U fajlu nema nijednog artikla za uvoz.")
+        if len(rows) > MAX_IMPORT_PRODUCTS:
+            raise ValidationError(f"Najviše {MAX_IMPORT_PRODUCTS} artikala u jednom uvozu.")
+        for i, r in enumerate(rows, start=1):
+            try:
+                self._validate_product(r)
+            except ValidationError as exc:
+                raise ValidationError(f"Artikal {i} („{r.code or r.name[:40]}“): {exc}") from None
+        res = ProductImportResult()
+        with self.store.session() as s, s.begin():
+            existing = list(s.scalars(select(Product).where(Product.tenant_id == tid,
+                                                            Product.deleted_at.is_(None))))
+            by_code = {p.code.strip().casefold(): p for p in existing if p.code.strip()}
+            by_name = {p.name.strip().casefold(): p for p in existing if not p.code.strip()}
+            seen: set[str] = set()
+            for r in rows:
+                code, name = r.code.strip(), r.name.strip()
+                key = code.casefold() if code else "\0" + name.casefold()
+                if key in seen:
+                    res.duplicates += 1
+                    continue
+                seen.add(key)
+                p = by_code.get(code.casefold()) if code else by_name.get(name.casefold())
+                if p is None:
+                    p = Product(tenant_id=tid, name=name, code=code, category=r.category, created_by=ctx.user_id)
+                    s.add(p)
+                    (by_code if code else by_name)[code.casefold() or name.casefold()] = p
+                    res.added += 1
+                elif (p.name, p.category) != (name, r.category):
+                    p.name, p.category = name, r.category
+                    p.updated_by, p.version = ctx.user_id, p.version + 1
+                    res.updated += 1
+                else:
+                    res.unchanged += 1
+            s.flush()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="artikli.uvezeni",
+                         object_type="product", object_id=None,
+                         details={"novi": res.added, "izmenjeni": res.updated, "isti": res.unchanged,
+                                  "duplikati": res.duplicates})
+        return res

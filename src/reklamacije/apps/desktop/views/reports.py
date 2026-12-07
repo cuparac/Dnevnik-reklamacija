@@ -11,7 +11,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
 from reklamacije.apps.desktop.presenters import PERIOD_PRESETS, fmt_date, parse_date, period_preset
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import SimpleList, button, run_action, show_info
+from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, run_action, show_info
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.reports.model import KIND_DATE, KIND_DEC, KIND_INT, KIND_PCT, Report, cell_text
 from reklamacije.core.services.reports import ReportFilter
@@ -34,8 +34,8 @@ class ReportsView(wx.Panel):
         self.kind = wx.Choice(self, size=wx.Size(300, -1))
         self.preset_keys = list(PERIOD_PRESETS)
         self.preset = wx.Choice(self, choices=[_(v) for v in PERIOD_PRESETS.values()])
-        self.date_from = wx.TextCtrl(self, size=wx.Size(110, -1))
-        self.date_to = wx.TextCtrl(self, size=wx.Size(110, -1))
+        self.date_from = DateInput(self)
+        self.date_to = DateInput(self)
         bar.Add(wx.StaticText(self, label=_("Izveštaj:")), 0, wx.ALIGN_CENTER_VERTICAL)
         bar.Add(self.kind, 0, wx.LEFT, 6)
         bar.Add(wx.StaticText(self, label=_("Period:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 18)

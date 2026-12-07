@@ -73,9 +73,13 @@ def test_platform_owner_support_access_is_view_only_and_expires():
 
 # ---- lozinke i ključ za oporavak
 def test_password_policy_and_hash():
-    for bad in ("kratka1", "samoslovaaaaaa", ""):
-        with pytest.raises(ValidationError):
-            validate_password(bad)
+    validate_password("1")  # podrazumevano: bilo koja neprazna lozinka (ADR-025)
+    validate_password("samoslova")
+    with pytest.raises(ValidationError):
+        validate_password("")
+    with pytest.raises(ValidationError):
+        validate_password("abc", min_length=4)  # pravilo firme
+    validate_password("abcd", min_length=4)
     h = hash_password("Ispravna-lozinka-1")
     assert "Ispravna" not in h
     assert verify_password("Ispravna-lozinka-1", h)

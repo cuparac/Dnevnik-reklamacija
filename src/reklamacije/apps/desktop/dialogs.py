@@ -69,8 +69,8 @@ class FirstRunDialog(FormDialog):
         imp.Bind(wx.EVT_BUTTON, self._import)
         self.extra.Add(imp, 0, wx.TOP, 4)
         self.finish(_("Napravi"), note=_(
-            "Lozinka: najmanje 10 znakova, slova i cifre ili znakovi. Administrator firme kasnije\n"
-            "dodaje pravna lica, prodavnice i korisnike.\n"
+            "Lozinka: bilo koja (strože pravilo administrator može da uključi u Podešavanjima).\n"
+            "Administrator firme kasnije dodaje pravna lica, prodavnice i korisnike.\n"
             "Prelazite sa drugog računara? Izaberite „Uvezi postojeće podatke iz izvoza…“."))
 
     def _import(self, _evt: wx.CommandEvent) -> None:
