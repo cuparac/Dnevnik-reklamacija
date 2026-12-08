@@ -97,6 +97,8 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
   Windows x64 i x86 i dalje samo na CI virtuelnim mašinama.
 - Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; Windows paket sa njima treba
   ponovo napraviti (CI) i proveriti.
+- Izmene ADR-026 (migracija 0003 → 0004, više serijskih brojeva, uvoz partnera): testovi na macOS
+  ARM64; na Windows-u nisu proverene.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)
 

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
+from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
 from reklamacije.core.errors import (
     ConflictError, DomainError, NotFound, PermissionDenied, ValidationError,
@@ -213,6 +214,7 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Količina mora biti veća od nule.")
             if it.price is not None and it.price < 0:
                 raise ValidationError("Cena ne može biti negativna.")
+            it.serial_number = normalize_serials(it.serial_number, it.quantity)
 
     def _store_blobs(self, attachments: list[AttachmentInput]) -> list[tuple[AttachmentInput, uuid.UUID, str, int]]:
         out = []
@@ -517,7 +519,9 @@ class ComplaintService(ServiceBase):
             c = self._load(s, ctx, complaint_id, Action.VIEW)
             return {
                 "complaint": c,
-                "items": list(s.scalars(select(ComplaintItem).where(ComplaintItem.complaint_id == c.id))),
+                "items": list(s.scalars(select(ComplaintItem).where(
+                    ComplaintItem.complaint_id == c.id, ComplaintItem.deleted_at.is_(None))
+                    .order_by(ComplaintItem.created_at))),
                 "history": list(s.scalars(select(ComplaintStatusHistory).where(
                     ComplaintStatusHistory.complaint_id == c.id).order_by(ComplaintStatusHistory.changed_at))),
                 "documents": list(s.scalars(select(ComplaintDocument).where(
@@ -585,7 +589,7 @@ class ComplaintService(ServiceBase):
             # za EXISTS sa IN uslovom nad složenim indeksom vraća duplirane redove.
             item_match = Complaint.id.in_(select(ComplaintItem.complaint_id).where(
                 or_(ComplaintItem.name.ilike(like), ComplaintItem.code.ilike(like),
-                    ComplaintItem.serial_number.ilike(like))))
+                    ComplaintItem.serial_number.ilike(like)), ComplaintItem.deleted_at.is_(None)))
             cust_match = Complaint.customer_id.in_(select(Customer.id).where(Customer.name.ilike(like)))
             q = q.where(or_(Complaint.number_display.ilike(like), cust_match, item_match))
         today = self.clock().date()
@@ -615,7 +619,8 @@ class ComplaintService(ServiceBase):
                 for d in s.scalars(select(ComplaintDeadline).where(ComplaintDeadline.complaint_id.in_(ids))):
                     due[(d.complaint_id, d.kind)] = d
                 for cid, name in s.execute(select(ComplaintItem.complaint_id, ComplaintItem.name)
-                                           .where(ComplaintItem.complaint_id.in_(ids))
+                                           .where(ComplaintItem.complaint_id.in_(ids),
+                                                  ComplaintItem.deleted_at.is_(None))
                                            .order_by(ComplaintItem.created_at)):
                     first.setdefault(cid, name)
         out = []
@@ -670,10 +675,7 @@ class ComplaintService(ServiceBase):
                 s.add(row)
                 action = "artikal.dodat"
             else:
-                found = s.get(ComplaintItem, item_id)
-                if found is None or found.complaint_id != c.id or found.tenant_id != c.tenant_id:
-                    raise NotFound("Artikal nije pronađen.")
-                row, action = found, "artikal.izmenjen"
+                row, action = self._item(s, c, item_id), "artikal.izmenjen"
                 row.version += 1
             row.product_id, row.name, row.code = item.product_id, item.name.strip(), item.code
             row.serial_number, row.quantity, row.price = item.serial_number, item.quantity, item.price
@@ -684,6 +686,44 @@ class ComplaintService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id, action=action,
                          object_type="complaint_item", object_id=row.id, details={"reklamacija": str(c.id)})
             return row.id
+
+    @staticmethod
+    def _item(s: Session, c: Complaint, item_id: uuid.UUID) -> ComplaintItem:
+        found = s.get(ComplaintItem, item_id)
+        if (found is None or found.complaint_id != c.id or found.tenant_id != c.tenant_id
+                or found.deleted_at is not None):
+            raise NotFound("Artikal nije pronađen.")
+        return found
+
+    def remove_item(self, ctx: AuthContext, complaint_id: uuid.UUID, item_id: uuid.UUID, reason: str,
+                    expected_version: int | None = None) -> None:
+        """Brisanje pogrešno unetog artikla: logičko (zapis ostaje u bazi), uz obavezan razlog. Trajno se
+        upisuje u istoriju reklamacije (koja se ne može menjati ni brisati) i u evidenciju aktivnosti."""
+        reason = reason.strip()
+        if not reason:
+            raise ValidationError("Razlog brisanja artikla je obavezan.")
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL:
+                raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            row = self._item(s, c, item_id)
+            active = s.scalar(select(func.count()).select_from(ComplaintItem).where(
+                ComplaintItem.complaint_id == c.id, ComplaintItem.deleted_at.is_(None))) or 0
+            if active <= 1:
+                raise ValidationError("Reklamacija mora imati najmanje jedan artikal – dodajte ispravan artikal "
+                                      "pa obrišite pogrešan (ili ga ispravite sa „Izmeni“).")
+            now = self.clock()
+            row.deleted_at, row.updated_by, row.version = now, ctx.user_id, row.version + 1
+            self._bump(c, ctx, expected_version)
+            what = row.name + (f", šifra {row.code}" if row.code else "") + f", kol. {row.quantity.normalize():f}"
+            if row.serial_number:
+                what += f", ser. br. {display_serials(row.serial_number)}"
+            s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
+                                         to_status=c.status, user_id=ctx.user_id, changed_at=now,
+                                         note=f"Obrisan artikal: {what}. Razlog: {reason}"[:2000]))
+            audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.obrisan",
+                         object_type="complaint_item", object_id=row.id,
+                         details={"reklamacija": str(c.id), "razlog": reason[:200]})
 
     def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
                   store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:

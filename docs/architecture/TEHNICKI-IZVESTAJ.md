@@ -33,7 +33,7 @@ installers/pyinstaller/          jedan spec, build nativno po arhitekturi, prove
 | ReportLab / openpyxl / pypdfium2 | 5.1.3 / 3.1.5 / 5.15.2 |
 | PyInstaller / pytest / pyright | 6.22.3 / 9.2.0 / 1.1.414 |
 
-Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0002_dokumenti`, `0003_sablon_dokumenata` (ADR-025).
+Sve verzije su zaključane u `uv.lock`. Migracije šeme: `0001_pocetna_sema`, `0002_dokumenti`, `0003_sablon_dokumenata` (ADR-025), `0004_serijski_brojevi` (ADR-026).
 
 ## 3. Podaci, bezbednost, integritet
 

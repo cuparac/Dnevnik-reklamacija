@@ -6,6 +6,7 @@ import mimetypes
 import uuid
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import wx
 import wx.lib.scrolledpanel as scrolled
@@ -22,6 +23,7 @@ from reklamacije.apps.desktop.widgets import Form, FormDialog, SimpleList, butto
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
+from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, TRANSITIONS, Status
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
@@ -43,8 +45,9 @@ class ItemDialog(FormDialog):
         f = self.form
         f.text("name", _("Naziv artikla"), item.name if item else "", required=True, width=260)
         f.text("code", _("Šifra artikla"), item.code if item else "")
-        f.text("serial", _("Serijski broj"), item.serial_number if item else "")
         f.text("qty", _("Količina"), fmt_quantity(item.quantity) if item else "1", required=True)
+        f.text("serial", _("Serijski brojevi (jedan po redu)"), item.serial_number if item else "", multiline=True,
+               width=260)
         f.text("price", _("Prodajna cena (RSD)"), fmt_decimal(item.price) if item else "")
         if module is Module.B2B:
             f.text("purchase", _("Nabavna cena (RSD)"), fmt_decimal(item.purchase_price) if item else "")
@@ -58,45 +61,90 @@ class ItemDialog(FormDialog):
             self._catalog_row()
 
     def _catalog_row(self) -> None:
-        """Pretraga šifarnika: šifra ili deo naziva + Enter popunjava naziv i šifru."""
+        """Pretraga šifarnika: dok se kuca, ispod polja se prikazuju predlozi (po šifri ili nazivu)."""
+        box = wx.BoxSizer(wx.VERTICAL)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(wx.StaticText(self.body, label=_("Iz šifarnika:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
         self.lookup = wx.SearchCtrl(self.body, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
-        self.lookup.SetDescriptiveText(_("Šifra ili deo naziva, pa Enter"))
+        self.lookup.SetDescriptiveText(_("Kucajte šifru ili deo naziva"))
+        self.lookup.Bind(wx.EVT_TEXT, lambda _e: self._suggest_later())
         self.lookup.Bind(wx.EVT_TEXT_ENTER, lambda _e: self._pick_product())
         self.lookup.Bind(wx.EVT_SEARCHCTRL_SEARCH_BTN, lambda _e: self._pick_product())
+        self.lookup.Bind(wx.EVT_KEY_DOWN, self._lookup_key)
         row.Add(self.lookup, 1)
+        box.Add(row, 0, wx.EXPAND)
+        self.suggestions = wx.ListBox(self.body, size=wx.Size(-1, 120), style=wx.LB_SINGLE)
+        self.suggestions.Bind(wx.EVT_LISTBOX_DCLICK, lambda _e: self._pick_product())
+        self.suggestions.Bind(wx.EVT_KEY_DOWN, self._list_key)
+        self.suggestions.Hide()
+        self.Bind(wx.EVT_WINDOW_DESTROY, self._on_destroy)
+        box.Add(self.suggestions, 0, wx.EXPAND | wx.TOP, 4)
+        self.found: list[Any] = []
+        self._timer: wx.CallLater | None = None
         body = self.body.GetSizer()
-        body.Insert(0, row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 16)
+        body.Insert(0, box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 16)
         self.GetSizer().SetSizeHints(self)
         self.SetMinSize(self.GetSize())
         self.lookup.SetFocus()
 
-    def _pick_product(self) -> None:
+    def _on_destroy(self, evt: wx.WindowDestroyEvent) -> None:
+        if evt.GetEventObject() is self and self._timer is not None:
+            self._timer.Stop()
+        evt.Skip()
+
+    def _suggest_later(self) -> None:
+        if self._timer is not None:
+            self._timer.Stop()
+        self._timer = wx.CallLater(200, self._suggest)  # ne traži posle svakog slova dok se brzo kuca
+
+    def _suggest(self) -> None:
         state = self.state
         assert state is not None
+        if not self.lookup:  # prozor je zatvoren pre isteka pauze
+            return
         text = self.lookup.GetValue().strip()
-        if not text:
+        found = [] if not text else (run_action(self, lambda: state.catalog.suggest_products(state.user, text)) or [])
+        self.found = found
+        self.suggestions.Set([f"{p.code or '—'}   {p.name}" for p in found] if found or not text
+                             else [_("Nema artikla u šifarniku – naziv i šifru unesite ručno.")])
+        if found:
+            self.suggestions.SetSelection(0)
+        show = bool(text)
+        if show != self.suggestions.IsShown():
+            self.suggestions.Show(show)
+            self.GetSizer().SetSizeHints(self)
+            self.Layout()
+
+    def _lookup_key(self, evt: wx.KeyEvent) -> None:
+        if evt.GetKeyCode() in (wx.WXK_DOWN, wx.WXK_UP) and self.found:
+            i = self.suggestions.GetSelection() + (1 if evt.GetKeyCode() == wx.WXK_DOWN else -1)
+            self.suggestions.SetSelection(max(0, min(i, len(self.found) - 1)))
             return
-        found = run_action(self, lambda: state.catalog.search_products(state.user, text, limit=100))
-        if found is None:
+        evt.Skip()
+
+    def _list_key(self, evt: wx.KeyEvent) -> None:
+        if evt.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+            self._pick_product()
             return
-        if not found:
-            show_info(self, _(f"U šifarniku nema artikla „{text}“. Naziv i šifru unesite ručno."))
+        evt.Skip()
+
+    def _pick_product(self) -> None:
+        if self._timer is not None and self._timer.IsRunning():
+            self._timer.Stop()
+            self._suggest()  # Enter pre isteka pauze – predlozi za ceo uneti tekst
+        if not self.found:
             return
-        p = found[0]
-        if len(found) > 1 and found[0].code.casefold() != text.casefold():
-            with wx.SingleChoiceDialog(self, _("Izaberite artikal:"), _("Šifarnik artikala"),
-                                       [f"{x.code or '—'}   {x.name}" for x in found]) as dlg:
-                if dlg.ShowModal() != wx.ID_OK:
-                    return
-                p = found[dlg.GetSelection()]
+        i = self.suggestions.GetSelection()
+        p = self.found[i if 0 <= i < len(self.found) else 0]
         name, code = self.form.fields["name"], self.form.fields["code"]
         assert isinstance(name, wx.TextCtrl) and isinstance(code, wx.TextCtrl)
         name.ChangeValue(p.name)
         code.ChangeValue(p.code)
         self.product_id, self.product_code = p.id, p.code
         self.lookup.ChangeValue("")
+        self.found = []
+        self.suggestions.Hide()
+        self.Layout()
         self.form.fields["serial"].SetFocus()
 
     def submit(self) -> bool:
@@ -115,6 +163,7 @@ class ItemDialog(FormDialog):
             raise ValidationError(_("Naziv artikla je obavezan."))
         if qty <= 0:
             raise ValidationError(_("Količina mora biti veća od nule."))
+        self.item.serial_number = normalize_serials(self.item.serial_number, qty)  # greška odmah, ne tek pri čuvanju
         return True
 
 
@@ -147,7 +196,7 @@ class _ItemsAndFiles:
         self.sizer.Add(row, 0, wx.TOP, 6)
 
     def _refresh(self) -> None:
-        self.item_list.set_rows([(it, [it.name, it.code, it.serial_number, fmt_quantity(it.quantity),
+        self.item_list.set_rows([(it, [it.name, it.code, display_serials(it.serial_number), fmt_quantity(it.quantity),
                                        fmt_money(it.price)]) for it in self.items])
         kinds = dict(ATTACHMENT_KINDS)
         self.file_list.set_rows([(a, [a.filename, kinds.get(a.kind, a.kind), f"{len(a.data) / 1024:.0f} KB"])
@@ -538,6 +587,22 @@ class RemoveAttachmentDialog(FormDialog):
 
     def submit(self) -> bool:
         self.state.complaints.remove_attachment(self.state.user, self.document_id, self.form.get("reason"))
+        return True
+
+
+class RemoveItemDialog(FormDialog):
+    """Brisanje pogrešno unetog artikla – uz razlog; ostaje trajno zapisano u istoriji reklamacije."""
+
+    def __init__(self, parent: wx.Window, state: AppState, complaint: Complaint, item: Any) -> None:
+        super().__init__(parent, _(f"Brisanje artikla „{item.name[:60]}“"), cols=1)
+        self.state, self.complaint, self.item_id = state, complaint, item.id
+        self.form.text("reason", _("Razlog"), required=True, width=320)
+        self.finish(_("Obriši"), note=_("Artikal se uklanja iz reklamacije, ali zapis o brisanju (ko, kada, šta i "
+                                         "zašto) trajno ostaje u istoriji reklamacije i ne može se ukloniti."))
+
+    def submit(self) -> bool:
+        self.state.complaints.remove_item(self.state.user, self.complaint.id, self.item_id, self.form.get("reason"),
+                                          expected_version=self.complaint.version)
         return True
 
 

@@ -22,6 +22,7 @@ from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, run_action, show_info
 from reklamacije.core.complaints.enums import ConsumerRequest, Module, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
 from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
+from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import FINAL, Status
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ItemInput
@@ -94,8 +95,10 @@ class ComplaintDetailDialog(wx.Dialog):
         i_row = wx.BoxSizer(wx.HORIZONTAL)
         self.add_item_btn = button(items_panel, _("Dodaj artikal…"), lambda _e: self._item_dialog(None))
         self.edit_item_btn = button(items_panel, _("Izmeni izabrani…"), lambda _e: self._edit_item())
+        self.remove_item_btn = button(items_panel, _("Obriši izabrani…"), lambda _e: self._remove_item())
         i_row.Add(self.add_item_btn, 0, wx.RIGHT, 6)
-        i_row.Add(self.edit_item_btn, 0)
+        i_row.Add(self.edit_item_btn, 0, wx.RIGHT, 6)
+        i_row.Add(self.remove_item_btn, 0)
         i_s.Add(i_row, 0, wx.ALL, 6)
         items_panel.SetSizer(i_s)
         self.items.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_item())  # dvoklik = izmena
@@ -113,7 +116,7 @@ class ComplaintDetailDialog(wx.Dialog):
         nb.AddPage(self.info, _("Podaci"))
         nb.AddPage(items_panel, _("Artikli"))
         nb.AddPage(self.deadlines, _("Rokovi"))
-        nb.AddPage(self.history, _("Istorija statusa"))
+        nb.AddPage(self.history, _("Istorija"))
         nb.AddPage(att, _("Prilozi"))
         s.Add(nb, 1, wx.EXPAND | wx.ALL, 16)
         close = wx.Button(root, wx.ID_CLOSE, _("Zatvori"))
@@ -153,7 +156,7 @@ class ComplaintDetailDialog(wx.Dialog):
 
     def _fill_lists(self) -> None:
         d, today = self.data, self.state.clock().astimezone().date()
-        self.items.set_rows([(it, [it.name, it.code, it.serial_number, fmt_quantity(it.quantity), fmt_money(it.price),
+        self.items.set_rows([(it, [it.name, it.code, display_serials(it.serial_number), fmt_quantity(it.quantity), fmt_money(it.price),
                                    fmt_money(it.purchase_price), it.defect_description]) for it in d["items"]])
         rows = []
         for kind in ("odgovor", "izjasnjenje", "resavanje"):
@@ -166,9 +169,12 @@ class ComplaintDetailDialog(wx.Dialog):
                               basis, note]))
         self.deadlines.set_rows(rows)
         users = d.get("users", {})
-        self.history.set_rows([(h, [fmt_timestamp(h.changed_at), status_label(h.from_status) if h.from_status else "",
-                                    status_label(h.to_status), users.get(h.user_id, ""), h.note or ""])
-                               for h in d["history"]])
+        def statuses(h: Any) -> list[str]:
+            if h.from_status == h.to_status:  # zapis bez promene statusa (npr. obrisan artikal)
+                return ["", _("(bez promene)")]
+            return [status_label(h.from_status) if h.from_status else "", status_label(h.to_status)]
+        self.history.set_rows([(h, [fmt_timestamp(h.changed_at), *statuses(h), users.get(h.user_id, ""),
+                                    h.note or ""]) for h in d["history"]])
         kinds = dict(cd.ATTACHMENT_KINDS)
         self.docs.set_rows([(doc, [doc.filename, str(kinds.get(doc.kind, doc.kind)), f"{doc.size / 1024:.0f} KB",
                                    fmt_timestamp(doc.created_at)]) for doc in d["documents"]])
@@ -187,6 +193,7 @@ class ComplaintDetailDialog(wx.Dialog):
         self.remove_doc_btn.Enable(can_edit)
         self.add_item_btn.Enable(can_edit)
         self.edit_item_btn.Enable(can_edit)
+        self.remove_item_btn.Enable(can_edit and len(self.data["items"]) > 1)
         self.can_edit_items = can_edit
 
     # ---------------------------------------------------------------- radnje
@@ -213,6 +220,17 @@ class ComplaintDetailDialog(wx.Dialog):
             return
         if self.can_edit_items:
             self._item_dialog(it)
+
+    def _remove_item(self) -> None:
+        it = self.items.selected()
+        if it is None:
+            show_info(self, _("Izaberite artikal u listi."))
+            return
+        dlg = cd.RemoveItemDialog(self, self.state, self.c, it)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.changed = True
+        dlg.Destroy()
+        self.reload()
 
     def _item_dialog(self, it: Any | None) -> None:
         current = None if it is None else ItemInput(

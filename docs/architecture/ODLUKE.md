@@ -317,3 +317,49 @@ polja sa zvezdicom).
   izjašnjenje potrošača) šablon ne može da ukloni. Čuva se u novoj koloni
   `business_entities.document_style` (Alembic migracija **0003**; prazno = dosadašnji izgled);
   izvoz/uvoz firme je prenosi automatski. Izveštaji zadržavaju standardni izgled.
+
+## ADR-026 Više komada istog artikla, uvoz partnera, prilagođenje izvozu firme – P (08.12.2026, zahtev vlasnika)
+Vlasnik je dostavio izvoze iz knjigovodstvenog programa jedne firme (artikli, komitenti) i njene
+odgovore na reklamacije i tražio: unos količine i različitih serijskih brojeva za isti artikal,
+fajlove za probni uvoz i šablon dokumenata za tu firmu. Fajlovi firme (lični podaci, JMBG) se
+nikad ne commit-uju (`.gitignore`: `Gumapromet doc/`).
+- **Serijski brojevi**: jedan red artikla = jedan artikal × količina; serijski brojevi se unose
+  jedan po redu (zarez/tačka-zarez takođe razdvajaju, razmak ne – „DOT 2322“ je jedan broj).
+  Pravila (`core/complaints/serials.py`, primenjuje servisni sloj): najviše 100 znakova po broju,
+  ne više brojeva od (celobrojne) količine; isti broj sme da se ponovi (npr. ista DOT oznaka – zahtev
+  vlasnika posle provere). Kolona
+  `complaint_items.serial_number` proširena sa 100 na 2000 znakova – Alembic migracija **0004**
+  (vraćanje unazad skraćuje na 100). Čuva se razdvojeno novim redom, u dokumentima i listama se
+  prikazuje razdvojeno zarezom; pretraga nalazi reklamaciju po bilo kom od brojeva. Format izvoza
+  firme se ne menja (isto tekstualno polje).
+- **Brisanje artikla** (zahtev vlasnika posle provere I4): pogrešno unet artikal se briše uz
+  obavezan razlog (`ComplaintService.remove_item`, ne za zatvorene/stornirane, ne poslednji artikal).
+  Brisanje je logičko (`deleted_at`, zapis ostaje u bazi i u izvozu firme); upisuje se u istoriju
+  reklamacije (tabela koja se ne može menjati ni brisati – trigeri) sa podacima artikla, korisnikom i
+  razlogom, i u evidenciju aktivnosti (`artikal.obrisan`). Kartica „Istorija statusa“ je postala
+  „Istorija“. Obrisan artikal se ne prikazuje u reklamaciji, dokumentima, pretrazi ni izveštajima.
+- **Predlozi iz šifarnika dok se kuca** (provera I6): `CatalogService.suggest_products` – tekst koji
+  liči na šifru (bez razmaka, ima cifru) prvo traži šifre koje počinju njime, inače nazive koji
+  sadrže sve unete reči; lista ispod polja, strelice/dvoklik/Enter biraju.
+- **Prepoznavanje kolona pri uvozu** (odluka vlasnika: „program pregleda fajl, pokuša da pokupi
+  kolone, predloži korisniku; ako pogreši, korisnik izabere koja kolona je šta; sopstveni format je
+  primaran“): `infrastructure/documents/excel_table.py` – red zaglavlja (prvih 20 redova, najbolji
+  list), sinonimi zaglavlja i prepoznavanje po sadržaju (PIB = 9 cifara, e-mail sa „@“). Fajl sa
+  zaglavljima primera programa uvozi se odmah; ostali idu kroz prozor „izbor kolona“
+  (`apps/desktop/import_dialogs.py`: izbor lista, kolona za svako polje, pregled prvih redova,
+  provera obaveznih i dvostruko izabranih kolona). Važi za artikle i partnere.
+- **Poruka posle šablona**: „Vrati podrazumevani izgled“ i uvoz šablona potvrđuju porukom šta je urađeno.
+- **Uvoz poslovnih partnera iz Excel-a** (`infrastructure/documents/partner_excel.py`,
+  `CatalogService.import_partners`): kao uvoz artikala (ista ograničenja fajla, jedna
+  transakcija, samo administrator firme, audit `partneri.uvezeni`, primer fajla iz programa).
+  Uvoze se samo firme – PIB od 9 cifara; redovi sa JMBG-om (13 cifara) i bez PIB-a se preskaču
+  (minimizacija ličnih podataka). Postojeći partner se prepoznaje po PIB-u (bez PIB-a po nazivu),
+  dobija samo popunjene izmenjene podatke; prazna ćelija ništa ne briše; ugovoreni rokovi se ne
+  menjaju (unose se ručno). Prilagođenje izvozima knjigovodstvenih programa: „Mesto“ kao
+  petocifren broj = poštanski broj, telefonu sačuvanom kao broj vraća se vodeća nula, „Tel“ i
+  „Mob“ se spajaju, matični broj samo ako ima 8 cifara.
+- **Uvoz artikala**: kolona „Grupa“ sa brojevima (šifre grupa knjigovodstvenog programa) ne
+  tumači se kao vrsta robe – upisuje se „Ostala roba“ uz jednu napomenu.
+- Probni fajlovi za tu firmu (artikli bez ugašenih „ZZZ“ i grupe 999 – zakup, režije; partneri
+  bez duplikata PIB-a) i JSON šablon napravljeni su van repozitorijuma, u folderu sa fajlovima
+  firme. Rokovi iz starog obrasca firme (pre izmena zakona 2026) nisu preneti u šablon.

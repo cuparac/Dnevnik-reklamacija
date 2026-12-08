@@ -122,6 +122,14 @@ Artefakti se čuvaju do **21.12.2026**. Posle toga: Actions → portable → Run
 | I7 | Organizacija → pravno lice → **Šablon dokumenata…** → **Sačuvaj primer šablona…**, pa **Uvezi šablon…** sa tim fajlom | Pregled zelenog primera; posle potvrde dokumenti (E1) imaju novi izgled | |
 | I8 | Podešavanja → „Najmanja dužina lozinke“ = 6, pa novi korisnik sa lozinkom od 3 znaka | Odbijeno sa porukom; sa 6 znakova prolazi | |
 | I9 | E4 – ćirilica (nije probano u prvoj proveri) | Dokument na ćirilici | |
+| I10 | Dodaj artikal: Količina 4, u „Serijski brojevi“ 4 broja, svaki u svom redu (dva mogu biti ista) | U listi brojevi razdvojeni zarezom; u potvrdi o prijemu svi brojevi | |
+| I11 | Isto, ali 5 brojeva uz količinu 4 | Poruka o grešci, artikal se ne dodaje | |
+| I12 | Pretraga reklamacija po trećem serijskom broju iz I10 | Reklamacija pronađena | |
+| I13 | Sačuvana reklamacija sa 2 artikla → Artikli → **Obriši izabrani…**, upišite razlog | Artikal nestaje; na kartici **Istorija** red „Obrisan artikal: … Razlog: …“ sa korisnikom i vremenom | |
+| I14 | Dodaj artikal → u „Iz šifarnika“ kucajte šifru, pa reči iz naziva | Ispod polja lista predloga; strelica + Enter ili dvoklik popune naziv i šifru | |
+| I15 | Artikli → **Uvezi iz Excel-a…** sa originalnim `Artikli.xlsx` firme | Prozor „izbor kolona“ sa predlogom (Šifra, Naziv, Grupa); za „Vrsta robe“ izaberite „— nema —“ → Nastavi → uvoz | |
+| I16 | Poslovni partneri → **Uvezi iz Excel-a…** sa originalnim `Komitenti.xlsx`, pa sa `Partneri-za-uvoz.xlsx` | Prvi: prozor „izbor kolona“; drugi (format programa): bez tog prozora; ~6.276 partnera | |
+| I17 | Šablon dokumenata → **Uvezi šablon…** (`Gumapromet-sablon-dokumenata.json`), pa **Vrati podrazumevani izgled** | Posle svakog poruka šta je urađeno | |
 
 ---
 

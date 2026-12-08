@@ -3,11 +3,11 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory
 from reklamacije.core.complaints.status import Status
-from reklamacije.core.errors import ConflictError, ValidationError
+from reklamacije.core.errors import ConflictError, NotFound, ValidationError
 from reklamacije.core.services import numbering
 from reklamacije.core.services.audit import AuditService
 from reklamacije.core.services.complaints import (
@@ -24,8 +24,8 @@ def b2c(world, store=None, received=RECEIVED, **kw):
     kw.setdefault("consumer_request", ConsumerRequest.OPRAVKA)
     kw.setdefault("defect_description", "Ne uključuje se.")
     kw.setdefault("purchase_date", date(2026, 11, 20))
+    kw.setdefault("items", [ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123")])
     d = B2CInput(store_id=store or world.store_a, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
-                 items=[ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123")],
                  received_at=received, **kw)
     return world.svc["complaints"].create_b2c(world.admin, d)
 
@@ -242,6 +242,22 @@ def test_items_added_and_corrected_after_save(world):
     assert AuditService(world.store).verify_chain() == []
 
 
+def test_several_pieces_with_own_serials(world):
+    """Kupac reklamira 4 iste gume – količina 4 i četiri serijska broja; pretraga nalazi svaki."""
+    from reklamacije.core.services.complaints import SearchFilter
+
+    svc = world.svc["complaints"]
+    r = b2c(world, items=[ItemInput(name="Guma 205/55-16", quantity=Decimal(4),
+                                    serial_number="DOT 2322, DOT 2422\nDOT 2522\nDOT 2622")])
+    it = svc.get(world.admin, r.complaint_id)["items"][0]
+    assert it.serial_number == "DOT 2322\nDOT 2422\nDOT 2522\nDOT 2622" and it.quantity == 4
+    rows, total = svc.search(world.admin, SearchFilter(business_entity_id=world.entity, text="DOT 2522"))
+    assert total == 1
+    with pytest.raises(ValidationError, match="količina je 2"):
+        svc.save_item(world.admin, r.complaint_id, ItemInput(name="x", quantity=Decimal(2),
+                                                             serial_number="A\nB\nC"), it.id)
+
+
 def test_storno_requires_reason(world):
     r = b2c(world)
     with pytest.raises(ValidationError):
@@ -345,3 +361,31 @@ def test_search_and_dashboard(world):
     assert overdue == 3
     d = svc.dashboard(world.admin, world.entity, "B2C")
     assert d["ukupno"] == 2 and d["nove"] == 2 and d["istekao_rok"] == 2
+
+
+def test_remove_item_is_logged_and_cannot_be_hidden(world):
+    """Pogrešno unet artikal se briše uz razlog; brisanje trajno ostaje u istoriji i evidenciji."""
+    from reklamacije.core.services.complaints import SearchFilter
+
+    svc = world.svc["complaints"]
+    r = b2c(world, items=[ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123"),
+                          ItemInput(name="Pogrešan artikal", code="P-9", serial_number="ZZ777")])
+    items = svc.get(world.admin, r.complaint_id)["items"]
+    wrong = next(i for i in items if i.code == "P-9")
+    with pytest.raises(ValidationError, match="Razlog"):
+        svc.remove_item(world.admin, r.complaint_id, wrong.id, "  ")
+    svc.remove_item(world.admin, r.complaint_id, wrong.id, "Prodavac izabrao pogrešan artikal")
+    d = svc.get(world.admin, r.complaint_id)
+    assert [i.code for i in d["items"]] == ["U-1"]
+    note = d["history"][-1].note
+    assert "Obrisan artikal: Pogrešan artikal, šifra P-9" in note and "ZZ777" in note and "pogrešan" in note
+    assert svc.search(world.admin, SearchFilter(business_entity_id=world.entity, text="ZZ777"))[1] == 0
+    with world.store.session() as s:  # istorija se ne može izmeniti ni obrisati (triger)
+        with pytest.raises(Exception, match="ne sme"):
+            s.execute(delete(ComplaintStatusHistory))
+            s.commit()
+    with pytest.raises(ValidationError, match="najmanje jedan"):
+        svc.remove_item(world.admin, r.complaint_id, d["items"][0].id, "greška")
+    with pytest.raises(NotFound):
+        svc.save_item(world.admin, r.complaint_id, ItemInput(name="x"), wrong.id)
+    assert AuditService(world.store).verify_chain() == []

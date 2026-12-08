@@ -174,6 +174,8 @@ class DocumentStyleDialog(wx.Dialog):
                            "lica?\n\nVeć izdati dokumenti se ne menjaju.")):
             if run_action(self, lambda: self.state.org.set_document_style(self.state.user, self.entity_id, text)):
                 self._show_current()
+                show_info(self, _(f"Šablon „{style.name or path.name}“ je primenjen. Novi dokumenti ovog pravnog "
+                                  "lica imaće ovaj izgled."))
 
     def _save(self, default: str, content: str) -> None:
         with wx.FileDialog(self, _("Sačuvaj šablon"), defaultFile=default, wildcard=self.WILDCARD,
@@ -198,3 +200,5 @@ class DocumentStyleDialog(wx.Dialog):
         if confirm(self, _("Vratiti podrazumevani izgled dokumenata za ovo pravno lice?")):
             if run_action(self, lambda: self.state.org.set_document_style(self.state.user, self.entity_id, None)):
                 self._show_current()
+                show_info(self, _("Vraćen je podrazumevani izgled dokumenata. Novi dokumenti ovog pravnog lica "
+                                  "imaće standardni izgled; već izdati dokumenti se ne menjaju."))

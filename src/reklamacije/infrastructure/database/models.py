@@ -344,7 +344,7 @@ class ComplaintItem(SyncMixin, Base):
     product_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     name: Mapped[str] = mapped_column(String(200))
     code: Mapped[str] = mapped_column(String(60), default="")
-    serial_number: Mapped[str] = mapped_column(String(100), default="")
+    serial_number: Mapped[str] = mapped_column(String(2000), default="")  # jedan po redu (ADR-026)
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=Decimal(1))
     price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     purchase_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))

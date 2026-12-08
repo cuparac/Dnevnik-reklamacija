@@ -17,6 +17,7 @@ from reklamacije.core.complaints.enums import (
 from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
+from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import LABELS as STATUS_LABELS
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.documents.model import (
@@ -127,7 +128,7 @@ def _items_table(items: list[Any], with_price: bool = True) -> Table:
     cols = ["R. br.", "Naziv", "Šifra", "Serijski broj", "Kol."] + (["Cena"] if with_price else [])
     rows = []
     for i, it in enumerate(items, 1):
-        row = [str(i), it.name, Raw(it.code or ""), Raw(it.serial_number or ""), Raw(_qty(it.quantity))]
+        row = [str(i), it.name, Raw(it.code or ""), Raw(display_serials(it.serial_number)), Raw(_qty(it.quantity))]
         if with_price:
             row.append(Raw(_money(it.price)))
         rows.append(tuple(row))

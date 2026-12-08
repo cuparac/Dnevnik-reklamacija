@@ -35,6 +35,8 @@ class PartnerData:
 
 
 MAX_IMPORT_PRODUCTS = 100_000
+# polja partnera koja uvoz iz Excel-a sme da postavi (ugovoreni rokovi i uslovi – nikad)
+PARTNER_IMPORT_FIELDS = ("name", "pib", "maticni_broj", "address", "city", "postal_code", "phone", "email")
 
 
 @dataclass
@@ -174,6 +176,33 @@ class CatalogService(ServiceBase):
             rows = list(s.scalars(q.order_by(Product.name).limit(limit)))
         return sorted(rows, key=lambda p: (p.code.casefold() != t.casefold(), p.name.casefold()))
 
+    def suggest_products(self, ctx: AuthContext, text: str, limit: int = 12) -> list[Product]:
+        """Predlozi dok se kuca: šifra (počinje unetim tekstom) ili naziv (sadrži sve unete reči).
+
+        Ako tekst liči na šifru (bez razmaka, ima cifru) prvo idu artikli čija šifra počinje njime,
+        inače prvo nazivi; tačna šifra je uvek prva.
+        """
+        tid = self._tid(ctx, Action.VIEW)
+        t = text.strip()
+        if not t:
+            return []
+        base = select(Product).where(Product.tenant_id == tid, Product.deleted_at.is_(None))
+        by_code = base.where(Product.code.ilike(f"{_like_escape(t)}%", escape="\\"))
+        by_code = by_code.order_by(func.length(Product.code), Product.code).limit(limit)
+        by_name = base
+        for word in t.split()[:6]:
+            by_name = by_name.where(Product.name.ilike(f"%{_like_escape(word)}%", escape="\\"))
+        by_name = by_name.order_by(Product.name).limit(limit)
+        with self.store.session() as s:
+            codes, names = list(s.scalars(by_code)), list(s.scalars(by_name))
+        looks_like_code = " " not in t and any(ch.isdigit() for ch in t)
+        first, second = (codes, names) if looks_like_code else (names, codes)
+        out: list[Product] = []
+        for p in sorted(first, key=lambda p: p.code.casefold() != t.casefold()) + second:
+            if p not in out:
+                out.append(p)
+        return out[:limit]
+
     def count_products(self, ctx: AuthContext) -> int:
         tid = self._tid(ctx, Action.VIEW)
         with self.store.session() as s:
@@ -225,3 +254,68 @@ class CatalogService(ServiceBase):
                          details={"novi": res.added, "izmenjeni": res.updated, "isti": res.unchanged,
                                   "duplikati": res.duplicates})
         return res
+
+    # ------------------------------------------------------------ uvoz poslovnih partnera (ADR-026)
+    def import_partners(self, ctx: AuthContext, rows: list[PartnerData]) -> ProductImportResult:
+        """Uvoz poslovnih partnera (npr. komitenti iz knjigovodstvenog programa). Postojeći partner se
+        prepoznaje po PIB-u (bez PIB-a po nazivu) i dobija nove podatke za kontakt (prazna ćelija ne briše
+        postojeći podatak); ugovoreni rokovi i
+        uslovi se NIKAD ne menjaju uvozom. Ništa se ne briše; sve ili ništa."""
+        tid = self._tid(ctx, Action.MANAGE_ORG)
+        if not rows:
+            raise ValidationError("U fajlu nema nijednog partnera za uvoz.")
+        if len(rows) > MAX_IMPORT_PRODUCTS:
+            raise ValidationError(f"Najviše {MAX_IMPORT_PRODUCTS} partnera u jednom uvozu.")
+        for i, r in enumerate(rows, start=1):
+            try:
+                self._validate_partner(r)
+                for key in PARTNER_IMPORT_FIELDS:
+                    limit = getattr(Customer.__table__.c[key].type, "length", None)
+                    if limit and len(getattr(r, key)) > limit:
+                        raise ValidationError(f"polje „{key}“ je duže od {limit} znakova.")
+            except ValidationError as exc:
+                raise ValidationError(f"Partner {i} („{r.name[:40]}“): {exc}") from None
+        res = ProductImportResult()
+        with self.store.session() as s, s.begin():
+            existing = list(s.scalars(select(Customer).where(Customer.tenant_id == tid, Customer.kind == "company",
+                                                             Customer.deleted_at.is_(None))))
+            by_pib = {c.pib: c for c in existing if c.pib}
+            by_name = {c.name.strip().casefold(): c for c in existing if not c.pib}
+            seen: set[str] = set()
+            for r in rows:
+                key = r.pib or "\0" + r.name.strip().casefold()
+                if key in seen:
+                    res.duplicates += 1
+                    continue
+                seen.add(key)
+                c = by_pib.get(r.pib) if r.pib else by_name.get(r.name.strip().casefold())
+                values = {k: getattr(r, k).strip() for k in PARTNER_IMPORT_FIELDS}
+                if c is None:
+                    c = Customer(tenant_id=tid, kind="company", created_by=ctx.user_id, **values)
+                    s.add(c)
+                    (by_pib if r.pib else by_name)[r.pib or values["name"].casefold()] = c
+                    res.added += 1
+                elif changes := {k: v for k, v in values.items() if v and getattr(c, k) != v}:
+                    for k, v in changes.items():  # prazna ćelija ne briše ručno unet podatak
+                        setattr(c, k, v)
+                    c.updated_by, c.version = ctx.user_id, c.version + 1
+                    res.updated += 1
+                else:
+                    res.unchanged += 1
+            s.flush()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="partneri.uvezeni",
+                         object_type="customer", object_id=None,
+                         details={"novi": res.added, "izmenjeni": res.updated, "isti": res.unchanged,
+                                  "duplikati": res.duplicates})
+        return res
+
+    def count_partners(self, ctx: AuthContext) -> int:
+        tid = self._tid(ctx, Action.VIEW)
+        with self.store.session() as s:
+            return s.scalar(select(func.count()).select_from(Customer).where(
+                Customer.tenant_id == tid, Customer.kind == "company", Customer.deleted_at.is_(None))) or 0
+
+
+def _like_escape(text: str) -> str:
+    """Znakovi % i _ u unetom tekstu se traže doslovno."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

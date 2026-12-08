@@ -215,3 +215,11 @@ posle izmene GUI-ja pokrenuti `uv run dnevnik-reklamacija --gui-smoke` i pogleda
 - Trošak: ne povećavati potrošnju (sub-agenti, plaćeni dodaci, automatski LLM pregledi,
   spoljni servisi) ako nije neophodno; pregled koda/bezbednosti pokretati ručno po potrebi.
 - Aplikacija mora ostati upotrebljiva sa velikim brojem reklamacija (indeksi, paginacija).
+ADR-026 (zahtev vlasnika): više serijskih brojeva po artiklu (jedan po redu, ≤ količine, bez
+ponavljanja – `core/complaints/serials.py`, migracija 0004); uvoz poslovnih partnera iz Excel-a
+(`partner_excel.py` – samo PIB od 9 cifara, JMBG/fizička lica se ne uvoze, ugovoreni rokovi se ne
+menjaju). Fajlovi firmi koje vlasnik dostavi (`Gumapromet doc/`) se nikad ne commit-uju.
+Posle provere ADR-026: serijski brojevi smeju da se ponove; brisanje artikla = logičko + razlog +
+upis u nepromenljivu istoriju (`remove_item`); predlozi iz šifarnika dok se kuca
+(`suggest_products`); uvoz iz Excel-a sa prepoznavanjem kolona i prozorom za izbor kolona
+(`excel_table.py`, `import_dialogs.py`) – sopstveni format (primer fajla) je primaran.

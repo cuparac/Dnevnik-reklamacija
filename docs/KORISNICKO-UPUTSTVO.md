@@ -106,8 +106,14 @@ potrošača i opis nedostatka; za B2B: opis nedostatka.
 pređete na sledeće polje). Dugme sa kalendarom pored polja otvara kalendar (dvoklik ili **Izaberi**).
 
 **Artikli:** **Dodaj artikal…**; zaboravljen podatak ispravite sa **Izmeni izabrani…** ili
-dvoklikom na artikal. U prozoru artikla polje **Iz šifarnika** – ukucajte šifru ili deo naziva i
-pritisnite Enter – popunjava naziv i šifru iz šifarnika artikala (odeljak 5a).
+dvoklikom na artikal. U prozoru artikla polje **Iz šifarnika**: dok kucate šifru ili reči iz naziva
+(npr. `205 tigar`), ispod se pojavljuje lista artikala iz šifarnika (odeljak 5a); izaberite artikal
+strelicama i Enter-om ili dvoklikom – naziv i šifra se popune.
+
+**Više komada istog artikla:** upišite **Količinu** (npr. 4) i u polje **Serijski brojevi**
+svaki broj u svoj red (Enter posle svakog; zarez takođe razdvaja, razmak ne – „DOT 2322“ je jedan
+broj). Brojeva ne može biti više od količine; isti broj sme da se ponovi. Reklamacija se pronalazi
+pretragom po bilo kom od tih brojeva.
 
 Broj reklamacije dodeljuje program pri čuvanju: posebno za svaku prodavnicu (B2C) i za svako
 pravno lice (B2B), po formatu iz Organizacije. Brojevi se ne ponavljaju; storno ne oslobađa broj.
@@ -121,8 +127,10 @@ i program to jasno kaže.
 - **Rokovi** – rok za odgovor i rok za rešavanje sa zakonskim osnovom. Oznaka „čeka pravnu
   proveru“ znači da tumačenje pravila treba da potvrdi pravnik (vidi odeljak 11).
 - **Artikli** – **Dodaj artikal…** i **Izmeni izabrani…** (ili dvoklik) i posle čuvanja
-  reklamacije; izmena se beleži u evidenciji aktivnosti. Zatvorena ili stornirana reklamacija
-  se ne menja.
+  reklamacije; izmena se beleži u evidenciji aktivnosti. **Obriši izabrani…** uklanja pogrešno
+  unet artikal uz obavezan razlog; brisanje (ko, kada, koji artikal i zašto) trajno ostaje na
+  kartici **Istorija** i ne može se ukloniti ni sakriti. Poslednji artikal se ne briše – prvo dodajte
+  ispravan. Zatvorena ili stornirana reklamacija se ne menja.
 - **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
 - **Dokumenti / štampa…** – vidi odeljak 6.
 
@@ -142,11 +150,27 @@ poljem „Iz šifarnika“.
    bitan; prepoznaju se i nazivi kao „Šifra artikla“, „Kod“, „Naziv artikla“. Zaglavlje može biti
    i u nekom od prvih 20 redova (iznad mogu biti naslov ili datum). Stari format `.xls` sačuvajte
    kao `.xlsx`.
-3. **Uvezi iz Excel-a…** – program pokazuje koliko je artikala pronašao i napomene (npr. red bez
-   naziva), pa traži potvrdu.
+3. **Uvezi iz Excel-a…** – fajl po primeru programa uvozi se odmah. Za fajl iz drugog programa
+   otvara se prozor **izbor kolona**: program predloži koja kolona sadrži šifru, naziv i vrstu robe
+   (i list u fajlu, ako ih ima više), a ispod pokaže prve redove. Ako je pogrešio ili nešto nije
+   prepoznao (crvena poruka), izaberite pravu kolonu („— nema —“ = kolona se ne uvozi), pa
+   **Nastavi**.
+4. Program pokazuje koliko je artikala pronašao i napomene (npr. red bez naziva), pa traži potvrdu.
 
 Artikal sa istom šifrom kao postojeći dobija novi naziv i vrstu robe; artikal bez šifre se
 prepoznaje po nazivu. Ništa se ne briše. Ako je u fajlu greška, ne uvozi se ništa.
+Kolona „Grupa“ sa brojevima (šifre grupa iz knjigovodstvenog programa) se zanemaruje – takvi
+artikli dobijaju vrstu „Ostala roba“.
+
+**Uvoz poslovnih partnera (B2B)** – Organizacija → **Poslovni partneri** → **Sačuvaj primer
+Excel fajla…** / **Uvezi iz Excel-a…** (samo administrator firme). Obavezne kolone su **Naziv**
+i **PIB**; ostale (Matični broj, Adresa, Mesto, Poštanski broj, Telefon, E-mail) po želji.
+Fajl iz drugog programa (npr. „komitenti“ iz knjigovodstva) ide kroz isti prozor **izbor kolona**
+kao kod artikala; PIB i e-mail program prepoznaje i po sadržaju kolone. „Mesto“ sa petocifrenim
+brojem uvozi se kao poštanski broj. Uvoze se samo firme sa PIB-om od 9 cifara – redovi bez
+PIB-a i sa JMBG-om (fizička lica) se preskaču. Partner sa istim PIB-om dobija nove podatke za
+kontakt; prazna ćelija ne briše postojeći podatak. **Ugovorene rokove** (dani za odgovor i
+rešavanje) unesite ručno za svakog partnera – uvoz ih ne menja.
 
 ## 6. Dokumenti i štampa
 

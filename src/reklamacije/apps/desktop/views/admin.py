@@ -24,6 +24,45 @@ def _toolbar(parent: wx.Window, items: list[tuple[str, Callable[[wx.CommandEvent
     return s
 
 
+def pick_xlsx(parent: wx.Window, title: str) -> Path | None:
+    with wx.FileDialog(parent, title, wildcard="Excel (*.xlsx)|*.xlsx", style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
+        return Path(dlg.GetPath()) if dlg.ShowModal() == wx.ID_OK else None
+
+
+def read_xlsx(parent: wx.Window, title: str) -> bytes | None:
+    path = pick_xlsx(parent, title)
+    return run_action(parent, path.read_bytes) if path else None
+
+
+def save_example_xlsx(parent: wx.Window, default: str, content: Callable[[], bytes]) -> None:
+    with wx.FileDialog(parent, _("Sačuvaj primer"), defaultFile=default, wildcard="Excel (*.xlsx)|*.xlsx",
+                       style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as dlg:
+        if dlg.ShowModal() != wx.ID_OK:
+            return
+        target = Path(dlg.GetPath())
+    if target.suffix.lower() != ".xlsx":
+        target = target.with_suffix(".xlsx")
+    if run_action(parent, lambda: target.write_bytes(content())) is not None:
+        show_info(parent, _(f"Primer je sačuvan:\n{target}"))
+
+
+def confirm_import(parent: wx.Window, sheet: str, count: int, noun: str, sample: list[str],
+                   warnings: list[str]) -> bool:
+    notes = "\n".join(f"• {w}" for w in warnings[:8])
+    more = _(f"\n… i još {len(warnings) - 8} napomena") if len(warnings) > 8 else ""
+    if not count:
+        show_info(parent, _(f"U fajlu nema {noun} za uvoz.") + ("\n\n" + notes if notes else ""))
+        return False
+    lines = "\n".join(f"  {x}" for x in sample[:3])
+    return confirm(parent, _(f"List „{sheet}“: pronađeno {count} ({noun}), npr.:\n{lines}\n\n")
+                   + (notes + more + "\n\n" if notes else "") + _("Uvesti?"))
+
+
+def import_summary(added: int, updated: int, unchanged: int, duplicates: int) -> str:
+    return _(f"Uvoz završen.\nNovih: {added}\nIzmenjenih: {updated}\nBez promene: {unchanged}\n"
+             f"Ponovljeno u fajlu (preskočeno): {duplicates}")
+
+
 class OrganizationView(wx.Panel):
     def __init__(self, parent: wx.Window, state: AppState, on_changed: Callable[[], None]) -> None:
         super().__init__(parent)
@@ -242,7 +281,9 @@ class PartnersView(wx.Panel):
                                       (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100)])
         self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
-        self.toolbar = _toolbar(self, [(_("Novi partner…"), self._new), (_("Izmeni…"), self._edit)])
+        self.toolbar = _toolbar(self, [(_("Novi partner…"), self._new), (_("Izmeni…"), self._edit),
+                                       (_("Uvezi iz Excel-a…"), self._import),
+                                       (_("Sačuvaj primer Excel fajla…"), self._example)])
         s.Add(self.toolbar, 0, wx.ALL, 18)
         self.SetSizer(s)
 
@@ -270,6 +311,30 @@ class PartnersView(wx.Panel):
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()
+
+    def _import(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.import_dialogs import choose_layout
+        from reklamacije.infrastructure.documents.partner_excel import FIELDS, detect_partners, read_partners
+
+        if not self.state.can(Action.MANAGE_ORG):
+            show_info(self, _("Uvoz partnera može da uradi samo administrator firme."))
+            return
+        data = read_xlsx(self, _("Izaberite Excel fajl sa poslovnim partnerima"))
+        layout = choose_layout(self, data, FIELDS, detect_partners, _("poslovni partneri")) if data else None
+        got = run_action(self, lambda: read_partners(data, layout)) if data and layout else None
+        if got is None or not confirm_import(self, got.sheet, len(got.rows), _("partnera"),
+                                             [f"{r.pib}  {r.name}" for r in got.rows], got.warnings):
+            return
+        res = run_action(self, lambda: self.state.catalog.import_partners(self.state.user, got.rows))
+        if res is not None:
+            show_info(self, import_summary(res.added, res.updated, res.unchanged, res.duplicates)
+                      + _("\n\nUgovorene rokove partnera unesite ručno (Izmeni…)."))
+            self.refresh_all()
+
+    def _example(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.infrastructure.documents.partner_excel import example_xlsx
+
+        save_example_xlsx(self, "Primer-uvoz-partnera.xlsx", example_xlsx)
 
 
 class ProductsView(wx.Panel):
@@ -335,43 +400,24 @@ class ProductsView(wx.Panel):
         dlg.Destroy()
 
     def _import(self, _evt: wx.CommandEvent) -> None:
-        from reklamacije.infrastructure.documents.product_excel import read_products
+        from reklamacije.apps.desktop.import_dialogs import choose_layout
+        from reklamacije.infrastructure.documents.product_excel import FIELDS, detect_products, read_products
 
         if not self.state.can(Action.MANAGE_ORG):
             show_info(self, _("Uvoz artikala može da uradi samo administrator firme."))
             return
-        with wx.FileDialog(self, _("Izaberite Excel fajl sa artiklima"), wildcard="Excel (*.xlsx)|*.xlsx",
-                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
-            if dlg.ShowModal() != wx.ID_OK:
-                return
-            path = Path(dlg.GetPath())
-        got = run_action(self, lambda: read_products(path.read_bytes()))
-        if got is None:
-            return
-        notes = "\n".join(f"• {w}" for w in got.warnings[:8])
-        more = _(f"\n… i još {len(got.warnings) - 8} napomena") if len(got.warnings) > 8 else ""
-        sample = "\n".join(f"  {r.code or '—'}  {r.name}" for r in got.rows[:3])
-        if not got.rows:
-            show_info(self, _("U fajlu nema artikala za uvoz.") + ("\n\n" + notes if notes else ""))
-            return
-        if not confirm(self, _(f"List „{got.sheet}“: pronađeno {len(got.rows)} artikala, npr.:\n{sample}\n\n")
-                       + (notes + more + "\n\n" if notes else "") + _("Uvesti artikle?")):
+        data = read_xlsx(self, _("Izaberite Excel fajl sa artiklima"))
+        layout = choose_layout(self, data, FIELDS, detect_products, _("artikli")) if data else None
+        got = run_action(self, lambda: read_products(data, layout)) if data and layout else None
+        if got is None or not confirm_import(self, got.sheet, len(got.rows), _("artikala"),
+                                             [f"{r.code or '—'}  {r.name}" for r in got.rows], got.warnings):
             return
         res = run_action(self, lambda: self.state.catalog.import_products(self.state.user, got.rows))
         if res is not None:
-            show_info(self, _(f"Uvoz završen.\nNovi artikli: {res.added}\nIzmenjeni nazivi: {res.updated}\n"
-                              f"Bez promene: {res.unchanged}\nPonovljene šifre u fajlu (preskočeno): {res.duplicates}"))
+            show_info(self, import_summary(res.added, res.updated, res.unchanged, res.duplicates))
             self.refresh_all()
 
     def _example(self, _evt: wx.CommandEvent) -> None:
         from reklamacije.infrastructure.documents.product_excel import example_xlsx
 
-        with wx.FileDialog(self, _("Sačuvaj primer"), defaultFile="Primer-uvoz-artikala.xlsx",
-                           wildcard="Excel (*.xlsx)|*.xlsx", style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as dlg:
-            if dlg.ShowModal() != wx.ID_OK:
-                return
-            target = Path(dlg.GetPath())
-        if target.suffix.lower() != ".xlsx":
-            target = target.with_suffix(".xlsx")
-        if run_action(self, lambda: target.write_bytes(example_xlsx())) is not None:
-            show_info(self, _(f"Primer je sačuvan:\n{target}"))
+        save_example_xlsx(self, "Primer-uvoz-artikala.xlsx", example_xlsx)
