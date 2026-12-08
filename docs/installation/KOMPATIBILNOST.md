@@ -95,8 +95,8 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
 - **Windows 11 ARM64 – fizički računar vlasnika** (paket CI #3, 07.12.2026): ručna provera po spisku
   `docs/testiranje/WINDOWS-RUCNA-PROVERA.md` – radi (ćirilica u dokumentima nije probana).
   Windows x64 i x86 i dalje samo na CI virtuelnim mašinama.
-- Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; Windows paket sa njima treba
-  ponovo napraviti (CI) i proveriti.
+- Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; ručna provera vlasnika na
+  Windows 11 ARM64 (08.12.2026, stavke I1–I8) – radi; ćirilica u dokumentima (I9) i dalje nije probana.
 - Izmene ADR-026 (migracija 0003 → 0004, više serijskih brojeva, uvoz partnera): testovi na macOS
   ARM64; na Windows-u nisu proverene.
 
