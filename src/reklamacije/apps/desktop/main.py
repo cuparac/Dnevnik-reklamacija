@@ -5,6 +5,7 @@
                                      # provera bez GUI-ja (CI / provera builda)
     dnevnik-reklamacija --gui-smoke [--seconds N] [--izgled sistemski|svetli|tamni]
                                      # privremeni podaci, prozor se zatvara posle N s (2)
+    --dovrsi-nadogradnju / --pocisti-nadogradnju  # interno: nadogradnja iz ZIP-a (ADR-027)
 """
 
 from __future__ import annotations
@@ -72,8 +73,27 @@ def smoke_test(report_file: Path | None = None) -> int:
     return code
 
 
+def finish_update(args: list[str]) -> int | None:
+    """Pomoćni režim nove verzije pri nadogradnji iz ZIP-a (bez prozora, ADR-027)."""
+    from reklamacije.infrastructure import update
+
+    if update.FINISH_ARG not in args:
+        return None
+    try:
+        from reklamacije.apps.desktop.bootstrap import setup_logging
+        from reklamacije.infrastructure.paths import ensure_layout
+
+        setup_logging(ensure_layout())
+    except Exception:  # noqa: BLE001,S110 – nadogradnja radi i bez dnevnika
+        pass
+    return update.run_cli(args)
+
+
 def main() -> int:
     args = sys.argv[1:]
+    finished = finish_update(args)
+    if finished is not None:
+        return finished
     if "--smoke-test" in args:
         report = None
         if "--report" in args and args.index("--report") + 1 < len(args):

@@ -99,6 +99,10 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
   Windows 11 ARM64 (08.12.2026, stavke I1–I8) – radi; ćirilica u dokumentima (I9) i dalje nije probana.
 - Izmene ADR-026 (migracija 0003 → 0004, više serijskih brojeva, uvoz partnera): testovi na macOS
   ARM64; na Windows-u nisu proverene.
+- Nadogradnja iz ZIP-a (ADR-027): zamrznut paket na macOS ARM64 – stara instalacija pokrenuta,
+  nadograđena, folderi zamenjeni i očišćeni (`check_update.py`); na Windows-u biće provereno u CI-ju
+  (isti skript) i ručno (J1–J6) – do tada „pripremljeno, nije testirano“. Reset za probu: testovi i
+  provera kroz ekran na macOS-u.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)
 

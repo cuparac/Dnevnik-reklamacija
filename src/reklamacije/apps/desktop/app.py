@@ -7,6 +7,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import wx
@@ -34,11 +35,29 @@ class DesktopApp(wx.App):
     """Svaki pritisak tastera ili klik produžava sesiju (zaključavanje posle neaktivnosti)."""
 
     frame: MainFrame | None = None
+    after_exit: Callable[[], None] | None = None  # posle zatvaranja baze: reset ili nadogradnja (ADR-027)
 
     def FilterEvent(self, event: wx.Event) -> int:  # noqa: N802 – wx API
         if self.frame is not None and event.GetEventType() in ACTIVITY_EVENTS:
             self.frame.touch()
         return self.Event_Skip
+
+
+def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
+    """Ostaci reseta za probu i nadogradnje (stari/privremeni folder programa) – u pozadini."""
+    import threading
+
+    from reklamacije.infrastructure import update
+    from reklamacije.infrastructure.data_reset import cleanup_leftovers
+
+    cleanup_leftovers(ctx.paths)
+    args = sys.argv[1:]
+    current = update.current_package()
+    if update.CLEANUP_ARG in args and current is not None:
+        i = args.index(update.CLEANUP_ARG)
+        targets = [Path(a) for a in args[i + 1:i + 3]]
+        threading.Thread(target=update.cleanup, args=(current[0], targets), daemon=True).start()
+        log.info("Nadogradnja završena: verzija %s", current[1].label())
 
 
 def temp_dir_for(ctx: AppContext) -> Path:
@@ -178,6 +197,7 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
         apply_appearance(app, preferences.DEFAULT)
         wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
         return 2
+    _cleanup_after_update_or_reset(ctx)
     apply_appearance(app, appearance or preferences.load_appearance(ctx.paths.config))
     if not open_data(ctx):
         return 2
@@ -208,6 +228,13 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
     finally:
         shutil.rmtree(temp, ignore_errors=True)
         ctx.store.close()
+    if app.after_exit is not None:
+        try:
+            app.after_exit()
+        except Exception as exc:  # noqa: BLE001 – poruka korisniku, detalji u dnevniku
+            log.exception("Radnja posle zatvaranja programa nije uspela")
+            wx.MessageBox(str(exc), _("Greška"), wx.OK | wx.ICON_ERROR)
+            return 1
     return 0
 
 

@@ -223,3 +223,7 @@ Posle provere ADR-026: serijski brojevi smeju da se ponove; brisanje artikla = l
 upis u nepromenljivu istoriju (`remove_item`); predlozi iz šifarnika dok se kuca
 (`suggest_products`); uvoz iz Excel-a sa prepoznavanjem kolona i prozorom za izbor kolona
 (`excel_table.py`, `import_dialogs.py`) – sopstveni format (primer fajla) je primaran.
+ADR-027 (odobrio vlasnik): nadogradnja iz ZIP-a u programu (`infrastructure/update.py`, `PAKET.json`
+u paketu, pomoćni režim `--dovrsi-nadogradnju`, podaci se ne diraju); online nadogradnja tek u
+završnoj fazi (posebna odluka); reset za probu – privremeno (`TEST_RESET_ENABLED`), briše Data i
+Config osim ključa, kopije ostaju.

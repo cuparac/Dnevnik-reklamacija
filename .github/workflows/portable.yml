@@ -52,7 +52,7 @@ jobs:
           names = zipfile.ZipFile("dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip").namelist()
           need = ["DnevnikReklamacija/README.txt", "DnevnikReklamacija/THIRD-PARTY-NOTICES.txt",
                   "DnevnikReklamacija/UPUTSTVO.txt",
-                  "DnevnikReklamacija/SABLON-DOKUMENATA.txt"]
+                  "DnevnikReklamacija/SABLON-DOKUMENATA.txt", "DnevnikReklamacija/PAKET.json"]
           missing = [n for n in need if n not in names]
           print(len(names), "fajlova u ZIP-u; nedostaje:", missing)
           sys.exit(1 if missing else 0)
@@ -76,6 +76,8 @@ jobs:
           "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --smoke-test
           "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --gui-smoke --seconds 3 --izgled svetli
           "dist/${{ matrix.name }}/portable/DnevnikReklamacija/DnevnikReklamacija.app/Contents/MacOS/DnevnikReklamacija" --gui-smoke --seconds 3 --izgled tamni
+      - name: Provera nadogradnje iz ZIP-a (zamrznuti paket, ADR-027)
+        run: uv run --no-sync python installers/pyinstaller/check_update.py "dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip"
       - uses: actions/upload-artifact@v5
         with:
           name: DnevnikReklamacija-${{ matrix.name }}-Portable

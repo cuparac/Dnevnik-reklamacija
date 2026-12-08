@@ -13,6 +13,7 @@ from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.catalog import CatalogService
 from reklamacije.core.services.complaints import ComplaintService
 from reklamacije.core.services.documents import DocumentService
+from reklamacije.core.services.maintenance import MaintenanceService
 from reklamacije.core.services.reports import ReportService
 from reklamacije.core.services.transfer import DataTransferService
 from reklamacije.core.services.org import OrgService
@@ -53,6 +54,7 @@ class AppState:
         self.documents = DocumentService(s, c)
         self.reports = ReportService(s, c)
         self.transfer = DataTransferService(s, c)
+        self.maintenance = MaintenanceService(s, c)
 
     @property
     def user(self) -> AuthContext:

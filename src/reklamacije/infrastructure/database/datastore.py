@@ -93,8 +93,12 @@ class DataStore:
         """Prvo pokretanje. Vraća ključ za oporavak koji korisnik mora da sačuva."""
         if self.db_file.exists():
             raise DataStoreError("Baza već postoji – nova baza se neće napraviti preko postojeće.")
-        key = secrets.token_bytes(KEY_BYTES)
-        self.keystore.put(self.key_name, key)
+        # Ključ koji je ostao posle reseta za probu (ADR-027) se zadržava – kopije napravljene pre
+        # reseta tada se vraćaju bez ključa za oporavak.
+        key = self.keystore.get(self.key_name)
+        if key is None or len(key) != KEY_BYTES:
+            key = secrets.token_bytes(KEY_BYTES)
+            self.keystore.put(self.key_name, key)
         self._open(key)
         return format_recovery_key(key)
 

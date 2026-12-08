@@ -37,6 +37,7 @@ class SettingsView(wx.Panel):
         self.nb.AddPage(self._rules(), _("Zakonska pravila"))
         self.nb.AddPage(self._backups(), _("Rezervne kopije"))
         self.nb.AddPage(self._security(lock_now), _("Bezbednost"))
+        self.nb.AddPage(self._program(), _("Program"))
         s.Add(self.nb, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 18)
         self.SetSizer(s)
 
@@ -306,6 +307,119 @@ class SettingsView(wx.Panel):
         logs = run_action(self, lambda: self.state.audit.list_for_tenant(ctx, ctx.tenant_id)) or []  # type: ignore[arg-type]
         self.audit_list.set_rows([(a, [fmt_timestamp(a.occurred_at), a.action, a.object_type]) for a in logs])
 
+    # ---------------------------------------------------------------- program: nadogradnja i reset (ADR-027)
+    def _program(self) -> wx.Panel:
+        from reklamacije import __version__
+        from reklamacije.core.services.maintenance import TEST_RESET_ENABLED
+        from reklamacije.infrastructure import update
+
+        p = wx.Panel(self.nb)
+        s = wx.BoxSizer(wx.VERTICAL)
+        current = update.current_package()
+        version = current[1].label() if current else f"{__version__} ({_('razvojna verzija')})"
+        s.Add(wx.StaticText(p, label=_(f"Verzija programa: {version}")), 0, wx.ALL, 16)
+        s.Add(wx.StaticText(p, label=_(f"Folder programa: {current[0] if current else '—'}")), 0, wx.LEFT, 16)
+        s.Add(wx.StaticText(p, label=_(f"Folder podataka: {self.state.store.paths.root}")), 0, wx.LEFT | wx.TOP, 16)
+
+        s.Add(theme.heading(p, _("Nadogradnja"), 13), 0, wx.LEFT | wx.TOP, 16)
+        self.update_btn = button(p, _("Nadogradi iz ZIP fajla…"), self._update_from_zip)
+        s.Add(self.update_btn, 0, wx.ALL, 16)
+        s.Add(theme.muted(p, _(
+            "Izaberite preuzeti paket (npr. DnevnikReklamacija-Windows-x64-Portable.zip ili ZIP preuzet sa GitHub-a).\n"
+            "Program proveri paket, napravi rezervnu kopiju podataka, zatvori se, zameni svoje fajlove i ponovo\n"
+            "se pokrene. Podaci (baza, prilozi, kopije) se ne diraju. Nadogradnja preko interneta biće dodata kasnije.")),
+            0, wx.LEFT | wx.RIGHT, 16)
+
+        self.reset_btn: wx.Button | None = None
+        if TEST_RESET_ENABLED:
+            s.AddSpacer(8)
+            s.Add(theme.heading(p, _("Reset za probu"), 13), 0, wx.LEFT | wx.TOP, 16)
+            self.reset_btn = button(p, _("Resetuj program (briše sve podatke)…"), self._reset_program)
+            s.Add(self.reset_btn, 0, wx.ALL, 16)
+            s.Add(theme.muted(p, _(
+                "Privremeno, samo za probu programa: briše firmu, korisnike, reklamacije, priloge i podešavanja;\n"
+                "program se ponovo pokreće kao prvi put. Pre brisanja se pravi rezervna kopija „pre reseta“ –\n"
+                "rezervne kopije se ne brišu i podaci se iz njih mogu vratiti.")), 0, wx.LEFT | wx.RIGHT, 16)
+        p.SetSizer(s)
+        return p
+
+    def _close_then(self, action: Callable[[], None]) -> None:
+        app = wx.GetApp()
+        app.after_exit = action  # type: ignore[attr-defined]
+        self.GetTopLevelParent().Close()
+
+    def _update_from_zip(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.infrastructure import update
+
+        if not self.admin:
+            show_error(self, _("Nadogradnju programa može da uradi samo administrator firme."))
+            return
+        current = update.current_package()
+        if current is None:
+            show_info(self, _("Nadogradnja iz programa radi u Portable verziji (folder sa fajlom PAKET.json).\n"
+                              "Ovu verziju zamenite ručno – korisničko uputstvo, odeljak 9."))
+            return
+        install_root, info = current
+        with wx.FileDialog(self, _("Izaberite ZIP sa novom verzijom programa"), wildcard="ZIP (*.zip)|*.zip",
+                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            path = Path(dlg.GetPath())
+        cand = run_action(self, lambda: update.inspect_zip(path, info))
+        if cand is None:
+            return
+        note = (_("\n\nPAŽNJA: to je ista izrada koja je već instalirana.") if cand.same else
+                "" if cand.newer else _("\n\nPAŽNJA: paket nije noviji od instalirane verzije."))
+        if not confirm(self, _(f"Instalirana verzija: {info.label()}\nNova verzija: {cand.info.label()}{note}\n\n"
+                               "Program će napraviti rezervnu kopiju podataka, zatvoriti se, zameniti svoje fajlove i "
+                               "ponovo se pokrenuti. Podaci se ne brišu. Nastaviti?")):
+            return
+
+        def prepare() -> Path:
+            self.state.maintenance.authorize_update(self.state.user, info.label(), cand.info.label())
+            self.state.backups.create("pre-nadogradnje")
+            return update.stage(cand, install_root)
+
+        new_root = run_action(self, prepare)
+        if new_root is not None:
+            self._close_then(lambda: update.start_finish(new_root, cand.info, install_root))
+
+    def _reset_program(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.core.services.maintenance import RESET_CONFIRMATION
+        from reklamacije.infrastructure import update
+        from reklamacije.infrastructure.data_reset import reset_local_data
+
+        if not self.admin:
+            show_error(self, _("Reset programa može da uradi samo administrator firme."))
+            return
+        with wx.TextEntryDialog(self, _(
+                "Reset briše SVE podatke programa na ovom računaru: firmu, korisnike, reklamacije, priloge i "
+                "podešavanja. Program se zatim pokreće kao prvi put.\n\nRezervne kopije ostaju, a pre brisanja se "
+                f"pravi kopija „pre reseta“ iz koje se podaci mogu vratiti.\n\nZa potvrdu upišite {RESET_CONFIRMATION}:"),
+                _("Reset programa za probu")) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            word = dlg.GetValue()
+
+        def prepare() -> bool:
+            self.state.maintenance.authorize_reset(self.state.user, word)
+            self.state.backups.create("pre-reseta")
+            return True
+
+        if not run_action(self, prepare):
+            return
+        paths = self.state.store.paths
+        current = update.current_package()
+
+        def after() -> None:
+            reset_local_data(paths)
+            if current is not None:
+                update.launch(current[0] / current[1].exe, [])
+            else:
+                wx.MessageBox(_("Podaci su obrisani. Pokrenite program ponovo."), _("Reset programa"))
+
+        self._close_then(after)
+
     # ---------------------------------------------------------------- osvežavanje
     def refresh_all(self) -> None:
         admin = self.admin
@@ -316,6 +430,9 @@ class SettingsView(wx.Panel):
         self.add_holiday_btn.Enable(admin)
         self.remove_holiday_btn.Enable(admin)
         self.audit_btn.Enable(admin)
+        self.update_btn.Enable(admin)
+        if self.reset_btn is not None:
+            self.reset_btn.Enable(admin)
         for b in self.backup_buttons[3:]:
             b.Enable(admin)
         ctx = self.state.ctx

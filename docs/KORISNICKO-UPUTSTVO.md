@@ -230,16 +230,36 @@ Podešavanja → **Podaci firme – izvoz i uvoz**:
 
 ## 9. Nadogradnja na novu verziju
 
-1. Napravite ručnu rezervnu kopiju (Podešavanja → Rezervne kopije → Napravi kopiju sada) i
-   zatvorite program.
-2. Raspakujte novu verziju i zamenite (ili obrišite) stari folder programa. Folder podataka
-   (odeljak 1) se ne dira.
-3. Pokrenite novu verziju. Ako nova verzija menja strukturu baze, program sam napravi kopiju
-   `pre-migracije-…`, pa tek onda nadogradi bazu. Ako nadogradnja ne uspe, originalna baza ostaje
-   nepromenjena.
+Podaci (baza, prilozi, rezervne kopije) su van foldera programa (odeljak 1), pa ih nadogradnja ne
+dira. Ako nova verzija menja strukturu baze, pri prvom pokretanju sama napravi kopiju
+`pre-migracije-…` i tek onda nadogradi bazu; ako to ne uspe, originalna baza ostaje nepromenjena.
+
+**Iz programa (preporučeno)** – Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** (samo
+administrator firme):
+1. Preuzmite paket za vaš računar (npr. `DnevnikReklamacija-Windows-x64-Portable.zip`; može i ZIP
+   preuzet sa GitHub-a, u kome je taj ZIP).
+2. Izaberite ga u programu. Program proveri da je paket za ovaj računar i da nije starija verzija,
+   pokaže instaliranu i novu verziju i traži potvrdu.
+3. Program napravi rezervnu kopiju „pre nadogradnje“, zatvori se, zameni svoje fajlove i za
+   nekoliko sekundi se sam ponovo pokrene. Ako zamena ne uspe, vraća se stara verzija.
+
+Folder pored programa koji se zove `….nadogradnja` ili `….stara-…` je privremen i program ga sam
+briše. Nadogradnja preko interneta biće dodata kasnije.
+
+**Ručno** (verzije bez dugmeta za nadogradnju, ili ako folder programa nije upisiv):
+1. Napravite ručnu rezervnu kopiju i zatvorite program.
+2. Raspakujte novu verziju i zamenite (ili obrišite) stari folder programa.
+3. Pokrenite novu verziju.
 
 Starija verzija programa **odbija** da otvori bazu koju je već nadogradila novija verzija (da
 ne bi oštetila podatke) – u tom slučaju koristite noviju verziju.
+
+### Reset programa za probu (privremeno)
+Podešavanja → **Program** → **Resetuj program (briše sve podatke)…** (samo administrator firme).
+Upišite reč `RESETUJ` za potvrdu. Briše firmu, korisnike, reklamacije, priloge i podešavanja na
+ovom računaru, pa se program pokreće kao prvi put. **Rezervne kopije se ne brišu**, a pre brisanja se
+pravi kopija „pre reseta“ – podatke iz nje možete vratiti (Rezervne kopije → Vrati iz izabrane…) bez
+ključa za oporavak. Ova mogućnost služi samo za probu i biće uklonjena iz završne verzije.
 
 ## 10. Kada nešto ne radi
 

@@ -363,3 +363,36 @@ nikad ne commit-uju (`.gitignore`: `Gumapromet doc/`).
 - Probni fajlovi za tu firmu (artikli bez ugašenih „ZZZ“ i grupe 999 – zakup, režije; partneri
   bez duplikata PIB-a) i JSON šablon napravljeni su van repozitorijuma, u folderu sa fajlovima
   firme. Rokovi iz starog obrasca firme (pre izmena zakona 2026) nisu preneti u šablon.
+
+## ADR-027 Nadogradnja iz programa (ZIP) i reset za probu – P (08.12.2026, odobrio vlasnik)
+Vlasnik je tražio da nadogradnja radi bez brisanja podataka, uz „nadogradi iz ZIP fajla“ odmah i
+online nadogradnju sa GitHub-a „tek kada je finalno sve“, i privremeni reset programa za probu
+(izbor: „sve osim kopija“).
+- **Podaci se pri nadogradnji ne diraju** (kao i do sada): folder podataka je van foldera programa,
+  a bazu nova verzija nadograđuje pri pokretanju uz kopiju `pre-migracije-…` (ADR-017).
+- **Opis paketa** `PAKET.json` u korenu Portable foldera (verzija, platforma, vreme izrade, commit,
+  putanja programa) – pravi ga `build_portable.py`; CI proverava da postoji.
+- **Nadogradi iz ZIP fajla…** (Podešavanja → Program, samo administrator firme;
+  `infrastructure/update.py`): prihvata i ZIP u ZIP-u (GitHub artefakt); odbija pogrešnu
+  platformu, stariju verziju, putanje van paketa i preveliki paket; istu ili ne-noviju izradu tek
+  uz upozorenje. Pre izmene: zapis u evidenciji (`program.nadogradnja`) i rezervna kopija
+  `pre-nadogradnje`. Nova verzija se raspakuje pored programa (`<folder>.nadogradnja`; na macOS-u
+  `ditto`, zbog simboličkih linkova u .app). Program se zatvori; pomoćni proces iz nove verzije
+  (`--dovrsi-nadogradnju`, bez prozora) čeka da se stari proces završi, stari folder preimenuje u
+  `<folder>.stara-…`, novu verziju kopira na mesto starog foldera i pokrene je; ako kopiranje ne
+  uspe, vraća stari folder i pokreće staru verziju. Nova verzija pri pokretanju
+  (`--pocisti-nadogradnju`) briše privremeni i stari folder – samo foldere uz program sa tačno tim
+  imenima. Ne radi u razvojnom pokretanju (nema `PAKET.json`); verzije bez `PAKET.json` (do sada
+  izdati paketi) se zamenjuju ručno jednom. Bez potpisa paketa – korisnik sam bira fajl; za online
+  nadogradnju biće obavezna provera kontrolnog zbira/potpisa.
+- **Online nadogradnja** (preuzimanje sa GitHub-a): **nije urađena** – po odluci vlasnika tek u
+  završnoj fazi; tada posebna odluka o mrežnoj komunikaciji i proveri paketa (pravilo 0).
+- **Reset za probu** (Podešavanja → Program, samo administrator firme, upis reči „RESETUJ“;
+  `core/services/maintenance.py`, `infrastructure/data_reset.py`): zapis u evidenciji
+  (`program.reset`) i kopija `pre-reseta`, program se zatvori, folder `Data` se preimenuje (ako ne
+  uspe – ništa nije obrisano) i briše, briše se `Config` osim ključa; ostaju rezervne kopije, dnevnik
+  rada i ključ za šifrovanje. `DataStore.create_new` koristi zatečeni ključ, pa se kopija iz pre
+  reseta vraća bez ključa za oporavak. Program se ponovo pokreće kao prvi put. **Privremeno**:
+  isključuje se sa `TEST_RESET_ENABLED = False` (dugme nestaje, servis odbija), a kod se može ukloniti.
+- Proveru u CI-ju radi `installers/pyinstaller/check_update.py`: stara instalacija se pokrene
+  (drži svoje fajlove), pa se nadogradi istim paketom i proveri zamena i čišćenje.

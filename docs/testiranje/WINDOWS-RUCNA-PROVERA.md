@@ -135,6 +135,20 @@ Artefakti se čuvaju do **21.12.2026**. Posle toga: Actions → portable → Run
 | I16 | Poslovni partneri → **Uvezi iz Excel-a…** sa originalnim `Komitenti.xlsx`, pa sa `Partneri-za-uvoz.xlsx` | Prvi: prozor „izbor kolona“; drugi (format programa): bez tog prozora; ~6.276 partnera | — čeka novi CI paket |
 | I17 | Šablon dokumenata → **Uvezi šablon…** (`Gumapromet-sablon-dokumenata.json`), pa **Vrati podrazumevani izgled** | Posle svakog poruka šta je urađeno | — čeka novi CI paket |
 
+## J. Nadogradnja iz programa i reset za probu (ADR-027)
+
+Ručno jednom instalirajte paket sa ovim izmenama (prethodni paketi nemaju dugme za nadogradnju). Za
+J1 preuzmite i sledeći paket (ili isti, ponovo – program tada upozori da je ista izrada).
+
+| # | Šta uraditi | Očekivano | Rezultat |
+|---|---|---|---|
+| J1 | Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** → izaberite preuzeti ZIP (može i onaj sa GitHub-a, ZIP u ZIP-u) | Prikaz instalirane i nove verzije; posle potvrde program se zatvori i za par sekundi sam ponovo otvori; podaci (reklamacije, prilozi) su tu | |
+| J2 | Posle J1 pogledajte folder u kome je program | Nema foldera `….nadogradnja` ni `….stara-…` (posle par sekundi); u Rezervnim kopijama postoji „pre nadogradnje“ | |
+| J3 | **Nadogradi iz ZIP fajla…** sa paketom za drugu platformu (npr. x64 na ARM računaru) | Poruka da paket nije za ovaj računar; ništa se ne menja | |
+| J4 | **Resetuj program…**, upišite `resetuj` (malim slovima) | Odbijeno, podaci ostaju | |
+| J5 | **Resetuj program…**, upišite `RESETUJ` | Program se zatvori i otvori kao prvi put (nova firma, ključ za oporavak) | |
+| J6 | Posle J5: napravite novu firmu, pa Rezervne kopije → kopija „pre reseta“ → **Vrati iz izabrane…** | Stari podaci se vraćaju bez traženja ključa za oporavak | |
+
 ---
 
 ## Kada nešto ne radi
