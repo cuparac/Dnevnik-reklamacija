@@ -20,12 +20,10 @@ pa se novi paket **ne instalira ručno**:
 
 ---
 
-## Za probu (paket sa izmenom prijave ili noviji)
+## Za probu
 
-| # | Šta uraditi | Očekivano | Rezultat |
-|---|---|---|---|
-| K1 | Prijava: ukucajte korisničko ime i pritisnite **Enter** | Kursor prelazi u polje „Lozinka“ (prijava se još ne pokušava) | |
-| K2 | Ukucajte lozinku i pritisnite **Enter** | Prijava | |
+Na računaru vlasnika (Windows 11 ARM64) trenutno **nema neprobanih stavki** – sve je prošlo
+(poslednja provera 10.12.2026, vidi „Već probano“). Nove stavke se dodaju ovde uz sledeće izmene.
 
 Po želji, ako imate drugi računar: isti paket za **Windows x64** (`…-Windows-x64-Portable`) ili
 32-bitni Windows (`…-Windows-x86-Portable`) – pokretanje, jedna reklamacija, dokument, zatvaranje i
@@ -72,6 +70,7 @@ Oznake stavki su iz ranijih verzija ovog spiska (na njih se pozivaju `ODLUKE.md`
 | Operater vidi obrisane artikle, ali ne može da ih vrati | I19a | c83c16a | 10.12.2026 | ✅ |
 | „Prekid“ na zaključanom ekranu zatvara program (i kad je otvorena reklamacija) | I20 | c83c16a | 10.12.2026 | ✅ |
 | Dokumenti na ćirilici | E4 (I9) | c83c16a | 10.12.2026 | ✅ |
+| Prijava: Enter u korisničkom imenu prelazi na lozinku, Enter u lozinci prijavljuje | K1, K2 | cd7755a | 10.12.2026 | ✅ |
 
 A–H su označene prema zbirnom izveštaju vlasnika („sve radi, ćirilica nije probana“), ne stavku po
 stavku; od I1 nadalje – po pojedinačnim izveštajima.
