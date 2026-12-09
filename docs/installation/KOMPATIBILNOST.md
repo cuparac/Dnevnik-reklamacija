@@ -98,11 +98,13 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
 - Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; ručna provera vlasnika na
   Windows 11 ARM64 (08.12.2026, stavke I1–I8) – radi; ćirilica u dokumentima (I9) i dalje nije probana.
 - Izmene ADR-026 (migracija 0003 → 0004, više serijskih brojeva, uvoz partnera): testovi na macOS
-  ARM64; na Windows-u nisu proverene.
-- Nadogradnja iz ZIP-a (ADR-027): zamrznut paket na macOS ARM64 – stara instalacija pokrenuta,
-  nadograđena, folderi zamenjeni i očišćeni (`check_update.py`); na Windows-u biće provereno u CI-ju
-  (isti skript) i ručno (J1–J6) – do tada „pripremljeno, nije testirano“. Reset za probu: testovi i
-  provera kroz ekran na macOS-u.
+  ARM64; ručna provera vlasnika na Windows 11 ARM64 (09.12.2026, I10–I18) – radi.
+- Nadogradnja iz ZIP-a (ADR-027): zamrznut paket na macOS ARM64 i u CI-ju na Windows paketima
+  (`check_update.py`); ručno na Windows 11 ARM64 (09.12.2026): nadogradnja, odbijanje paketa za drugu
+  platformu i reset za probu rade (J1, J3–J6); brisanje privremenog foldera posle nadogradnje (J2),
+  vraćanje obrisanog artikla (I19, I21) i „Prekid“ na zaključanom ekranu (I20) ispravljeni posle te
+  provere – **čekaju ponovnu probu**. Ćirilica u dokumentima (E4) na Windows-u nije probana.
+  Aktuelni spisak: `docs/testiranje/WINDOWS-RUCNA-PROVERA.md`.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)
 
