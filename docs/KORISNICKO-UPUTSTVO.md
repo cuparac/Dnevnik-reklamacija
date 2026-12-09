@@ -59,7 +59,7 @@ prodavnice. U **Korisnici** dodajte radnike.
 - Svako radi pod svojim korisničkim imenom. Posle 5 pogrešnih lozinki nalog se zaključava
   na 15 minuta.
 - Program se sam zaključava posle neaktivnosti (podrazumevano 10 minuta; Podešavanja). Za
-  nastavak unesite lozinku. Odmah zaključavanje: Podešavanja → Bezbednost → **Zaključaj
+  nastavak unesite lozinku; **Prekid** zatvara program (podaci su sačuvani). Odmah zaključavanje: Podešavanja → Bezbednost → **Zaključaj
   program sada**.
 - Uloge:
 

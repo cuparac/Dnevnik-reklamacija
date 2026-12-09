@@ -407,3 +407,9 @@ online nadogradnju sa GitHub-a „tek kada je finalno sve“, i privremeni reset
   pomoćni proces ponovo pokreće staru verziju sa `--nadogradnja-nije-uspela` (poruka korisniku,
   brisanje privremenog foldera). CI provera sada pokreće staru verziju i pomoćni proces sa radnim
   folderom u folderu programa, kao pri pokretanju dvoklikom.
+- **Dopuna 09.12.2026 (J2: ostao folder `.nadogradnja`)**: pomoćni proces prosleđuje novoj verziji svoj
+  PID (`--pocisti-nadogradnju <privremeni> <stari> <pid>`); brisanje počinje kad se on zatvori, uz
+  ponavljanje do 2 minuta. Pri običnom pokretanju `cleanup_stale` briše zaostale foldere sa tačno tim
+  imenima starije od 10 minuta (mlađe ne dira – nadogradnja može biti u toku).
+- **Zaključan ekran (09.12.2026, zahtev vlasnika)**: „Prekid“ u prozoru za lozinku zatvara program
+  (zatvara otvorene prozore, odjavljuje korisnika) umesto povratka na prijavu.

@@ -63,8 +63,11 @@ def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
     if update.CLEANUP_ARG in args and current is not None:
         i = args.index(update.CLEANUP_ARG)
         targets = [Path(a) for a in args[i + 1:i + 3]]
-        threading.Thread(target=update.cleanup, args=(current[0], targets), daemon=True).start()
+        helper = int(args[i + 3]) if len(args) > i + 3 and args[i + 3].isdigit() else None
+        threading.Thread(target=update.cleanup, args=(current[0], targets, helper), daemon=True).start()
         log.info("Nadogradnja završena: verzija %s", current[1].label())
+    elif update.FAILED_ARG not in args and current is not None:  # zaostalo od ranije nadogradnje
+        threading.Thread(target=update.cleanup_stale, args=(current[0],), daemon=True).start()
 
 
 def temp_dir_for(ctx: AppContext) -> Path:

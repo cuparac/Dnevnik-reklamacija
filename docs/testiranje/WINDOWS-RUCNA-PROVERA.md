@@ -10,7 +10,8 @@ Paket: **ARM64**   Datum: **07.12.2026** (A–H, CI #3) i **08.12.2026** (I1–I
 
 > Stanje provere (upisano 08.12.2026): A–H su označene prema zbirnom izveštaju vlasnika od 07.12.2026
 > („sve radi, ćirilica nije probana“), ne stavku po stavku. I1–I9 prema pojedinačnom izveštaju od
-> 08.12.2026. I10–I17 i J1 prema izveštaju od 09.12.2026 (paket iz commit-a 4163b3e); J2–J6 još nisu probane.
+> 08.12.2026. I10–I17 i J1 prema izveštaju od 09.12.2026 (paket iz commit-a 4163b3e); I18, I19 i J1–J6 prema
+> izveštaju od 09.12.2026 (paket iz commit-a 87f5851). I20, I21 i ponovljeni J2 još nisu probani.
 > Windows x64 i x86 ručno nisu probani.
 
 ---
@@ -136,8 +137,10 @@ Artefakti se čuvaju do **21.12.2026**. Posle toga: Actions → portable → Run
 | I16 | Poslovni partneri → **Uvezi iz Excel-a…** sa originalnim `Komitenti.xlsx`, pa sa `Partneri-za-uvoz.xlsx` | Prvi: prozor „izbor kolona“; drugi (format programa): bez tog prozora; ~6.276 partnera | ✅ |
 | I17 | Šablon dokumenata → **Uvezi šablon…** (`Gumapromet-sablon-dokumenata.json`), pa **Vrati podrazumevani izgled** | Posle svakog poruka šta je urađeno | ✅ |
 
-| I18 | Reklamacije → izaberite status ili ukucajte tekst → **Primeni**, pa **Poništi** | Polja se isprazne i odmah se prikažu sve reklamacije (bez ponovnog „Primeni“) | — čeka novi CI paket |
-| I19 | Posle I13: kartica Artikli → **Obrisani artikli (1)…** | Lista: naziv, šifra, serijski broj, kada, ko i razlog; administrator: **Vrati izabrani artikal** → artikal ponovo u listi, u Istoriji „Vraćen obrisan artikal: …“; operater vidi listu, ali ne može da vrati | — čeka novi CI paket |
+| I18 | Reklamacije → izaberite status ili ukucajte tekst → **Primeni**, pa **Poništi** | Polja se isprazne i odmah se prikažu sve reklamacije (bez ponovnog „Primeni“) | ✅ |
+| I19 | Posle I13: kartica Artikli → **Obrisani artikli (1)…** | Lista: naziv, šifra, serijski broj, kada, ko i razlog; administrator: **Vrati izabrani artikal** → artikal ponovo u listi, u Istoriji „Vraćen obrisan artikal: …“; operater vidi listu, ali ne može da vrati | ❌ (09.12.) dugme „Obrisani artikli“ nije viđeno – sada je uvek vidljivo i dostupno, i kad nema obrisanih (I21) |
+| I20 | Podešavanja → Bezbednost → **Zaključaj program sada** (ili sačekajte vreme neaktivnosti), u prozoru za lozinku kliknite **Prekid** – probati i dok je otvorena neka reklamacija | Program se zatvara (ne vraća se na prijavu) | — čeka novi CI paket |
+| I21 | Otvorite reklamaciju → kartica **Artikli** | Dole desno, pored „Obriši izabrani…“, dugme **Obrisani artikli (N)…** (N = broj obrisanih, može biti 0); otvara listu | — čeka novi CI paket |
 
 ## J. Nadogradnja iz programa i reset za probu (ADR-027)
 
@@ -146,12 +149,12 @@ J1 preuzmite i sledeći paket (ili isti, ponovo – program tada upozori da je i
 
 | # | Šta uraditi | Očekivano | Rezultat |
 |---|---|---|---|
-| J1 | Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** → izaberite preuzeti ZIP (može i onaj sa GitHub-a, ZIP u ZIP-u) | Prikaz instalirane i nove verzije; posle potvrde program se zatvori i za par sekundi sam ponovo otvori; podaci (reklamacije, prilozi) su tu | ❌ (09.12.) napravljen folder `….nadogradnja`, program se nije ponovo pokrenuo – ispravljeno (vidi ispod), ponoviti |
-| J2 | Posle J1 pogledajte folder u kome je program | Nema foldera `….nadogradnja` ni `….stara-…` (posle par sekundi); u Rezervnim kopijama postoji „pre nadogradnje“ | |
-| J3 | **Nadogradi iz ZIP fajla…** sa paketom za drugu platformu (npr. x64 na ARM računaru) | Poruka da paket nije za ovaj računar; ništa se ne menja | |
-| J4 | **Resetuj program…**, upišite `resetuj` (malim slovima) | Odbijeno, podaci ostaju | |
-| J5 | **Resetuj program…**, upišite `RESETUJ` | Program se zatvori i otvori kao prvi put (nova firma, ključ za oporavak) | |
-| J6 | Posle J5: napravite novu firmu, pa Rezervne kopije → kopija „pre reseta“ → **Vrati iz izabrane…** | Stari podaci se vraćaju bez traženja ključa za oporavak | |
+| J1 | Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** → izaberite preuzeti ZIP (može i onaj sa GitHub-a, ZIP u ZIP-u) | Prikaz instalirane i nove verzije; posle potvrde program se zatvori i za par sekundi sam ponovo otvori; podaci (reklamacije, prilozi) su tu | ✅ (09.12., posle ispravke; prvi pokušaj ❌ – program se nije ponovo pokrenuo) |
+| J2 | Posle J1 pogledajte folder u kome je program | Nema foldera `….nadogradnja` ni `….stara-…` (posle par sekundi); u Rezervnim kopijama postoji „pre nadogradnje“ | ❌ (09.12.) ostao folder `….nadogradnja` – ispravljeno, ponoviti (vidi ispod) |
+| J3 | **Nadogradi iz ZIP fajla…** sa paketom za drugu platformu (npr. x64 na ARM računaru) | Poruka da paket nije za ovaj računar; ništa se ne menja | ✅ |
+| J4 | **Resetuj program…**, upišite `resetuj` (malim slovima) | Odbijeno, podaci ostaju | ✅ |
+| J5 | **Resetuj program…**, upišite `RESETUJ` | Program se zatvori i otvori kao prvi put (nova firma, ključ za oporavak) | ✅ |
+| J6 | Posle J5: napravite novu firmu, pa Rezervne kopije → kopija „pre reseta“ → **Vrati iz izabrane…** | Stari podaci se vraćaju bez traženja ključa za oporavak | ✅ |
 
 
 Uzrok neuspeha J1 (09.12.2026, najverovatniji – potvrda posle ponovljene probe): pomoćni proces
@@ -161,6 +164,12 @@ je odustala bez poruke. Sada: pomoćni proces radi iz foldera iznad programa; ak
 uspe, ponovo se otvara dosadašnja verzija sa porukom (podaci se ne menjaju). Pre ponavljanja J1 ručno
 obrišite zaostali folder `DnevnikReklamacija.nadogradnja` i jednom ručno instalirajte novi paket.
 Ako ne uspe ponovo, pošaljite red iz `Logs\dnevnik.log` koji počinje sa „Nadogradnja“.
+
+Uzrok J2 (09.12.2026): nova verzija je brisala privremeni folder dok pomoćni proces (pokrenut iz tog
+foldera) još nije bio zatvoren; Windows ne dozvoljava brisanje foldera sa pokrenutim programom. Sada
+nova verzija čeka da se pomoćni proces zatvori (do 2 minuta), a zaostali folder `….nadogradnja` /
+`….stara-…` starije od 10 minuta briše se pri svakom sledećem pokretanju programa. Zaostali folder od
+ranije se tako briše sam posle prvog pokretanja nove verzije.
 ---
 
 ## Kada nešto ne radi

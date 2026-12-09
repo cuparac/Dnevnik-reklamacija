@@ -138,3 +138,30 @@ def test_failed_update_relaunches_old_version(tmp_path, monkeypatch):
     assert update.run_cli([update.FINISH_ARG, "1", str(root), str(new_root)]) == 1
     assert launched == [(root / EXE, [update.FAILED_ARG])]
     assert update.run_cli(["--nesto"]) is None and update.run_cli([update.FINISH_ARG, "x"]) == 1
+
+
+def test_cleanup_waits_for_helper_and_removes_stale_leftovers(tmp_path, monkeypatch):
+    """Privremeni folder se briše tek kad se pomoćni proces zatvori; zaostali se brišu pri pokretanju."""
+    import os
+    import time
+
+    root = tmp_path / "DnevnikReklamacija"
+    install(root, info("0.1.0"), "program")
+    staging = tmp_path / "DnevnikReklamacija.nadogradnja"
+    (staging / "x").mkdir(parents=True)
+    alive = iter([True, True, False])
+    monkeypatch.setattr(update, "_process_alive", lambda pid: next(alive))
+    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    update.cleanup(root, [staging], wait_pid=1234)
+    assert not staging.exists()
+    fresh = tmp_path / "DnevnikReklamacija.nadogradnja"
+    fresh.mkdir()
+    old = tmp_path / "DnevnikReklamacija.stara-20261209-120000"
+    old.mkdir()
+    other = tmp_path / "Nesto.nadogradnja"
+    other.mkdir()
+    long_ago = time.time() - 3600
+    os.utime(old, (long_ago, long_ago))
+    os.utime(other, (long_ago, long_ago))
+    update.cleanup_stale(root)
+    assert fresh.exists() and not old.exists() and other.exists() and root.exists()  # sveži = u toku

@@ -294,22 +294,49 @@ def finish(pid: int, install_root: Path, new_root: Path, wait_seconds: float = 6
     log.info("Nadogradnja: nova verzija na mestu stare (stari folder: %s)", old.name)
     if relaunch:
         info = PackageInfo.parse((install_root / MANIFEST).read_bytes())
-        launch(install_root / info.exe, [CLEANUP_ARG, str(new_root.parent), str(old)])
+        # PID pomoćnog procesa: nova verzija briše privremeni folder tek kad se on zatvori (na Windows-u
+        # se folder sa pokrenutim programom ne može obrisati)
+        launch(install_root / info.exe, [CLEANUP_ARG, str(new_root.parent), str(old), str(os.getpid())])
     return old
 
 
-def cleanup(install_root: Path, paths: list[Path]) -> None:
-    """Briše privremeni i stari folder – samo foldere uz program sa očekivanim imenom."""
+def cleanup(install_root: Path, paths: list[Path], wait_pid: int | None = None,
+            wait_seconds: float = 120.0) -> None:
+    """Briše privremeni i stari folder – samo foldere uz program sa očekivanim imenom.
+
+    ``wait_pid`` = pomoćni proces nadogradnje koji radi iz privremenog foldera: prvo se čeka da se
+    zatvori. Brisanje se ponavlja dok ne uspe (antivirus/Explorer kratko drže fajlove).
+    """
+    deadline = time.monotonic() + wait_seconds
+    while wait_pid and _process_alive(wait_pid) and time.monotonic() < deadline:
+        time.sleep(0.3)
     for p in paths:
         p = p.resolve()
         ok_name = p.name == install_root.name + STAGING_SUFFIX or p.name.startswith(install_root.name + OLD_SUFFIX)
         if p.parent != install_root.resolve().parent or not ok_name or not p.is_dir():
             continue
-        for _ in range(20):
+        while True:
             shutil.rmtree(p, ignore_errors=True)
             if not p.exists():
                 break
-            time.sleep(0.5)
+            if time.monotonic() > deadline:
+                log.warning("Nadogradnja: folder %s nije obrisan – briše se pri sledećem pokretanju", p.name)
+                break
+            time.sleep(1.0)
+
+
+def cleanup_stale(install_root: Path, min_age_seconds: float = 600.0) -> None:
+    """Pri običnom pokretanju: privremeni ili stari folder koji je zaostao od ranije nadogradnje."""
+    parent = install_root.resolve().parent
+    now = time.time()
+    for p in parent.iterdir() if parent.is_dir() else []:
+        name_ok = p.name == install_root.name + STAGING_SUFFIX or p.name.startswith(install_root.name + OLD_SUFFIX)
+        try:
+            old_enough = now - p.stat().st_mtime > min_age_seconds  # ne dirati nadogradnju koja je u toku
+        except OSError:
+            continue
+        if name_ok and p.is_dir() and old_enough:
+            cleanup(install_root, [p], wait_seconds=10.0)
 
 
 def run_cli(args: list[str]) -> int | None:

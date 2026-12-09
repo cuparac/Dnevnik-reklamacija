@@ -92,15 +92,14 @@ class ComplaintDetailDialog(wx.Dialog):
                                        (_("Korisnik"), 150), (_("Napomena"), 260)])
         i_s = wx.BoxSizer(wx.VERTICAL)
         i_s.Add(self.items, 1, wx.EXPAND)
-        i_row = wx.BoxSizer(wx.HORIZONTAL)
+        i_row = wx.WrapSizer(wx.HORIZONTAL)  # na užem prozoru dugmad prelaze u novi red
         self.add_item_btn = button(items_panel, _("Dodaj artikal…"), lambda _e: self._item_dialog(None))
         self.edit_item_btn = button(items_panel, _("Izmeni izabrani…"), lambda _e: self._edit_item())
         self.remove_item_btn = button(items_panel, _("Obriši izabrani…"), lambda _e: self._remove_item())
         self.deleted_btn = button(items_panel, _("Obrisani artikli…"), lambda _e: self._deleted_items())
-        i_row.Add(self.add_item_btn, 0, wx.RIGHT, 6)
-        i_row.Add(self.edit_item_btn, 0, wx.RIGHT, 6)
-        i_row.Add(self.remove_item_btn, 0, wx.RIGHT, 18)
-        i_row.Add(self.deleted_btn, 0)
+        for b, gap in ((self.add_item_btn, 6), (self.edit_item_btn, 6), (self.remove_item_btn, 18),
+                       (self.deleted_btn, 0)):
+            i_row.Add(b, 0, wx.RIGHT | wx.BOTTOM, gap)
         i_s.Add(i_row, 0, wx.ALL, 6)
         items_panel.SetSizer(i_s)
         self.items.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_item())  # dvoklik = izmena
@@ -197,8 +196,10 @@ class ComplaintDetailDialog(wx.Dialog):
         self.edit_item_btn.Enable(can_edit)
         self.remove_item_btn.Enable(can_edit and len(self.data["items"]) > 1)
         deleted = run_action(self, lambda: self.state.complaints.deleted_items(self.state.user, c.id)) or []
+        # Uvek vidljivo i dostupno (i kad nema obrisanih) – da se zna gde se brisanja vide
         self.deleted_btn.SetLabel(_(f"Obrisani artikli ({len(deleted)})…"))
-        self.deleted_btn.Enable(bool(deleted))
+        self.deleted_btn.InvalidateBestSize()
+        self.deleted_btn.GetParent().Layout()
         self.can_edit_items = can_edit
 
     # ---------------------------------------------------------------- radnje

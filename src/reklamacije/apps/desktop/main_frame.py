@@ -311,7 +311,15 @@ class MainFrame(wx.Frame):
             self.Layout()
             self.lock_timer.Start(15_000)
         else:
-            self.relogin()
+            self.close_program()  # „Prekid“ na zaključanom ekranu zatvara program (ne vodi na prijavu)
+
+    def close_program(self) -> None:
+        """Zatvara program i kad je otvoren neki prozor (reklamacija, podešavanja…) iznad glavnog."""
+        self.slow_timer.Stop()
+        for w in wx.GetTopLevelWindows():  # pyright: ignore[reportCallIssue] – greška u wx stub-u
+            if isinstance(w, wx.Dialog) and w.IsModal():
+                w.EndModal(wx.ID_CANCEL)
+        wx.CallLater(150, lambda: self.Close(True))  # posle izlaska iz otvorenih prozora
 
     def touch(self) -> None:
         s = self.state.session
