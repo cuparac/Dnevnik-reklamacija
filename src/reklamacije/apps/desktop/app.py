@@ -53,6 +53,13 @@ def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
     cleanup_leftovers(ctx.paths)
     args = sys.argv[1:]
     current = update.current_package()
+    if update.FAILED_ARG in args:
+        wx.MessageBox(_("Nadogradnja programa nije uspela – pokrenuta je dosadašnja verzija; podaci nisu menjani.\n\n"
+                        f"Detalji su u dnevniku programa ({ctx.paths.logs / 'dnevnik.log'}). Novu verziju možete "
+                        "instalirati i ručno (uputstvo, odeljak 9)."), _("Nadogradnja"), wx.OK | wx.ICON_WARNING)
+        if current is not None:  # privremeni folder neuspele nadogradnje
+            threading.Thread(target=update.cleanup, args=(current[0], [update.staging_dir(current[0])]),
+                             daemon=True).start()
     if update.CLEANUP_ARG in args and current is not None:
         i = args.index(update.CLEANUP_ARG)
         targets = [Path(a) for a in args[i + 1:i + 3]]

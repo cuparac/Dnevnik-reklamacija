@@ -96,9 +96,11 @@ class ComplaintDetailDialog(wx.Dialog):
         self.add_item_btn = button(items_panel, _("Dodaj artikal…"), lambda _e: self._item_dialog(None))
         self.edit_item_btn = button(items_panel, _("Izmeni izabrani…"), lambda _e: self._edit_item())
         self.remove_item_btn = button(items_panel, _("Obriši izabrani…"), lambda _e: self._remove_item())
+        self.deleted_btn = button(items_panel, _("Obrisani artikli…"), lambda _e: self._deleted_items())
         i_row.Add(self.add_item_btn, 0, wx.RIGHT, 6)
         i_row.Add(self.edit_item_btn, 0, wx.RIGHT, 6)
-        i_row.Add(self.remove_item_btn, 0)
+        i_row.Add(self.remove_item_btn, 0, wx.RIGHT, 18)
+        i_row.Add(self.deleted_btn, 0)
         i_s.Add(i_row, 0, wx.ALL, 6)
         items_panel.SetSizer(i_s)
         self.items.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_item())  # dvoklik = izmena
@@ -194,6 +196,9 @@ class ComplaintDetailDialog(wx.Dialog):
         self.add_item_btn.Enable(can_edit)
         self.edit_item_btn.Enable(can_edit)
         self.remove_item_btn.Enable(can_edit and len(self.data["items"]) > 1)
+        deleted = run_action(self, lambda: self.state.complaints.deleted_items(self.state.user, c.id)) or []
+        self.deleted_btn.SetLabel(_(f"Obrisani artikli ({len(deleted)})…"))
+        self.deleted_btn.Enable(bool(deleted))
         self.can_edit_items = can_edit
 
     # ---------------------------------------------------------------- radnje
@@ -220,6 +225,13 @@ class ComplaintDetailDialog(wx.Dialog):
             return
         if self.can_edit_items:
             self._item_dialog(it)
+
+    def _deleted_items(self) -> None:
+        dlg = cd.DeletedItemsDialog(self, self.state, self.c)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.changed = True
+        dlg.Destroy()
+        self.reload()
 
     def _remove_item(self) -> None:
         it = self.items.selected()

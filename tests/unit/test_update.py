@@ -124,3 +124,17 @@ def test_finish_rejects_unexpected_paths(tmp_path):
 
 def test_not_a_portable_install_in_development():
     assert update.current_package() is None
+
+
+def test_failed_update_relaunches_old_version(tmp_path, monkeypatch):
+    """Ako zamena ne uspe, pomoćni proces ponovo pokreće staru verziju sa porukom (korisnik nije bez programa)."""
+    root = tmp_path / "DnevnikReklamacija"
+    install(root, info("0.1.0"), "stara verzija")
+    new_root = update.stage(update.inspect_zip(make_zip(tmp_path / "n.zip", info()), None, T), root)
+    launched = []
+    monkeypatch.setattr(update, "launch", lambda exe, args, gui=True: launched.append((exe, args)))
+    monkeypatch.setattr(update, "finish", lambda *a, **k: (_ for _ in ()).throw(OSError("zaključano")))
+    monkeypatch.chdir(tmp_path)
+    assert update.run_cli([update.FINISH_ARG, "1", str(root), str(new_root)]) == 1
+    assert launched == [(root / EXE, [update.FAILED_ARG])]
+    assert update.run_cli(["--nesto"]) is None and update.run_cli([update.FINISH_ARG, "x"]) == 1

@@ -129,7 +129,9 @@ i program to jasno kaže.
 - **Artikli** – **Dodaj artikal…** i **Izmeni izabrani…** (ili dvoklik) i posle čuvanja
   reklamacije; izmena se beleži u evidenciji aktivnosti. **Obriši izabrani…** uklanja pogrešno
   unet artikal uz obavezan razlog; brisanje (ko, kada, koji artikal i zašto) trajno ostaje na
-  kartici **Istorija** i ne može se ukloniti ni sakriti. Poslednji artikal se ne briše – prvo dodajte
+  kartici **Istorija** i ne može se ukloniti ni sakriti. **Obrisani artikli (N)…** prikazuje sve obrisane artikle
+  (kada, ko i zašto); administrator firme tu može da **vrati izabrani artikal** – i vraćanje se
+  upisuje u istoriju. Poslednji artikal se ne briše – prvo dodajte
   ispravan. Zatvorena ili stornirana reklamacija se ne menja.
 - **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
 - **Dokumenti / štampa…** – vidi odeljak 6.

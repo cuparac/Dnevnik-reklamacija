@@ -10,7 +10,8 @@ Paket: **ARM64**   Datum: **07.12.2026** (A–H, CI #3) i **08.12.2026** (I1–I
 
 > Stanje provere (upisano 08.12.2026): A–H su označene prema zbirnom izveštaju vlasnika od 07.12.2026
 > („sve radi, ćirilica nije probana“), ne stavku po stavku. I1–I9 prema pojedinačnom izveštaju od
-> 08.12.2026. I10–I17 (ADR-026) još nisu probane. Windows x64 i x86 ručno nisu probani.
+> 08.12.2026. I10–I17 i J1 prema izveštaju od 09.12.2026 (paket iz commit-a 4163b3e); J2–J6 još nisu probane.
+> Windows x64 i x86 ručno nisu probani.
 
 ---
 
@@ -126,14 +127,17 @@ Artefakti se čuvaju do **21.12.2026**. Posle toga: Actions → portable → Run
 | I7 | Organizacija → pravno lice → **Šablon dokumenata…** → **Sačuvaj primer šablona…**, pa **Uvezi šablon…** sa tim fajlom | Pregled zelenog primera; posle potvrde dokumenti (E1) imaju novi izgled | ✅ – tražena poruka posle „Vrati podrazumevano“ (urađeno, proverava se u I17) |
 | I8 | Podešavanja → „Najmanja dužina lozinke“ = 6, pa novi korisnik sa lozinkom od 3 znaka | Odbijeno sa porukom; sa 6 znakova prolazi | ✅ |
 | I9 | E4 – ćirilica (nije probano u prvoj proveri) | Dokument na ćirilici | — nije probano |
-| I10 | Dodaj artikal: Količina 4, u „Serijski brojevi“ 4 broja, svaki u svom redu (dva mogu biti ista) | U listi brojevi razdvojeni zarezom; u potvrdi o prijemu svi brojevi | — čeka novi CI paket |
-| I11 | Isto, ali 5 brojeva uz količinu 4 | Poruka o grešci, artikal se ne dodaje | — čeka novi CI paket |
-| I12 | Pretraga reklamacija po trećem serijskom broju iz I10 | Reklamacija pronađena | — čeka novi CI paket |
-| I13 | Sačuvana reklamacija sa 2 artikla → Artikli → **Obriši izabrani…**, upišite razlog | Artikal nestaje; na kartici **Istorija** red „Obrisan artikal: … Razlog: …“ sa korisnikom i vremenom | — čeka novi CI paket |
-| I14 | Dodaj artikal → u „Iz šifarnika“ kucajte šifru, pa reči iz naziva | Ispod polja lista predloga; strelica + Enter ili dvoklik popune naziv i šifru | — čeka novi CI paket |
-| I15 | Artikli → **Uvezi iz Excel-a…** sa originalnim `Artikli.xlsx` firme | Prozor „izbor kolona“ sa predlogom (Šifra, Naziv, Grupa); za „Vrsta robe“ izaberite „— nema —“ → Nastavi → uvoz | — čeka novi CI paket |
-| I16 | Poslovni partneri → **Uvezi iz Excel-a…** sa originalnim `Komitenti.xlsx`, pa sa `Partneri-za-uvoz.xlsx` | Prvi: prozor „izbor kolona“; drugi (format programa): bez tog prozora; ~6.276 partnera | — čeka novi CI paket |
-| I17 | Šablon dokumenata → **Uvezi šablon…** (`Gumapromet-sablon-dokumenata.json`), pa **Vrati podrazumevani izgled** | Posle svakog poruka šta je urađeno | — čeka novi CI paket |
+| I10 | Dodaj artikal: Količina 4, u „Serijski brojevi“ 4 broja, svaki u svom redu (dva mogu biti ista) | U listi brojevi razdvojeni zarezom; u potvrdi o prijemu svi brojevi | ✅ |
+| I11 | Isto, ali 5 brojeva uz količinu 4 | Poruka o grešci, artikal se ne dodaje | ✅ |
+| I12 | Pretraga reklamacija po trećem serijskom broju iz I10 | Reklamacija pronađena | ✅ – „Poništi“ filter nije odmah prikazivao sve (ispravljeno, proverava se u I18) |
+| I13 | Sačuvana reklamacija sa 2 artikla → Artikli → **Obriši izabrani…**, upišite razlog | Artikal nestaje; na kartici **Istorija** red „Obrisan artikal: … Razlog: …“ sa korisnikom i vremenom | ✅ – traženo dugme „Obrisani artikli“ uz artikle i vraćanje od strane administratora (urađeno, I19) |
+| I14 | Dodaj artikal → u „Iz šifarnika“ kucajte šifru, pa reči iz naziva | Ispod polja lista predloga; strelica + Enter ili dvoklik popune naziv i šifru | ✅ |
+| I15 | Artikli → **Uvezi iz Excel-a…** sa originalnim `Artikli.xlsx` firme | Prozor „izbor kolona“ sa predlogom (Šifra, Naziv, Grupa); za „Vrsta robe“ izaberite „— nema —“ → Nastavi → uvoz | ✅ |
+| I16 | Poslovni partneri → **Uvezi iz Excel-a…** sa originalnim `Komitenti.xlsx`, pa sa `Partneri-za-uvoz.xlsx` | Prvi: prozor „izbor kolona“; drugi (format programa): bez tog prozora; ~6.276 partnera | ✅ |
+| I17 | Šablon dokumenata → **Uvezi šablon…** (`Gumapromet-sablon-dokumenata.json`), pa **Vrati podrazumevani izgled** | Posle svakog poruka šta je urađeno | ✅ |
+
+| I18 | Reklamacije → izaberite status ili ukucajte tekst → **Primeni**, pa **Poništi** | Polja se isprazne i odmah se prikažu sve reklamacije (bez ponovnog „Primeni“) | — čeka novi CI paket |
+| I19 | Posle I13: kartica Artikli → **Obrisani artikli (1)…** | Lista: naziv, šifra, serijski broj, kada, ko i razlog; administrator: **Vrati izabrani artikal** → artikal ponovo u listi, u Istoriji „Vraćen obrisan artikal: …“; operater vidi listu, ali ne može da vrati | — čeka novi CI paket |
 
 ## J. Nadogradnja iz programa i reset za probu (ADR-027)
 
@@ -142,13 +146,21 @@ J1 preuzmite i sledeći paket (ili isti, ponovo – program tada upozori da je i
 
 | # | Šta uraditi | Očekivano | Rezultat |
 |---|---|---|---|
-| J1 | Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** → izaberite preuzeti ZIP (može i onaj sa GitHub-a, ZIP u ZIP-u) | Prikaz instalirane i nove verzije; posle potvrde program se zatvori i za par sekundi sam ponovo otvori; podaci (reklamacije, prilozi) su tu | |
+| J1 | Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** → izaberite preuzeti ZIP (može i onaj sa GitHub-a, ZIP u ZIP-u) | Prikaz instalirane i nove verzije; posle potvrde program se zatvori i za par sekundi sam ponovo otvori; podaci (reklamacije, prilozi) su tu | ❌ (09.12.) napravljen folder `….nadogradnja`, program se nije ponovo pokrenuo – ispravljeno (vidi ispod), ponoviti |
 | J2 | Posle J1 pogledajte folder u kome je program | Nema foldera `….nadogradnja` ni `….stara-…` (posle par sekundi); u Rezervnim kopijama postoji „pre nadogradnje“ | |
 | J3 | **Nadogradi iz ZIP fajla…** sa paketom za drugu platformu (npr. x64 na ARM računaru) | Poruka da paket nije za ovaj računar; ništa se ne menja | |
 | J4 | **Resetuj program…**, upišite `resetuj` (malim slovima) | Odbijeno, podaci ostaju | |
 | J5 | **Resetuj program…**, upišite `RESETUJ` | Program se zatvori i otvori kao prvi put (nova firma, ključ za oporavak) | |
 | J6 | Posle J5: napravite novu firmu, pa Rezervne kopije → kopija „pre reseta“ → **Vrati iz izabrane…** | Stari podaci se vraćaju bez traženja ključa za oporavak | |
 
+
+Uzrok neuspeha J1 (09.12.2026, najverovatniji – potvrda posle ponovljene probe): pomoćni proces
+nadogradnje nasleđivao je radni folder starog programa (folder programa, kad se pokrene dvoklikom), a
+Windows ne dozvoljava preimenovanje foldera koji je nekom procesu radni folder; posle 30 s nadogradnja
+je odustala bez poruke. Sada: pomoćni proces radi iz foldera iznad programa; ako nadogradnja ipak ne
+uspe, ponovo se otvara dosadašnja verzija sa porukom (podaci se ne menjaju). Pre ponavljanja J1 ručno
+obrišite zaostali folder `DnevnikReklamacija.nadogradnja` i jednom ručno instalirajte novi paket.
+Ako ne uspe ponovo, pošaljite red iz `Logs\dnevnik.log` koji počinje sa „Nadogradnja“.
 ---
 
 ## Kada nešto ne radi

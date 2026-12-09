@@ -153,8 +153,7 @@ class ComplaintsView(wx.Panel):
         self.overdue.SetValue(False)
         self._preset = {}
         self.preset_label.SetLabel("")
-        self.filter.page = 1
-        self.refresh_table()
+        self.apply_filters()  # i filter u memoriji (ne samo polja) – odmah se prikazuju sve reklamacije
 
     def apply_filters(self) -> None:
         def build() -> bool:

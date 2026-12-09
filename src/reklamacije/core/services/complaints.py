@@ -107,6 +107,24 @@ class B2BInput:
     attachments: list[AttachmentInput] = field(default_factory=list)
 
 
+DELETED_NOTE = "Obrisan artikal: "
+REASON_MARK = "Razlog: "
+
+
+def _describe(row: Any) -> str:
+    what = row.name + (f", šifra {row.code}" if row.code else "") + f", kol. {row.quantity.normalize():f}"
+    if row.serial_number:
+        what += f", ser. br. {display_serials(row.serial_number)}"
+    return what
+
+
+@dataclass(frozen=True)
+class DeletedItem:
+    item: Any                 # models.ComplaintItem (deleted_at = vreme brisanja)
+    deleted_by: str           # ime korisnika koji je obrisao
+    reason: str
+
+
 @dataclass
 class SaveResult:
     complaint_id: uuid.UUID
@@ -715,15 +733,52 @@ class ComplaintService(ServiceBase):
             now = self.clock()
             row.deleted_at, row.updated_by, row.version = now, ctx.user_id, row.version + 1
             self._bump(c, ctx, expected_version)
-            what = row.name + (f", šifra {row.code}" if row.code else "") + f", kol. {row.quantity.normalize():f}"
-            if row.serial_number:
-                what += f", ser. br. {display_serials(row.serial_number)}"
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
                                          to_status=c.status, user_id=ctx.user_id, changed_at=now,
-                                         note=f"Obrisan artikal: {what}. Razlog: {reason}"[:2000]))
+                                         note=f"{DELETED_NOTE}{_describe(row)}. {REASON_MARK}{reason}"[:2000]))
             audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.obrisan",
                          object_type="complaint_item", object_id=row.id,
                          details={"reklamacija": str(c.id), "razlog": reason[:200]})
+
+    def deleted_items(self, ctx: AuthContext, complaint_id: uuid.UUID) -> list[DeletedItem]:
+        """Obrisani artikli reklamacije – vidljivi svakom ko vidi reklamaciju (brisanje se ne može sakriti)."""
+        with self.store.session() as s:
+            c = self._load(s, ctx, complaint_id, Action.VIEW)
+            rows = list(s.scalars(select(ComplaintItem).where(
+                ComplaintItem.complaint_id == c.id, ComplaintItem.deleted_at.is_not(None))
+                .order_by(ComplaintItem.deleted_at)))
+            notes: dict[tuple[Any, Any], str] = {(h.changed_at, h.user_id): h.note for h in s.scalars(select(ComplaintStatusHistory).where(
+                ComplaintStatusHistory.complaint_id == c.id,
+                ComplaintStatusHistory.note.like(f"{DELETED_NOTE}%")))}
+            names: dict[uuid.UUID, str] = {uid: name for uid, name in s.execute(
+                select(User.id, User.display_name).where(User.id.in_({r.updated_by for r in rows if r.updated_by})))}
+        out = []
+        for r in rows:
+            note = notes.get((r.deleted_at, r.updated_by), "")
+            reason = note.split(REASON_MARK, 1)[1] if REASON_MARK in note else ""
+            out.append(DeletedItem(r, names.get(r.updated_by, "") if r.updated_by else "", reason))
+        return out
+
+    def restore_item(self, ctx: AuthContext, complaint_id: uuid.UUID, item_id: uuid.UUID,
+                     expected_version: int | None = None) -> None:
+        """Vraćanje obrisanog artikla – odlučuje administrator firme; upisuje se u istoriju i evidenciju."""
+        ctx.require(Action.MANAGE_ORG)
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL:
+                raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            row = s.get(ComplaintItem, item_id)
+            if (row is None or row.complaint_id != c.id or row.tenant_id != c.tenant_id
+                    or row.deleted_at is None):
+                raise NotFound("Obrisan artikal nije pronađen.")
+            now = self.clock()
+            row.deleted_at, row.updated_by, row.version = None, ctx.user_id, row.version + 1
+            self._bump(c, ctx, expected_version)
+            s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
+                                         to_status=c.status, user_id=ctx.user_id, changed_at=now,
+                                         note=f"Vraćen obrisan artikal: {_describe(row)}."[:2000]))
+            audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.vracen",
+                         object_type="complaint_item", object_id=row.id, details={"reklamacija": str(c.id)})
 
     def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
                   store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:

@@ -48,6 +48,7 @@ STAGING_SUFFIX = ".nadogradnja"
 OLD_SUFFIX = ".stara-"
 FINISH_ARG = "--dovrsi-nadogradnju"
 CLEANUP_ARG = "--pocisti-nadogradnju"
+FAILED_ARG = "--nadogradnja-nije-uspela"
 
 
 class UpdateError(DomainError):
@@ -215,16 +216,20 @@ def stage(candidate: Candidate, install_root: Path) -> Path:
 
 # ------------------------------------------------------------------ pokretanje
 def launch(exe: Path, args: list[str], gui: bool = True) -> None:
-    """Pokreće program odvojeno od trenutnog procesa (``gui`` = kao aplikaciju, na macOS-u preko ``open``)."""
+    """Pokreće program odvojeno od trenutnog procesa (``gui`` = kao aplikaciju, na macOS-u preko ``open``).
+
+    Radni folder novog procesa je folder programa koji se pokreće – nikad folder koji će se kasnije
+    preimenovati (Windows ne dozvoljava preimenovanje foldera koji je nekom procesu radni folder).
+    """
     if gui and sys.platform == "darwin" and ".app/Contents/MacOS/" in exe.as_posix():
         app = Path(exe.as_posix().split(".app/")[0] + ".app")
-        subprocess.Popen(["open", "-n", str(app), "--args", *args])  # noqa: S603,S607
+        subprocess.Popen(["open", "-n", str(app), "--args", *args], cwd=str(app.parent))  # noqa: S603,S607
         return
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
-        subprocess.Popen([str(exe), *args], creationflags=flags, close_fds=True)  # noqa: S603
+        subprocess.Popen([str(exe), *args], creationflags=flags, close_fds=True, cwd=str(exe.parent))  # noqa: S603
     else:
-        subprocess.Popen([str(exe), *args], start_new_session=True, close_fds=True)  # noqa: S603
+        subprocess.Popen([str(exe), *args], start_new_session=True, close_fds=True, cwd=str(exe.parent))  # noqa: S603
 
 
 def start_finish(new_root: Path, info: PackageInfo, install_root: Path) -> None:
@@ -285,9 +290,7 @@ def finish(pid: int, install_root: Path, new_root: Path, wait_seconds: float = 6
         log.exception("Nadogradnja: kopiranje nove verzije nije uspelo – vraća se stara")
         shutil.rmtree(install_root, ignore_errors=True)
         _retry(lambda: old.rename(install_root), "vraćanje starog foldera")
-        if relaunch and (install_root / MANIFEST).is_file():
-            launch(install_root / PackageInfo.parse((install_root / MANIFEST).read_bytes()).exe, [])
-        raise
+        raise  # run_cli ponovo pokreće staru verziju sa porukom
     log.info("Nadogradnja: nova verzija na mestu stare (stari folder: %s)", old.name)
     if relaunch:
         info = PackageInfo.parse((install_root / MANIFEST).read_bytes())
@@ -310,14 +313,31 @@ def cleanup(install_root: Path, paths: list[Path]) -> None:
 
 
 def run_cli(args: list[str]) -> int | None:
-    """Režimi nadogradnje iz komandne linije (bez GUI-ja); None = nije režim nadogradnje."""
-    if FINISH_ARG in args:
-        i = args.index(FINISH_ARG)
+    """Režimi nadogradnje iz komandne linije (bez GUI-ja); None = nije režim nadogradnje.
+
+    Ako nadogradnja ne uspe, a stara verzija je na svom mestu, ona se ponovo pokreće sa porukom –
+    korisnik nikad ne ostaje bez programa.
+    """
+    if FINISH_ARG not in args:
+        return None
+    i = args.index(FINISH_ARG)
+    try:
+        pid, install_root, new_root = int(args[i + 1]), Path(args[i + 2]), Path(args[i + 3])
+    except (IndexError, ValueError):
+        log.error("Nadogradnja: neispravni argumenti")
+        return 1
+    try:
+        # Radni folder pomoćnog procesa ne sme biti u folderu programa (npr. nasleđen od stare verzije
+        # pokrenute dvoklikom) – Windows tada odbija preimenovanje tog foldera.
+        os.chdir(install_root.resolve().parent)
+        finish(pid, install_root, new_root)
+        return 0
+    except Exception:  # noqa: BLE001 – nema prozora; greška ide u dnevnik
+        log.exception("Nadogradnja nije završena")
         try:
-            pid, install_root, new_root = int(args[i + 1]), Path(args[i + 2]), Path(args[i + 3])
-            finish(pid, install_root, new_root)
-            return 0
-        except Exception:  # noqa: BLE001 – nema prozora; greška ide u dnevnik
-            log.exception("Nadogradnja nije završena")
-            return 1
-    return None
+            if (install_root / MANIFEST).is_file():
+                info = PackageInfo.parse((install_root / MANIFEST).read_bytes())
+                launch(install_root / info.exe, [FAILED_ARG])
+        except Exception:  # noqa: BLE001
+            log.exception("Nadogradnja: stara verzija nije ponovo pokrenuta")
+        return 1

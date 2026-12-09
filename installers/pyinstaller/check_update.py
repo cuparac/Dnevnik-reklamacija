@@ -47,10 +47,13 @@ def main() -> int:
     assert cand.newer, "paket bi trebalo da je noviji od „stare“ instalacije"
     new_root = update.stage(cand, root)
     env = dict(os.environ, DNEVNIK_DATA_ROOT=str(work / "data"))
-    old = subprocess.Popen([str(root / manifest["program"]), "--gui-smoke", "--seconds", "8"], env=env)
+    exe_dir = str((root / manifest["program"]).parent)
+    # Kao u stvarnosti (dvoklik na program): radni folder stare verzije je u folderu programa, a pomoćni
+    # proces ga nasleđuje – nadogradnja mora da uspe i tada (na Windows-u ne sme ostati zaključan folder).
+    old = subprocess.Popen([str(root / manifest["program"]), "--gui-smoke", "--seconds", "8"], env=env, cwd=exe_dir)
     time.sleep(3)
     subprocess.Popen([str(new_root / cand.info.exe), update.FINISH_ARG, str(old.pid), str(root), str(new_root)],
-                     env=env)
+                     env=env, cwd=exe_dir)
     old.wait()
     ok = False
     deadline = time.time() + 180

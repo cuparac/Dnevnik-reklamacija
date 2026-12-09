@@ -389,3 +389,28 @@ def test_remove_item_is_logged_and_cannot_be_hidden(world):
     with pytest.raises(NotFound):
         svc.save_item(world.admin, r.complaint_id, ItemInput(name="x"), wrong.id)
     assert AuditService(world.store).verify_chain() == []
+
+
+def test_deleted_items_list_and_admin_restore(world):
+    """Obrisani artikli se vide (ko, kada, zašto); vratiti može samo administrator, uz upis u istoriju."""
+    from reklamacije.core.errors import PermissionDenied
+    from reklamacije.core.security.permissions import Role
+
+    svc = world.svc["complaints"]
+    r = b2c(world, items=[ItemInput(name="Usisivač X1", code="U-1"), ItemInput(name="Pogrešan", code="P-9")])
+    wrong = next(i for i in svc.get(world.admin, r.complaint_id)["items"] if i.code == "P-9")
+    svc.remove_item(world.admin, r.complaint_id, wrong.id, "Pogrešna šifra")
+    deleted = svc.deleted_items(world.admin, r.complaint_id)
+    assert [(d.item.code, d.deleted_by, d.reason) for d in deleted] == [("P-9", "Admin A", "Pogrešna šifra")]
+    uid = world.svc["users"].create_user(world.admin, "operater2", "Operater", "lozinka-123", Role.OPERATOR)
+    op = world.svc["auth"].context(uid, world.tenant)
+    assert len(svc.deleted_items(op, r.complaint_id)) == 1  # vidi i operater – brisanje se ne sakriva
+    with pytest.raises(PermissionDenied):
+        svc.restore_item(op, r.complaint_id, wrong.id)
+    svc.restore_item(world.admin, r.complaint_id, wrong.id)
+    d = svc.get(world.admin, r.complaint_id)
+    assert sorted(i.code for i in d["items"]) == ["P-9", "U-1"] and svc.deleted_items(world.admin, r.complaint_id) == []
+    assert d["history"][-1].note.startswith("Vraćen obrisan artikal: Pogrešan")
+    with pytest.raises(NotFound):
+        svc.restore_item(world.admin, r.complaint_id, wrong.id)
+    assert AuditService(world.store).verify_chain() == []

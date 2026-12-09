@@ -364,6 +364,11 @@ nikad ne commit-uju (`.gitignore`: `Gumapromet doc/`).
   bez duplikata PIB-a) i JSON šablon napravljeni su van repozitorijuma, u folderu sa fajlovima
   firme. Rokovi iz starog obrasca firme (pre izmena zakona 2026) nisu preneti u šablon.
 
+- **Dopuna 09.12.2026 (provera vlasnika I13)**: pregled obrisanih artikala uz listu artikala
+  (`ComplaintService.deleted_items` – vidi ga svako ko vidi reklamaciju; ko, kada, razlog iz istorije)
+  i vraćanje obrisanog artikla (`restore_item`, samo `MANAGE_ORG`, ne za zatvorenu/storniranu;
+  red u istoriji „Vraćen obrisan artikal: …“ i audit `artikal.vracen`).
+
 ## ADR-027 Nadogradnja iz programa (ZIP) i reset za probu – P (08.12.2026, odobrio vlasnik)
 Vlasnik je tražio da nadogradnja radi bez brisanja podataka, uz „nadogradi iz ZIP fajla“ odmah i
 online nadogradnju sa GitHub-a „tek kada je finalno sve“, i privremeni reset programa za probu
@@ -396,3 +401,9 @@ online nadogradnju sa GitHub-a „tek kada je finalno sve“, i privremeni reset
   isključuje se sa `TEST_RESET_ENABLED = False` (dugme nestaje, servis odbija), a kod se može ukloniti.
 - Proveru u CI-ju radi `installers/pyinstaller/check_update.py`: stara instalacija se pokrene
   (drži svoje fajlove), pa se nadogradi istim paketom i proveri zamena i čišćenje.
+- **Dopuna 09.12.2026 (J1 na Windows 11 ARM nije uspela)**: procesi koje nadogradnja pokreće dobijaju
+  radni folder van foldera koji se preimenuje (pomoćni proces radi iz foldera iznad programa) – na
+  Windows-u je nasleđen radni folder u folderu programa sprečavao preimenovanje. Ako zamena ne uspe,
+  pomoćni proces ponovo pokreće staru verziju sa `--nadogradnja-nije-uspela` (poruka korisniku,
+  brisanje privremenog foldera). CI provera sada pokreće staru verziju i pomoćni proces sa radnim
+  folderom u folderu programa, kao pri pokretanju dvoklikom.

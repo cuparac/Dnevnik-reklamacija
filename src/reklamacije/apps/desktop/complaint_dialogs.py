@@ -19,12 +19,14 @@ from reklamacije.apps.desktop.presenters import (
     parse_date, parse_datetime, parse_decimal, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import Form, FormDialog, SimpleList, button, run_action, show_error, show_info
+from reklamacije.apps.desktop.widgets import (
+    Form, FormDialog, SimpleList, button, confirm, run_action, show_error, show_info,
+)
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
-from reklamacije.core.complaints.status import DECISIONS, TRANSITIONS, Status
+from reklamacije.core.complaints.status import DECISIONS, FINAL, TRANSITIONS, Status
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import (
@@ -604,6 +606,63 @@ class RemoveItemDialog(FormDialog):
         self.state.complaints.remove_item(self.state.user, self.complaint.id, self.item_id, self.form.get("reason"),
                                           expected_version=self.complaint.version)
         return True
+
+
+class DeletedItemsDialog(wx.Dialog):
+    """Obrisani artikli reklamacije: šta, kada, ko i zašto; administrator firme može da vrati artikal."""
+
+    def __init__(self, parent: wx.Window, state: AppState, complaint: Complaint) -> None:
+        super().__init__(parent, title=_(f"Obrisani artikli – reklamacija {complaint.number_display}"),
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.state, self.complaint, self.changed = state, complaint, False
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.muted(self, _("Brisanje artikla se ne može ukloniti iz evidencije – svaki zapis ostaje i u "
+                                  "istoriji reklamacije.")), 0, wx.ALL, 16)
+        self.list = SimpleList(self, [(_("Naziv"), 200), (_("Šifra"), 80), (_("Serijski broj"), 140),
+                                      (_("Količina"), 70), (_("Obrisano"), 130), (_("Obrisao"), 130),
+                                      (_("Razlog"), 220)])
+        self.list.SetMinSize(wx.Size(980, 220))
+        s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 16)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self.restore_btn = button(self, _("Vrati izabrani artikal"), lambda _e: self._restore())
+        row.Add(self.restore_btn, 0, wx.RIGHT, 12)
+        self.hint = theme.muted(self, "")
+        row.Add(self.hint, 0, wx.ALIGN_CENTER_VERTICAL)
+        row.AddStretchSpacer()
+        close = wx.Button(self, wx.ID_CLOSE, _("Zatvori"))
+        close.Bind(wx.EVT_BUTTON, lambda _e: self.EndModal(wx.ID_OK if self.changed else wx.ID_CANCEL))
+        row.Add(close)
+        s.Add(row, 0, wx.EXPAND | wx.ALL, 16)
+        self.SetSizerAndFit(s)
+        self.Bind(wx.EVT_CLOSE, lambda _e: self.EndModal(wx.ID_OK if self.changed else wx.ID_CANCEL))
+        final = Status(complaint.status) in FINAL
+        can = state.can(Action.MANAGE_ORG) and not final
+        self.restore_btn.Enable(can)
+        self.hint.SetLabel("" if can else _("Zatvorena ili stornirana reklamacija se ne menja.") if final
+                           else _("Artikal može da vrati samo administrator firme."))
+        self._load()
+        self.CentreOnParent()
+
+    def _load(self) -> None:
+        from reklamacije.apps.desktop.presenters import fmt_timestamp
+
+        rows = run_action(self, lambda: self.state.complaints.deleted_items(self.state.user, self.complaint.id)) or []
+        self.list.set_rows([(d, [d.item.name, d.item.code, display_serials(d.item.serial_number),
+                                 fmt_quantity(d.item.quantity), fmt_timestamp(d.item.deleted_at), d.deleted_by,
+                                 d.reason]) for d in rows])
+
+    def _restore(self) -> None:
+        d = self.list.selected()
+        if d is None:
+            show_info(self, _("Izaberite artikal u listi."))
+            return
+        if not confirm(self, _(f"Vratiti artikal „{d.item.name}“ u reklamaciju?\n\nVraćanje se upisuje u istoriju.")):
+            return
+        version = self.state.complaints.get(self.state.user, self.complaint.id)["complaint"].version
+        if run_action(self, lambda: self.state.complaints.restore_item(self.state.user, self.complaint.id,
+                                                                       d.item.id, expected_version=version)):
+            self.changed = True
+        self._load()
 
 
 def _fmt(d: object) -> str:
