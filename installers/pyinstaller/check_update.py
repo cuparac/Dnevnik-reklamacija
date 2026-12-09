@@ -24,6 +24,10 @@ OLD_BUILD = "2000-01-01T00:00:00Z"
 
 
 def main() -> int:
+    # Windows konzola u CI-ju koristi cp1252 – bez ovoga ispis „đ“ iz dnevnika ruši proveru
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     zip_path = Path(sys.argv[1]).resolve()
     work = Path(tempfile.mkdtemp(prefix="dr-nadogradnja-")).resolve()
     inst = work / "inst"
