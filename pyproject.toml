@@ -23,12 +23,25 @@ dev = [
 typecheck = [
     "pyright[nodejs]==1.1.414",
 ]
+# Server (ADR-028) – samo na serveru, ne ulazi u desktop paket; nije podrazumevana grupa.
+server = [
+    "fastapi==0.166.0",
+    "uvicorn==0.56.0",
+    "psycopg[binary]==3.3.10",
+]
+# Testovi servera: PostgreSQL u okruženju projekta (pgembed) i TestClient (httpx).
+server-dev = [
+    "pgembed==0.2.0",
+    "httpx==0.29.0",
+]
 
 [tool.uv]
 default-groups = ["dev", "typecheck"]
 
 [project.scripts]
 dnevnik-reklamacija = "reklamacije.apps.desktop.main:main"
+# Server (ADR-028) – radi samo uz grupu „server“ (uv sync --group server)
+dnevnik-server = "reklamacije.apps.server.cli:main"
 
 [build-system]
 requires = ["hatchling"]

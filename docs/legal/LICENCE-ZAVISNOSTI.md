@@ -17,6 +17,15 @@
 | pyright, nodejs-wheel-binaries | MIT | Samo razvoj, ne distribuira se |
 | pytest | MIT | Samo razvoj, ne distribuira se |
 | Python | PSF License | Da |
+| **Server (ADR-028, grupa `server`)** – samo na serveru, ne ulazi u desktop paket | | |
+| FastAPI, pydantic, pydantic-core, anyio, annotated-types, annotated-doc, typing-inspection | MIT | Da |
+| Starlette, Uvicorn, click, h11 | BSD-3-Clause | Da |
+| psycopg 3 + psycopg-binary (ugrađeni libpq – PostgreSQL License, OpenSSL – Apache-2.0) | LGPL-3.0 | Da, kao nepromenjena biblioteka; ako se server isporučuje firmi, uz njega idu tekst LGPL-a i izvor/obaveštenje (biblioteka mora moći da se zameni) |
+| PostgreSQL (baza servera) | PostgreSQL License (permisivna) | Da |
+| **Testovi servera (grupa `server-dev`)** – samo razvoj | | |
+| pgembed (PostgreSQL 17 u okruženju projekta) | Apache-2.0 (GitHub; PyPI metapodaci bez licence) | Samo razvoj, ne distribuira se |
+| httpx, httpcore, idna | BSD-3-Clause | Samo razvoj |
+| certifi | MPL-2.0 | Samo razvoj |
 
 THIRD-PARTY-NOTICES.txt je od Faze 5 u svakom Portable paketu i pravi se automatski pri build-u
 (ADR-023). Wheel `sqlcipher3-wheels` ne sadrži tekst licence samog SQLCipher-a (Zetetic LLC,

@@ -1,0 +1,71 @@
+"""Tabele koje postoje samo na serveru (ADR-028): sesije, uređaji, jednokratni kodovi.
+
+Odvojena ``MetaData`` – lokalna (SQLite) baza ih nema i Alembic lokalne baze ih ne vidi. Strani
+ključevi ka zajedničkim tabelama (``users``, ``tenants``) dodaju se u serverskoj migraciji.
+Tajne (token sesije, token uređaja, kodovi) čuvaju se samo kao SHA-256 heš.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, Index, String, Uuid
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from reklamacije.infrastructure.database.models import new_id, utcnow
+
+
+class ServerBase(DeclarativeBase):
+    pass
+
+
+class ServerDevice(ServerBase):
+    """Računar (kasnije i telefon) firme koji sme da se poveže sa serverom."""
+
+    __tablename__ = "server_devices"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    name: Mapped[str] = mapped_column(String(200))
+    os: Mapped[str] = mapped_column(String(100), default="")
+    app_version: Mapped[str] = mapped_column(String(40), default="")
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active / revoked
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    registered_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    __table_args__ = (Index("ix_server_devices_tenant", "tenant_id"),)
+
+
+class OneTimeCode(ServerBase):
+    """Jednokratni kod: ``device`` – registracija uređaja; ``invite`` – prvi administrator firme."""
+
+    __tablename__ = "one_time_codes"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(10))
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    role_code: Mapped[str | None] = mapped_column(String(40))
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    used_device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class ApiSession(ServerBase):
+    """Prijava preko API-ja: token ima rok i može se opozvati (odjava, opoziv uređaja, deaktivacija)."""
+
+    __tablename__ = "api_sessions"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_api_sessions_user", "user_id"), Index("ix_api_sessions_device", "device_id"))

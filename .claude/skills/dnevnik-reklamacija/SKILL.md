@@ -174,6 +174,13 @@ THIRD-PARTY-NOTICES.
 5. Portable za svih 5 platformi – **završeno** (izveštaj: `docs/architecture/FAZA-5-IZVESTAJ.md`); Windows na CI virtuelnim mašinama, a vlasnik ga je ručno proverio na fizičkom Windows 11 ARM64 (07.12.2026); macOS Intel pod Rosetta 2.
 6. Završna provera – **urađeno** (izveštaj: `docs/architecture/FAZA-6-IZVESTAJ.md`; tehnički izveštaj i
    poznata ograničenja: `docs/architecture/TEHNICKI-IZVESTAJ.md`; korisničko uputstvo: `docs/KORISNICKO-UPUTSTVO.md`).
+7. Server i više računara (ADR-028, posle Faze 6 po redosledu vlasnika: server → online
+   nadogradnja → priprema za stvarni rad) – plan `docs/architecture/FAZA-7-PLAN-SERVER.md`, izveštaj
+   `docs/architecture/FAZA-7-IZVESTAJ.md`; podfaze 7.2–7.6, posle svake čekanje na vlasnika.
+   Server: `apps/server` (FastAPI), `infrastructure/server_db` (PostgreSQL, sopstvena Alembic grana
+   `s0001…`, RLS po `tenant_id` preko `app.tenant_id`, uloga `dnevnik_app`), `core/services/server_access.py`.
+   Grupe `server`/`server-dev` nisu podrazumevane (`uv sync --group server --group server-dev`);
+   testovi servera `tests/server` traže isključen sandbox (pgembed pokreće PostgreSQL).
 Posle svake faze: izveštaj o urađenom, neurađenom, problemima – i čekanje na vlasnika.
 
 Odobreno 06.12.2026: ADR-002 (struktura), ADR-006 (SQLCipher baza + zasebna SQLCipher baza

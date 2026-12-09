@@ -413,3 +413,22 @@ online nadogradnju sa GitHub-a „tek kada je finalno sve“, i privremeni reset
   imenima starije od 10 minuta (mlađe ne dira – nadogradnja može biti u toku).
 - **Zaključan ekran (09.12.2026, zahtev vlasnika)**: „Prekid“ u prozoru za lozinku zatvara program
   (zatvara otvorene prozore, odjavljuje korisnika) umesto povratka na prijavu.
+
+## ADR-028 Server i rad na više računara – P (10.12.2026, odobrio vlasnik)
+Plan i obrazloženje: `docs/architecture/FAZA-7-PLAN-SERVER.md`. Odobreno:
+- **FastAPI + PostgreSQL (RLS)** na serveru, isti `core/services` kao lokalno; serverski paketi u
+  posebnoj grupi `server` (FastAPI, Uvicorn, psycopg 3 – LGPL-3.0, koristi se nepromenjen kao
+  biblioteka samo na serveru, ne ulazi u desktop paket); `server-dev` za testove (`pgembed` –
+  PostgreSQL 17 u okruženju projekta, Apache-2.0, mali projekat – samo testovi sa izmišljenim
+  podacima; `httpx` za FastAPI TestClient). Grupe nisu podrazumevane: `uv sync --group server
+  --group server-dev`; desktop paketi za 5 platformi se ne menjaju.
+- **Desktop online-first**: svaki upis ide na server i „sačuvano“ tek posle potvrde servera; broj
+  reklamacije dodeljuje server; šifrovana lokalna kopija za pregled; bez veze **samo pregled**
+  (vlasnik: „treba da ima konstantnu vezu sa serverom, ako nema – samo pregled“). Pun offline unos –
+  ne u ovoj fazi.
+- Server verovatno na **računaru u firmi**; operativni sistem tog računara bira se pre podfaze 7.6.
+- Organizacija rada: prodavnice samo B2C (opseg korisnika = prodavnica), B2B po pravnom licu; jedan
+  računar po prodavnici.
+- Desktop → server: standardni `urllib` + `truststore` (MIT, čist Python) – uvodi se u podfazi 7.4.
+- **MFA kasnije**; lokalni režim bez servera **ostaje**.
+- Podfaze 7.2–7.6, posle svake izveštaj i čekanje na vlasnika.

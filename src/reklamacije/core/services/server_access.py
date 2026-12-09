@@ -1,0 +1,261 @@
+"""Pristup serveru (ADR-028): pozivi za firmu, uređaji, prijava tokenom, opoziv.
+
+Radi preko **sistemske** veze sa bazom (prijava i uređaji se proveravaju pre nego što je poznata
+firma korisnika). Tajne – token sesije, token uređaja, jednokratni kodovi – vraćaju se korisniku
+samo jednom, a u bazi se čuva samo njihov SHA-256 heš.
+
+Pravila:
+* Korisnik firme se prijavljuje samo sa **registrovanog, aktivnog uređaja svoje firme**; firma
+  prijave je firma uređaja. Vlasnik platforme se prijavljuje bez uređaja i bez firme.
+* Uređaj se registruje jednokratnim kodom koji izda administrator firme (važi 24 h). Prvi uređaj i
+  prvog administratora firme pravi poziv vlasnika platforme (važi 7 dana).
+* Opoziv uređaja odmah poništava sve njegove sesije na serveru; lokalna kopija na tom računaru se
+  zaključava pri sledećem povezivanju (podfaza 7.5).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import exists, select, update
+
+from reklamacije.core.errors import AuthenticationError, ConflictError, NotFound, PermissionDenied, ValidationError
+from reklamacije.core.security.permissions import Action, AuthContext, Role
+from reklamacije.core.services import audit
+from reklamacije.core.services.auth import AuthService
+from reklamacije.core.services.base import ServiceBase
+from reklamacije.core.services.platform import _validate_username
+from reklamacije.infrastructure.database.models import Tenant, TenantUser, User
+from reklamacije.infrastructure.security.passwords import hash_password
+from reklamacije.infrastructure.server_db.models import ApiSession, OneTimeCode, ServerDevice
+
+SESSION_TTL = timedelta(hours=12)
+DEVICE_CODE_TTL = timedelta(hours=24)
+INVITE_TTL = timedelta(days=7)
+# Kod se kuca ručno: bez slova i cifara koje se lako pomešaju (0/O, 1/I/L)
+_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def _hash(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def _new_code() -> str:
+    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(12))
+    return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
+
+
+def _norm_code(code: str) -> str:
+    raw = "".join(ch for ch in code.upper() if ch.isalnum())
+    return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    from datetime import UTC
+
+    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+@dataclass(frozen=True)
+class DeviceInfo:
+    name: str
+    os: str = ""
+    app_version: str = ""
+
+    def validated(self) -> DeviceInfo:
+        name = self.name.strip()
+        if not name:
+            raise ValidationError("Naziv uređaja je obavezan (npr. „Prodavnica 1 – kasa“).")
+        return DeviceInfo(name[:200], self.os.strip()[:100], self.app_version.strip()[:40])
+
+
+@dataclass(frozen=True)
+class Registration:
+    device_id: uuid.UUID
+    device_token: str          # čuva ga program na uređaju (šifrovano); prikazuje se samo jednom
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
+class LoginResult:
+    token: str
+    expires_at: datetime
+    user_id: uuid.UUID
+    tenant_id: uuid.UUID | None
+
+
+class ServerAccessService(ServiceBase):
+    # ------------------------------------------------------------------ jednokratni kodovi
+    def _issue(self, s, *, tenant_id: uuid.UUID, kind: str, created_by: uuid.UUID,  # noqa: ANN001
+               ttl: timedelta, role: Role | None = None) -> str:
+        code = _new_code()
+        s.add(OneTimeCode(tenant_id=tenant_id, kind=kind, code_hash=_hash(code), created_by=created_by,
+                          created_at=self.clock(), expires_at=self.clock() + ttl,
+                          role_code=role.value if role else None))
+        return code
+
+    def _use(self, s, code: str, kind: str) -> OneTimeCode:  # noqa: ANN001
+        row = s.scalar(select(OneTimeCode).where(OneTimeCode.code_hash == _hash(_norm_code(code)),
+                                                 OneTimeCode.kind == kind).with_for_update())
+        expires = _aware(row.expires_at) if row else None
+        if row is None or row.used_at is not None or expires is None or expires <= self.clock():
+            raise AuthenticationError("Kod nije ispravan, već je iskorišćen ili je istekao.")
+        tenant = s.get(Tenant, row.tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise PermissionDenied("Firma nije aktivna.")
+        row.used_at = self.clock()
+        return row
+
+    def _new_device(self, s, tenant_id: uuid.UUID, info: DeviceInfo,  # noqa: ANN001
+                    by: uuid.UUID | None) -> tuple[ServerDevice, str]:
+        token = secrets.token_urlsafe(32)
+        d = ServerDevice(tenant_id=tenant_id, name=info.name, os=info.os, app_version=info.app_version,
+                         secret_hash=_hash(token), registered_at=self.clock(), registered_by=by)
+        s.add(d)
+        s.flush()
+        return d, token
+
+    def create_invite(self, ctx: AuthContext, tenant_id: uuid.UUID) -> str:
+        """Vlasnik platforme: poziv za prvog administratora firme (i njen prvi uređaj)."""
+        if not ctx.is_platform_owner:
+            raise PermissionDenied("Poziv za firmu izdaje samo vlasnik platforme.")
+        with self.store.session() as s, s.begin():
+            if s.get(Tenant, tenant_id) is None:
+                raise NotFound("Firma nije pronađena.")
+            code = self._issue(s, tenant_id=tenant_id, kind="invite", created_by=ctx.user_id,
+                               ttl=INVITE_TTL, role=Role.TENANT_ADMIN)
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tenant_id,
+                         action="server.poziv_izdat", object_type="tenant", object_id=tenant_id)
+        return code
+
+    def accept_invite(self, code: str, username: str, display_name: str, password: str,
+                      device: DeviceInfo) -> Registration:
+        """Sa računara firme: pravi administratora firme i registruje taj računar."""
+        info = device.validated()
+        self.check_password(password)
+        uname = _validate_username(username)
+        with self.store.session() as s, s.begin():
+            row = self._use(s, code, "invite")
+            if s.scalar(select(exists().where(User.username == uname))):
+                raise ConflictError("Korisničko ime je zauzeto.")
+            u = User(username=uname, display_name=display_name.strip() or uname,
+                     password_hash=hash_password(password))
+            s.add(u)
+            s.flush()
+            s.add(TenantUser(tenant_id=row.tenant_id, user_id=u.id, role_code=row.role_code or Role.TENANT_ADMIN,
+                             created_by=row.created_by))
+            d, token = self._new_device(s, row.tenant_id, info, u.id)
+            row.used_device_id = d.id
+            audit.record(s, self.clock(), user_id=u.id, tenant_id=row.tenant_id, action="server.poziv_prihvacen",
+                         object_type="user", object_id=u.id, details={"uredjaj": str(d.id)})
+            return Registration(d.id, token, row.tenant_id, u.id)
+
+    # ------------------------------------------------------------------ uređaji
+    def create_device_code(self, ctx: AuthContext) -> str:
+        tid = self._tenant_admin(ctx)
+        with self.store.session() as s, s.begin():
+            code = self._issue(s, tenant_id=tid, kind="device", created_by=ctx.user_id, ttl=DEVICE_CODE_TTL)
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="server.kod_uredjaja",
+                         object_type="tenant", object_id=tid)
+        return code
+
+    def register_device(self, code: str, device: DeviceInfo) -> Registration:
+        info = device.validated()
+        with self.store.session() as s, s.begin():
+            row = self._use(s, code, "device")
+            d, token = self._new_device(s, row.tenant_id, info, row.created_by)
+            row.used_device_id = d.id
+            audit.record(s, self.clock(), user_id=row.created_by, tenant_id=row.tenant_id,
+                         action="server.uredjaj_registrovan", object_type="device", object_id=d.id)
+            return Registration(d.id, token, row.tenant_id)
+
+    def list_devices(self, ctx: AuthContext) -> list[ServerDevice]:
+        tid = self._tenant_admin(ctx)
+        with self.store.session() as s:
+            return list(s.scalars(select(ServerDevice).where(ServerDevice.tenant_id == tid)
+                                  .order_by(ServerDevice.registered_at)))
+
+    def revoke_device(self, ctx: AuthContext, device_id: uuid.UUID) -> None:
+        tid = self._tenant_admin(ctx)
+        now = self.clock()
+        with self.store.session() as s, s.begin():
+            d = s.get(ServerDevice, device_id)
+            if d is None or d.tenant_id != tid:
+                raise NotFound("Uređaj nije pronađen.")
+            if d.status == "revoked":
+                return
+            d.status, d.revoked_at, d.revoked_by = "revoked", now, ctx.user_id
+            s.execute(update(ApiSession).where(ApiSession.device_id == d.id, ApiSession.revoked_at.is_(None))
+                      .values(revoked_at=now))
+            audit.record(s, now, user_id=ctx.user_id, tenant_id=tid, action="server.uredjaj_opozvan",
+                         object_type="device", object_id=d.id)
+
+    def _tenant_admin(self, ctx: AuthContext) -> uuid.UUID:
+        if ctx.tenant_id is None or not ctx.can(Action.MANAGE_ORG):
+            raise PermissionDenied("Uređajima upravlja administrator firme.")
+        return ctx.tenant_id
+
+    # ------------------------------------------------------------------ prijava i sesije
+    def login(self, username: str, password: str, device_token: str | None) -> LoginResult:
+        auth = AuthService(self.store, self.clock)
+        user_id = auth.login(username, password)  # brojač neuspeha, zaključavanje naloga, evidencija
+        now = self.clock()
+        with self.store.session() as s, s.begin():
+            u = s.get(User, user_id)
+            assert u is not None
+            device: ServerDevice | None = None
+            if device_token:
+                device = s.scalar(select(ServerDevice).where(ServerDevice.secret_hash == _hash(device_token)))
+                if device is None or device.status != "active":
+                    raise AuthenticationError("Ovaj računar nije registrovan na serveru ili mu je pristup opozvan.")
+            if device is None and not u.is_platform_owner:
+                raise AuthenticationError("Prijava je moguća samo sa računara registrovanog na serveru.")
+            tenant_id = device.tenant_id if device else None
+            if tenant_id is not None:
+                member = s.scalar(select(exists().where(TenantUser.tenant_id == tenant_id,
+                                                        TenantUser.user_id == user_id,
+                                                        TenantUser.is_active.is_(True))))
+                if not member:
+                    raise PermissionDenied("Nemate nalog u firmi kojoj pripada ovaj računar.")
+                tenant = s.get(Tenant, tenant_id)
+                if tenant is None or tenant.status != "active":
+                    raise PermissionDenied("Firma nije aktivna.")
+                assert device is not None
+                device.last_seen_at = now
+            token = secrets.token_urlsafe(32)
+            s.add(ApiSession(token_hash=_hash(token), user_id=user_id, tenant_id=tenant_id,
+                             device_id=device.id if device else None, created_at=now,
+                             expires_at=now + SESSION_TTL))
+        return LoginResult(token, now + SESSION_TTL, user_id, tenant_id)
+
+    def authenticate(self, token: str) -> AuthContext:
+        """Token iz zaglavlja zahteva → prava korisnika (ponovo se proveravaju na svaki zahtev)."""
+        now = self.clock()
+        bad = AuthenticationError("Prijava je istekla ili je opozvana. Prijavite se ponovo.")
+        with self.store.session() as s, s.begin():
+            sess = s.scalar(select(ApiSession).where(ApiSession.token_hash == _hash(token)))
+            expires = _aware(sess.expires_at) if sess else None
+            if sess is None or sess.revoked_at is not None or expires is None or expires <= now:
+                raise bad
+            if sess.device_id is not None:
+                d = s.get(ServerDevice, sess.device_id)
+                if d is None or d.status != "active":
+                    raise bad
+                d.last_seen_at = now
+            sess.last_used_at = now
+            user_id, tenant_id = sess.user_id, sess.tenant_id
+        return AuthService(self.store, self.clock).context(user_id, tenant_id)
+
+    def logout(self, token: str) -> None:
+        with self.store.session() as s, s.begin():
+            sess = s.scalar(select(ApiSession).where(ApiSession.token_hash == _hash(token)))
+            if sess is None or sess.revoked_at is not None:
+                return
+            sess.revoked_at = self.clock()
+            audit.record(s, self.clock(), user_id=sess.user_id, tenant_id=sess.tenant_id, action="odjava",
+                         object_type="user", object_id=sess.user_id)
