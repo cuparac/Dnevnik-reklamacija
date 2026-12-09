@@ -93,17 +93,17 @@ privremenog foldera u testu GUI provere – ispravljeno; (b) pyright/Node.js na 
 - Nadogradnja: podaci napravljeni kodom iz Faze 3 otvoreni trenutnim kodom (migracija 0001 → 0002,
   kopija pre migracije, svi podaci ispravni) – na macOS ARM64.
 - **Windows 11 ARM64 – fizički računar vlasnika** (paket CI #3, 07.12.2026): ručna provera po spisku
-  `docs/testiranje/WINDOWS-RUCNA-PROVERA.md` – radi (ćirilica u dokumentima nije probana).
+  `docs/testiranje/WINDOWS-RUCNA-PROVERA.md` – radi (ćirilica u dokumentima probana 10.12.2026 – radi).
   Windows x64 i x86 i dalje samo na CI virtuelnim mašinama.
 - Izmene ADR-025 (migracija 0002 → 0003): testovi na macOS ARM64; ručna provera vlasnika na
-  Windows 11 ARM64 (08.12.2026, stavke I1–I8) – radi; ćirilica u dokumentima (I9) i dalje nije probana.
+  Windows 11 ARM64 (08.12.2026, stavke I1–I8) – radi; ćirilica u dokumentima (I9/E4) – radi (10.12.2026).
 - Izmene ADR-026 (migracija 0003 → 0004, više serijskih brojeva, uvoz partnera): testovi na macOS
   ARM64; ručna provera vlasnika na Windows 11 ARM64 (09.12.2026, I10–I18) – radi.
 - Nadogradnja iz ZIP-a (ADR-027): zamrznut paket na macOS ARM64 i u CI-ju na Windows paketima
-  (`check_update.py`); ručno na Windows 11 ARM64 (09.12.2026): nadogradnja, odbijanje paketa za drugu
-  platformu i reset za probu rade (J1, J3–J6); brisanje privremenog foldera posle nadogradnje (J2),
-  vraćanje obrisanog artikla (I19, I21) i „Prekid“ na zaključanom ekranu (I20) ispravljeni posle te
-  provere – **čekaju ponovnu probu**. Ćirilica u dokumentima (E4) na Windows-u nije probana.
+  (`check_update.py`); ručno na Windows 11 ARM64 (09.–10.12.2026): nadogradnja bez gubitka podataka,
+  brisanje privremenog i starog foldera, odbijanje paketa za drugu platformu, reset za probu (J1–J6),
+  obrisani artikli i vraćanje (I19, I19a, I21), „Prekid“ na zaključanom ekranu (I20) i ćirilica u
+  dokumentima (E4) – radi. Windows x64 i x86 i dalje samo na CI virtuelnim mašinama.
   Aktuelni spisak: `docs/testiranje/WINDOWS-RUCNA-PROVERA.md`.
 
 ## 4a. Minimalne verzije sistema (od Faze 4)

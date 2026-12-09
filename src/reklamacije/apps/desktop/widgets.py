@@ -268,13 +268,17 @@ class Form:
         return lbl
 
     def text(self, key: str, label: str, value: str = "", *, required: bool = False, multiline: bool = False,
-             hint: str = "", width: int = 220, password: bool = False, readonly: bool = False) -> wx.TextCtrl:
+             hint: str = "", width: int = 220, password: bool = False, readonly: bool = False,
+             on_enter: Callable[[], None] | None = None) -> wx.TextCtrl:
+        """``on_enter``: Enter u polju poziva ovu radnju umesto podrazumevanog dugmeta (potvrde) prozora."""
         style = (wx.TE_MULTILINE if multiline else 0) | (wx.TE_PASSWORD if password else 0) | \
-            (wx.TE_READONLY if readonly else 0)
+            (wx.TE_READONLY if readonly else 0) | (wx.TE_PROCESS_ENTER if on_enter else 0)
         ctrl = wx.TextCtrl(self.parent, value=value, style=style,
                            size=wx.Size(width, 64 if multiline else -1))
         if hint:
             ctrl.SetHint(hint)
+        if on_enter is not None:
+            ctrl.Bind(wx.EVT_TEXT_ENTER, lambda _e: on_enter())
         self._add(key, label, ctrl, required)
         return ctrl
 

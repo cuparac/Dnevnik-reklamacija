@@ -97,10 +97,17 @@ class LoginDialog(FormDialog):
         self.state = state
         self.user_id: uuid.UUID | None = None
         f = self.form
-        user = f.text("username", _("Korisničko ime"), username, required=True, readonly=locked_user)
+        # Enter u korisničkom imenu prelazi na lozinku; prijava tek Enter-om u polju „Lozinka“
+        user = f.text("username", _("Korisničko ime"), username, required=True, readonly=locked_user,
+                      on_enter=self._to_password)
         pwd = f.text("password", _("Lozinka"), required=True, password=True)
         self.finish(_("Prijavi se"), note=_("Lokalni režim – podaci su na ovom računaru."))
         (pwd if username else user).SetFocus()
+        self._user, self._pwd = user, pwd
+
+    def _to_password(self) -> None:
+        self._pwd.SetFocus()
+        self._pwd.SelectAll()
 
     def submit(self) -> bool:
         self.user_id = self.state.auth.login(self.form.get("username"), self.form.get("password"))

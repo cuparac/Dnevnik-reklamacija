@@ -56,7 +56,8 @@ prodavnice. U **Korisnici** dodajte radnike.
 
 ## 3. Prijava, zaključavanje, korisnici
 
-- Svako radi pod svojim korisničkim imenom. Posle 5 pogrešnih lozinki nalog se zaključava
+- Svako radi pod svojim korisničkim imenom. Pri prijavi Enter u polju „Korisničko ime“ prelazi na
+  lozinku, a Enter u polju „Lozinka“ prijavljuje. Posle 5 pogrešnih lozinki nalog se zaključava
   na 15 minuta.
 - Program se sam zaključava posle neaktivnosti (podrazumevano 10 minuta; Podešavanja). Za
   nastavak unesite lozinku; **Prekid** zatvara program (podaci su sačuvani). Odmah zaključavanje: Podešavanja → Bezbednost → **Zaključaj
