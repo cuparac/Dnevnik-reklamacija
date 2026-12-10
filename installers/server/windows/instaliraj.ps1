@@ -119,6 +119,8 @@ if (-not (Test-Path "$podaci\sertifikati\server.crt")) {
         $unos = Read-Host "Adrese [$($predlog -join ' ')]"
         $Adrese = if ($unos.Trim()) { $unos.Trim() -split '\s+' } else { $predlog }
     }
+    # -Adrese a,b preko powershell -File stiže kao jedan tekst – deli se po zarezu i razmaku
+    $Adrese = @($Adrese | ForEach-Object { $_ -split '[,;\s]+' } | Where-Object { $_ })
     $argumenti = @('sertifikat')
     foreach ($a in $Adrese) { $argumenti += @('--ime', $a) }
     Server $argumenti

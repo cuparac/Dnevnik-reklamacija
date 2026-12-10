@@ -311,6 +311,15 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
 - Povezivanje računara sa otiskom kroz ceo prozor „Sa serverom firme…“ klikom (proverena funkcija
   `connect` i prozor otiska).
 
+### CI run #1 posla `server` (10.12.2026) – oba dela pala, ispravljeno
+- **Linux**: `uv sync` je pokušao da gradi wxPython (nema paket za Linux) → CI sada instalira samo
+  grupe `server`, `server-dev`, `dev` (kod iz `src`); na Linux-u se ne pokreću 2 testa sa lokalnom
+  bazom računara (SQLCipher); `truststore` dodat u `server-dev` (ista verzija) za test HTTPS klijenta.
+- **Windows**: exe, instalacija, PostgreSQL, zadatak u Planeru i log servera su radili; `-Adrese a,b`
+  preko `powershell -File` stiglo je kao jedan tekst, pa je sertifikat napravljen za ime
+  „localhost,127.0.0.1“. Ispravka: `sertifikat` deli adrese po zarezu/razmaku i strogo proverava ime
+  (slova, cifre, crtica, tačka); `instaliraj.ps1` takođe deli adrese.
+
 ### Ograničenja (za kasnije)
 - Windows server samo x64 (`psycopg-binary` nema Windows ARM64).
 - Kopije ostaju na istom računaru; prenos van računara je na firmi (uputstvo).

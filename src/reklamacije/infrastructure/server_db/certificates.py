@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -45,18 +46,28 @@ def _key_pem(key: ec.EllipticCurvePrivateKey) -> bytes:
                              serialization.NoEncryption())
 
 
+_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
+
+
+def split_names(names: list[str]) -> list[str]:
+    """Adrese mogu biti navedene i zajedno, razdvojene zarezom ili razmakom („a.rs, 10.0.0.5“)."""
+    return [n for raw in names for n in re.split(r"[,;\s]+", raw) if n]
+
+
 def _san(names: list[str]) -> x509.SubjectAlternativeName:
     entries: list[x509.GeneralName] = []
-    for raw in names:
-        name = raw.strip()
-        if not name:
-            continue
+    for name in split_names(names):
         try:
             entries.append(x509.IPAddress(ipaddress.ip_address(name)))
+            continue
         except ValueError:
-            if "/" in name or " " in name or ":" in name:
-                raise CertificateError(f"Adresa „{name}“ nije ispravno ime računara ni IP adresa.") from None
-            entries.append(x509.DNSName(name.lower()))
+            pass
+        host = name.lower().rstrip(".")
+        if len(host) > 253 or not all(_LABEL.match(label) for label in host.split(".")):
+            raise CertificateError(f"Adresa „{name}“ nije ispravno ime računara ni IP adresa "
+                                   "(dozvoljena su slova a–z, cifre, crtica i tačka).")
+        if x509.DNSName(host) not in entries:
+            entries.append(x509.DNSName(host))
     if not entries:
         raise CertificateError("Navedite bar jednu adresu servera (ime računara ili IP adresu).")
     return x509.SubjectAlternativeName(entries)

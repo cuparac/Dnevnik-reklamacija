@@ -37,10 +37,11 @@ server = [
     "psycopg[binary]==3.3.10",
     "cryptography==51.0.1",
 ]
-# Testovi servera: PostgreSQL u okruženju projekta (pgembed) i TestClient (httpx).
+# Testovi servera: PostgreSQL u okruženju projekta (pgembed), TestClient (httpx) i HTTPS klijent (truststore).
 server-dev = [
     "pgembed==0.2.0",
     "httpx==0.29.0",
+    "truststore==0.10.5",  # testovi HTTPS veze programa na računaru (bez desktop paketa, npr. Linux CI)
 ]
 
 [tool.uv]

@@ -9,16 +9,22 @@ jobs:
   linux:
     name: Linux (Docker Compose)
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: src  # projekat se ne instalira (bez desktop paketa), kod se čita iz src
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@v7
+      # samo serverski paketi: wxPython nema paket za Linux, a server ga ne koristi (ADR-030)
       - name: Zavisnosti servera (zaključane verzije)
-        run: uv sync --locked --group server --group server-dev
+        run: uv sync --locked --only-group server --only-group server-dev --only-group dev
+      # bez dva testa koji koriste lokalnu bazu računara (SQLCipher) – oni idu na macOS-u/Windows-u
       - name: Testovi servera na Linux-u (PostgreSQL iz pgembed)
-        run: uv run --no-sync pytest -q tests/server
+        run: >-
+          uv run --no-sync pytest -q tests/server
+          --ignore tests/server/test_desktop_server_mode.py --ignore tests/server/test_server_migration.py
       - name: Paket za Docker Compose
         run: uv run --no-sync python installers/server/build_server.py --linux
       - name: Instalacija po uputstvu (bez pitanja)

@@ -49,6 +49,17 @@ def test_certificate_folder_and_renewal(tmp_path):
         certificates.create(tmp_path / "x", ["  "])
     with pytest.raises(certificates.CertificateError):
         certificates.create(tmp_path / "y", ["https://server/putanja"])
+    for bad in ("server_firma", "-server.rs", "server..rs", "šef.rs"):
+        with pytest.raises(certificates.CertificateError):
+            certificates.create(tmp_path / "z", [bad])
+    # adrese zajedno (zarez/razmak, npr. „-Adrese a,b“ iz PowerShell-a) postaju posebna imena
+    from cryptography import x509
+
+    certificates.create(folder, ["Server.Firma.rs,10.0.0.5", "lokal  server.firma.rs"])
+    cert = x509.load_pem_x509_certificates((folder / "server.crt").read_bytes())[0]
+    san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    assert san.get_values_for_type(x509.DNSName) == ["server.firma.rs", "lokal"]
+    assert [str(i) for i in san.get_values_for_type(x509.IPAddress)] == ["10.0.0.5"]
 
 
 def test_https_with_firm_certificate_and_fingerprint(server_db, tmp_path):

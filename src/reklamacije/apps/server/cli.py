@@ -113,7 +113,9 @@ def cmd_certificate(args: argparse.Namespace) -> int:
     except CertificateError as exc:
         print(exc)
         return 1
-    print(f"Sertifikat servera je napravljen u {folder} za: {', '.join(args.ime)}\n\n"
+    from reklamacije.infrastructure.server_db.certificates import split_names
+
+    print(f"Sertifikat servera je napravljen u {folder} za: {', '.join(split_names(args.ime))}\n\n"
           f"Otisak sertifikata firme (uporedite ga na računaru pri povezivanju):\n{fp}\n\n"
           "ca.key čuvajte kao ključ priloga (odvojeno, samo za vlasnika). Za novu adresu ili obnovu ponovite\n"
           "komandu – otisak ostaje isti, računari ne traže ništa.")

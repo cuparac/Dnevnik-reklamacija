@@ -280,6 +280,7 @@ server = [
 server-dev = [
     { name = "httpx" },
     { name = "pgembed" },
+    { name = "truststore" },
 ]
 typecheck = [
     { name = "pyright", extra = ["nodejs"] },
@@ -315,6 +316,7 @@ server = [
 server-dev = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "pgembed", specifier = "==0.2.0" },
+    { name = "truststore", specifier = "==0.10.5" },
 ]
 typecheck = [{ name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" }]
 
