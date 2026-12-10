@@ -320,6 +320,15 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
   „localhost,127.0.0.1“. Ispravka: `sertifikat` deli adrese po zarezu/razmaku i strogo proverava ime
   (slova, cifre, crtica, tačka); `instaliraj.ps1` takođe deli adrese.
 
+### CI run #2 posla `server` – Linux prošao ceo; Windows do nadogradnje
+- **Linux**: testovi servera, slika, `instaliraj.sh`, HTTPS sa CA firme (bez CA odbijeno), kopija,
+  restart, `up -d --build` – sve prošlo.
+- **Windows**: HTTPS sa sertifikatom firme i dnevna kopija iz Planera zadataka (kao SYSTEM) – prošlo.
+  Ponovna instalacija (nadogradnja): `icacls … /inheritance:r … /T` je postojećim fajlovima ukinuo
+  nasleđena prava, a `(OI)(CI)` se na fajl ne primenjuje → podešavanja i logovi nečitljivi (EPERM).
+  Ispravka: prava samo na glavnom folderu (bez `/T`), Windows ih sam prenosi; CI posle nadogradnje
+  čita log i kopiju.
+
 ### Ograničenja (za kasnije)
 - Windows server samo x64 (`psycopg-binary` nema Windows ARM64).
 - Kopije ostaju na istom računaru; prenos van računara je na firmi (uputstvo).

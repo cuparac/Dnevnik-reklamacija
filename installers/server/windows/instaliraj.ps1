@@ -47,7 +47,10 @@ Write-Host "PostgreSQL: $PgBin"
 foreach ($f in @($podaci, "$podaci\kljuc", "$podaci\sertifikati", "$podaci\kopije", "$podaci\logovi")) {
     New-Item -ItemType Directory -Force -Path $f | Out-Null
 }
-icacls $podaci /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
+# samo glavni folder (bez /T): Windows sam prenosi prava na sve unutra. Sa /T bi pri nadogradnji
+# postojeći fajlovi izgubili nasleđena prava, a oznake (OI)(CI) se na fajl ne primenjuju – niko ne bi
+# mogao da ih pročita (CI posao server, run #2).
+icacls $podaci /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q | Out-Null
 if ($LASTEXITCODE -ne 0) { Greska 'Dozvole za folder podataka nisu postavljene.' }
 
 # --- zaustavljanje stare verzije (nadogradnja) i kopiranje programa ----------------------------

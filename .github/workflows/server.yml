@@ -107,6 +107,9 @@ jobs:
           powershell -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\srv\DnevnikServer\instaliraj.ps1" -BezVlasnika
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Zdravlje
+          # posle nadogradnje: postojeći fajlovi (log, kopija, podešavanja) i dalje čitljivi administratoru
+          Get-Content "$env:ProgramData\DnevnikServer\logovi\kopije.log" -Tail 3
+          Get-FileHash (Get-ChildItem "$env:ProgramData\DnevnikServer\kopije\*-auto-*.dump" | Select-Object -First 1)
           Get-ScheduledTask -TaskName 'Dnevnik reklamacija*' | Format-Table TaskName, State
       - uses: actions/upload-artifact@v5
         with:
