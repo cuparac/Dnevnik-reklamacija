@@ -432,6 +432,14 @@ Plan i obrazloženje: `docs/architecture/FAZA-7-PLAN-SERVER.md`. Odobreno:
 - Desktop → server: standardni `urllib` + `truststore` (MIT, čist Python) – uvodi se u podfazi 7.4.
 - **MFA kasnije**; lokalni režim bez servera **ostaje**.
 - Podfaze 7.2–7.6, posle svake izveštaj i čekanje na vlasnika.
+- **Tehnička razrada u 7.4** (u okviru odobrenog, bez novih zavisnosti osim `truststore`):
+  dnevnik izmena na serveru (`sync_changes`, popunjavaju ga trigeri; redosled upisa = redosled potvrde
+  transakcija), delta-sinhronizacija po stranama sa nastavkom posle prekida (kursor se upisuje u istoj
+  transakciji kao podaci); lokalna kopija je **posebna šifrovana baza po korisniku**
+  (`ServerKopija/<korisnik>/`) i sadrži samo ono što korisnik sme da vidi (filter po opsegu reklamacija);
+  pri promeni prava kopija se pravi iznova. Prijava bez veze proverava lozinku prema scrypt proveri iz
+  poslednje prijave uz vezu (lozinka se ne čuva). Evidencija aktivnosti se ne kopira (vodi je server).
+  Lokalna baza „samo ovaj računar“ se u serverskom režimu ne otvara i ne menja.
 
 ## ADR-029 Šifrovani prilozi i praznici na serveru – P (10.12.2026, odobrio vlasnik)
 Otvorena pitanja iz izveštaja podfaze 7.3; vlasnik je odobrio preporuke („Da, odobravam“).

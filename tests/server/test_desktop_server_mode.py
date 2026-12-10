@@ -1,0 +1,203 @@
+# pyright: reportMissingImports=false
+# (serverski paketi su u posebnoj grupi – CI za desktop ih ne instalira; vidi ADR-028)
+"""Program u serverskom režimu (7.4): dva računara iste firme preko prave HTTP veze (uvicorn na
+ovom računaru, urllib u programu), lokalna kopija, prekid veze → samo pregled."""
+
+from __future__ import annotations
+
+import socket
+import threading
+import time
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, datetime
+
+import pytest
+import uvicorn
+
+from reklamacije.apps.server.app import create_app
+from reklamacije.core.complaints.enums import ConsumerRequest
+from reklamacije.core.errors import PermissionDenied, ValidationError
+from reklamacije.core.security.permissions import AuthContext, Role
+from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SearchFilter
+from reklamacije.core.services.org import EntityData, StoreData
+from reklamacije.core.services.platform import PlatformService
+from reklamacije.infrastructure.paths import AppPaths
+from reklamacije.infrastructure.remote.connection import ServerConnection
+from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport
+from reklamacije.infrastructure.remote.mode import OFFLINE_WRITE, ServerMode, Status
+from reklamacije.infrastructure.remote.replica import Replica
+from reklamacije.infrastructure.remote.services import SERVICES
+from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
+from .conftest import PASSWORD
+
+
+class LiveServer:
+    def __init__(self, app) -> None:  # noqa: ANN001
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        self.app = app
+        self.url = f"http://127.0.0.1:{self.port}"
+        self._server: uvicorn.Server | None = None
+
+    def start(self) -> None:
+        server = uvicorn.Server(uvicorn.Config(self.app, host="127.0.0.1", port=self.port, log_level="warning",
+                                               access_log=False))
+        self._server = server
+        threading.Thread(target=server.run, daemon=True).start()
+        for _ in range(100):
+            if server.started:
+                return
+            time.sleep(0.05)
+        raise RuntimeError("Server nije pokrenut.")
+
+    def stop(self) -> None:
+        assert self._server is not None
+        self._server.should_exit = True
+        for _ in range(100):
+            if not self._server.started:
+                break
+            time.sleep(0.05)
+        time.sleep(0.2)
+
+
+@pytest.fixture
+def live(server_db) -> Iterator[LiveServer]:
+    PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik Platforme", PASSWORD)
+    srv = LiveServer(create_app(server_db.system, server_db.data))
+    srv.start()
+    try:
+        yield srv
+    finally:
+        srv.stop()
+
+
+@dataclass
+class Computer:
+    """Jedan računar firme: veza, lokalna kopija, servisi kao u programu."""
+    conn: ServerConnection
+    replica: Replica
+    mode: ServerMode
+    device_token: str
+
+    @property
+    def ctx(self) -> AuthContext:
+        return self.mode.ctx
+
+    def replica_rows(self):  # noqa: ANN201 – reklamacije iz lokalne kopije (bez servera)
+        return self.mode.local["complaints"].rows(self.ctx, SearchFilter())
+
+    def __getattr__(self, name: str):  # noqa: ANN204 – servisi programa (proxy)
+        return self.mode.proxies[name]
+
+
+def computer(url: str, tmp_path, token: str, username: str) -> Computer:
+    conn = ServerConnection(HttpTransport(url))
+    ctx = conn.login(username, PASSWORD, token)
+    replica = Replica(AppPaths(tmp_path / uuid.uuid4().hex), MemoryKeyStore())
+    replica.open()
+    replica.remember_login(PASSWORD, ctx)
+    local = {name: cls(replica.store) for name, cls in SERVICES.items()}
+    return Computer(conn, replica, ServerMode(conn, replica, local, ctx, online=True), token)
+
+
+def first_admin(live: LiveServer, tmp_path) -> Computer:
+    owner = ServerConnection(HttpTransport(live.url))
+    owner.login("vlasnik", PASSWORD, "")
+    firm = owner.transport.request("POST", "/api/v1/platforma/firme", {"naziv": "Firma A"}, owner.token)[1]
+    assert isinstance(firm, dict)
+    code = owner.transport.request("POST", f"/api/v1/platforma/firme/{firm['id']}/poziv", None, owner.token)[1]
+    assert isinstance(code, dict)
+    reg = ServerConnection(HttpTransport(live.url)).accept_invite(code["kod"], "admin", "Admin", PASSWORD, "Kancelarija")
+    return computer(live.url, tmp_path, reg.device_token, "admin")
+
+
+def b2c(pc: Computer, store, data: bytes | None = None):
+    return pc.complaints.create_b2c(pc.ctx, B2CInput(
+        store_id=store, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
+        received_at=datetime(2026, 12, 9, 10), purchase_date=date(2026, 11, 20), proof_of_purchase="Račun 1",
+        consumer_request=ConsumerRequest.OPRAVKA, defect_description="Ne radi.", items=[ItemInput(name="Usisivač")],
+        attachments=[AttachmentInput(filename="racun.pdf", data=data)] if data else []))
+
+
+def test_two_computers_same_firm_then_offline_view_only(live, tmp_path):
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", pib="123456789",
+                                                           maticni_broj="12345678", city="Beograd"))
+    p1 = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    p2 = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Novi Sad", code="P2"))
+    r1 = b2c(a, p1, data=b"%PDF-1.4 racun")
+    # drugi računar: kod izdaje administrator, prodavac sa opsegom jedne prodavnice
+    code = a.conn.create_device_code()
+    reg = ServerConnection(HttpTransport(live.url)).register_device(code, "Prodavnica Novi Sad – kasa")
+    op_id = a.users.create_user(a.ctx, "prodavac", "Prodavac NS", PASSWORD, Role.OPERATOR)
+    _set_store_scope(a, op_id, p2, entity)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    # isti podaci, broj dodeljuje server (po prodavnici)
+    assert b2c(b, p2).number == "1"
+    assert b2c(a, p1).number == "2"
+    with pytest.raises(PermissionDenied):
+        b2c(b, p1)  # van opsega prodavca – odbija server
+    assert len(a.conn.devices()) == 2
+    # lokalne kopije: administrator vidi sve, prodavac samo svoju prodavnicu
+    assert a.mode.sync() is not None and b.mode.sync() is not None
+    rows_a, total_a = a.replica_rows()
+    assert total_a == 3
+    _rows_b, total_b = b.replica_rows()
+    assert total_b == 1
+    assert a.replica.store.attachments is not None and len(a.replica.store.attachments.ids()) == 1
+    assert b.replica.store.attachments is not None and len(b.replica.store.attachments.ids()) == 0
+    # prekid veze: pregled iz kopije radi, izmena se odbija i ništa se ne upisuje
+    live.stop()
+    got = a.complaints.get(a.ctx, r1.complaint_id)
+    assert a.mode.status is Status.OFFLINE and got["complaint"].number == 1
+    assert a.complaints.open_attachment(a.ctx, got["documents"][0].id) == ("racun.pdf", b"%PDF-1.4 racun")
+    with pytest.raises(ValidationError, match="samo pregled"):
+        b2c(a, p1)
+    assert a.replica_rows()[1] == 3
+    # veza se vraća
+    live.start()
+    assert a.mode.try_reconnect() and a.mode.online
+    assert b2c(a, p1).number == "3"
+    a.mode.sync()
+    assert a.replica_rows()[1] == 4 and a.mode.status is Status.ONLINE
+
+
+def _set_store_scope(pc: Computer, user_id, store_id, entity_id) -> None:  # noqa: ANN001
+    from reklamacije.core.security.permissions import Scope
+
+    pc.users.set_scopes(pc.ctx, user_id, [Scope(business_entity_id=entity_id, store_id=store_id, module="B2C")])
+
+
+def test_sync_resumes_after_interruption_and_offline_login(live, tmp_path):
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", pib="123456789",
+                                                           maticni_broj="12345678", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    for _ in range(3):
+        b2c(a, store)
+    calls = {"n": 0}
+    real = a.conn.changes
+
+    def flaky(since: int, limit: int = 500):  # noqa: ANN202
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise ConnectionLost("prekid")
+        return real(since, limit)
+
+    a.conn.changes = flaky  # type: ignore[method-assign]
+    with pytest.raises(ConnectionLost):
+        a.replica.sync(a.conn, a.ctx, page_size=5)
+    kept = a.replica.cursor
+    assert kept > 0  # primljeni delovi su sačuvani
+    a.conn.changes = real  # type: ignore[method-assign]
+    a.replica.sync(a.conn, a.ctx, page_size=5)
+    assert a.replica.cursor > kept and a.replica_rows()[1] == 3
+    # prijava bez veze: samo istom lozinkom; lozinka se ne čuva (samo heš)
+    assert a.replica.offline_context("pogresna") is None
+    ctx = a.replica.offline_context(PASSWORD)
+    assert ctx is not None and ctx.user_id == a.ctx.user_id
+    assert PASSWORD not in (a.replica.meta("server_provera_lozinke") or "")

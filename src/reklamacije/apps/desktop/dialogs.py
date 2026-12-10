@@ -147,7 +147,7 @@ def unlock(parent: wx.Window | None, state: AppState) -> bool:
         if not ok:
             return False
         try:
-            state.session.unlock(state.auth, state.username, pwd, state.clock())
+            state.session.unlock(state.authenticator, state.username, pwd, state.clock())
             return True
         except AuthenticationError as exc:
             wx.MessageBox(str(exc), _("Otključavanje"), wx.OK | wx.ICON_ERROR, _win(parent))

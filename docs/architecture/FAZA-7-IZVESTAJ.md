@@ -136,3 +136,58 @@ Plan i odluke: `FAZA-7-PLAN-SERVER.md`, ADR-028.
   (prvi administrator) koristi opšte pravilo servera.
 - Pozivi servisa su jedan po jedan (bez paketnog slanja); dovoljno za rad jednog računara po prodavnici,
   meri se u 7.4.
+
+## Podfaza 7.4 – program na računaru radi sa serverom (10.12.2026)
+
+### Urađeno
+- **Prvo pokretanje**: izbor „Samo na ovom računaru“ (kao do sada) ili „Sa serverom firme…“. Kod
+  servera se lokalna baza ne pravi; podešavanje je u `Config/server.json` (adresa, ID računara, firma,
+  naziv računara), a token računara u Keychain/DPAPI.
+- **Povezivanje računara**: kod računara (izdaje administrator firme) ili poziv vlasnika platforme za
+  prvi računar firme (pravi se i administrator firme). Adresa mora biti `https://` (`http://` samo za
+  ovaj računar – razvoj); sertifikati se proveravaju preko sistema (`truststore`).
+- **Prijava**: uz vezu – na serveru; bez veze – samo korisnik koji se na tom računaru već prijavio uz
+  vezu, istom lozinkom (scrypt provera, lozinka se ne čuva). Ponovna prijava/promena korisnika i
+  otključavanje rade preko servera.
+- **Rad preko API-ja**: svi ekrani koriste iste servise; uz vezu sve ide na server (broj dodeljuje
+  server). Bez veze rade samo čitanja iz lokalne kopije; upis se odbija porukom „Nema veze sa serverom –
+  sada je moguć samo pregled. Izmena NIJE sačuvana.“ Ako veza pukne usred upisa: „nije potvrđeno da je
+  izmena sačuvana“ (proveriti posle povratka veze).
+- **Lokalna kopija** (šifrovana, po korisniku): delta-sinhronizacija po stranama (`GET
+  /api/v1/sinhronizacija`) sa nastavkom posle prekida, uključujući priloge i logotipe; samo podaci iz
+  opsega korisnika (prodavac vidi samo svoju prodavnicu). Server: migracija `s0003` (dnevnik izmena,
+  trigeri, RLS), `GET /api/v1/ja/kontekst`.
+- **Statusna linija**: „Na vezi sa serverom / Sinhronizacija u toku / Potrebna sinhronizacija / Bez
+  veze – samo pregled“ + vreme poslednje sinhronizacije, korisnik, računar. Osvežavanje u pozadini na
+  60 s; bez veze provera povratka veze na 30 s.
+- **Podešavanja → Server**: adresa, računar, stanje, „Sinhronizuj sada“; administrator: „Kod za novi
+  računar…“, „Računari firme…“ (spisak i opoziv). U serverskom režimu nema lokalnih rezervnih kopija,
+  izvoza/uvoza firme ni reseta (to je stvar servera); praznike vodi vlasnik platforme (samo pregled).
+
+### Provereno
+- `tests/server/test_desktop_server_mode.py` (pravi HTTP: uvicorn na ovom računaru + urllib u
+  programu): **dva računara iste firme** – administrator i prodavac sa opsegom prodavnice; brojevi
+  reklamacija od servera; kopija prodavca sadrži samo njegovu prodavnicu; **prekid veze → samo
+  pregled** (čitanje iz kopije radi, upis odbijen), povratak veze i nastavak; prekinuta
+  sinhronizacija se nastavlja od kursora; prijava bez veze samo ispravnom lozinkom.
+- Ceo skup sa serverskim grupama **210 prošlo**; bez njih (kao CI) **186**; Pyright 0 u oba slučaja;
+  `--api` i `--pg`: po 87 prošlo; `--smoke-test` OK; `--gui-smoke` OK.
+- Ekrani u serverskom režimu (macOS ARM64, privremeni server i podaci): Podešavanja → Server, kontrolna
+  tabla uz vezu, pa posle gašenja servera „Bez veze – samo pregled“ sa podacima iz kopije, detalj
+  reklamacije bez veze, odbijen upis.
+
+### Nije probano (ručno, pre 7.5)
+- Ceo tok prvog pokretanja kroz dijaloge (izbor načina rada → povezivanje → prijava) klikom – dijalozi
+  su napravljeni i provereni kodom, ali nisu prođeni ručno. Windows nije probao niko.
+- Rad sa pravim HTTPS sertifikatom (biće u 7.6, uz server u firmi).
+
+### Ograničenja (za kasnije)
+- Dnevnik izmena na serveru raste bez sažimanja (biće potrebno čišćenje posle dužeg rada).
+- Šifarnici (artikli) i poslovni partneri idu u kopiju cele firme, bez filtera po opsegu.
+- Istekla sesija (12 h) usred rada daje poruku o prijavi – treba ponovo se prijaviti (Odjava).
+- Bez veze nema izvoza izveštaja (izvoz se beleži u evidenciju na serveru) ni pregleda evidencije.
+- Opoziv računara: server ga odmah odbija, ali lokalna kopija na tom računaru ostaje do 7.5 (ograničeno
+  trajanje rada bez veze i brisanje kopije posle opoziva).
+- Verzija programa u spisku računara u paketu (PyInstaller) može da piše „razvoj“ – proveriti pri buildu.
+- Brzina poziva jedan po jedan nije merena na pravoj mreži (biće u 7.6).
+

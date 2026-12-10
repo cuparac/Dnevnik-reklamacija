@@ -11,6 +11,7 @@ from reklamacije.apps.desktop import preferences, theme
 from reklamacije.apps.desktop.admin_dialogs import HolidayDialog
 from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.server_ui import ServerPanel
 from reklamacije.apps.desktop.presenters import BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
@@ -20,22 +21,30 @@ from reklamacije.core.security.permissions import Action, Role
 from reklamacije.core.services.settings import SETTINGS
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
+from reklamacije.infrastructure.remote.config import ServerConfig
 
 
 
 class SettingsView(wx.Panel):
     def __init__(self, parent: wx.Window, state: AppState, on_restored: Callable[[], None],
-                 lock_now: Callable[[], None]) -> None:
+                 lock_now: Callable[[], None], server_cfg: ServerConfig | None = None) -> None:
         super().__init__(parent)
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
         self.state, self.on_restored = state, on_restored
+        # Rad sa serverom (ADR-028): rezervne kopije, izvoz/uvoz i reset su stvar servera, ne računara
+        self.server = state.server is not None
+        self.server_panel: ServerPanel | None = None
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(theme.heading(self, _("Podešavanja")), 0, wx.ALL, 18)
         self.nb = wx.Notebook(self)
+        if self.server:
+            self.server_panel = ServerPanel(self.nb, state, server_cfg)
+            self.nb.AddPage(self.server_panel, _("Server"))
         self.nb.AddPage(self._general(), _("Opšte"))
         self.nb.AddPage(self._holidays(), _("Praznici"))
         self.nb.AddPage(self._rules(), _("Zakonska pravila"))
-        self.nb.AddPage(self._backups(), _("Rezervne kopije"))
+        if not self.server:
+            self.nb.AddPage(self._backups(), _("Rezervne kopije"))
         self.nb.AddPage(self._security(lock_now), _("Bezbednost"))
         self.nb.AddPage(self._program(), _("Program"))
         s.Add(self.nb, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 18)
@@ -114,8 +123,10 @@ class SettingsView(wx.Panel):
         row.Add(self.add_holiday_btn, 0, wx.RIGHT, 6)
         row.Add(self.remove_holiday_btn)
         s.Add(row, 0, wx.LEFT | wx.BOTTOM, 12)
-        s.Add(theme.muted(p, _("Praznike unosi firma. Zakonski rokovi za potrošače računaju se u kalendarskim danima;\n"
-                               "praznici utiču na rokove u radnim danima (npr. ugovoreni B2B rokovi).")),
+        who = (_("Na serveru praznike vodi vlasnik platforme, zajedno za sve firme.") if self.server
+               else _("Praznike unosi firma."))
+        s.Add(theme.muted(p, who + _(" Zakonski rokovi za potrošače računaju se u kalendarskim danima;\n"
+                                     "praznici utiču na rokove u radnim danima (npr. ugovoreni B2B rokovi).")),
               0, wx.LEFT | wx.BOTTOM, 12)
         p.SetSizer(s)
         return p
@@ -299,7 +310,7 @@ class SettingsView(wx.Panel):
             show_info(self, _("Evidencija aktivnosti je neizmenjena (lanac kontrolnih zbirova je ispravan)."))
 
     def _load_audit(self) -> None:
-        if not self.admin:
+        if not self.admin or (self.state.server is not None and not self.state.server.online):
             self.audit_list.set_rows([])
             return
         ctx = self.state.user
@@ -331,7 +342,7 @@ class SettingsView(wx.Panel):
             0, wx.LEFT | wx.RIGHT, 16)
 
         self.reset_btn: wx.Button | None = None
-        if TEST_RESET_ENABLED:
+        if TEST_RESET_ENABLED and not self.server:
             s.AddSpacer(8)
             s.Add(theme.heading(p, _("Reset za probu"), 13), 0, wx.LEFT | wx.TOP, 16)
             self.reset_btn = button(p, _("Resetuj program (briše sve podatke)…"), self._reset_program)
@@ -427,22 +438,26 @@ class SettingsView(wx.Panel):
             sp.SetValue(self.state.settings.get_int(key))
             sp.Enable(admin)
         self.save_general.Enable(admin)
-        self.add_holiday_btn.Enable(admin)
-        self.remove_holiday_btn.Enable(admin)
+        self.add_holiday_btn.Enable(admin and not self.server)
+        self.remove_holiday_btn.Enable(admin and not self.server)
         self.audit_btn.Enable(admin)
         self.update_btn.Enable(admin)
         if self.reset_btn is not None:
             self.reset_btn.Enable(admin)
-        for b in self.backup_buttons[3:]:
-            b.Enable(admin)
-        ctx = self.state.ctx
-        full_admin = ctx is not None and ctx.role is Role.TENANT_ADMIN and not ctx.scopes
-        self.transfer_box.GetStaticBox().Show(full_admin)
-        self.transfer_box.ShowItems(full_admin)
+        if not self.server:
+            for b in self.backup_buttons[3:]:
+                b.Enable(admin)
+            ctx = self.state.ctx
+            full_admin = ctx is not None and ctx.role is Role.TENANT_ADMIN and not ctx.scopes
+            self.transfer_box.GetStaticBox().Show(full_admin)
+            self.transfer_box.ShowItems(full_admin)
+        if self.server_panel is not None:
+            self.server_panel.refresh()
         try:
             self._load_holidays()
             self._load_rules()
-            self._load_backups()
+            if not self.server:
+                self._load_backups()
             self._load_audit()
         except BackupError as exc:
             show_error(self, str(exc))

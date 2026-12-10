@@ -16,6 +16,7 @@ from reklamacije.apps.desktop.dialogs import LoginDialog, choose_tenant, unlock
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.icons import apply_icon
 from reklamacije.apps.desktop.presenters import fmt_datetime
+from reklamacije.apps.desktop.server_ui import BackgroundSync
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, ProductsView, UsersView
 from reklamacije.apps.desktop.views.complaints import ComplaintsView
@@ -29,6 +30,7 @@ from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
 from reklamacije.core.services.settings import AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
 from reklamacije.infrastructure.diagnostics import disk_status
+from reklamacije.infrastructure.remote.config import ServerConfig
 
 log = logging.getLogger("reklamacije.gui")
 CONNECTION_STATUS = "Lokalni režim – server nije podešen"  # ADR-011; Online/Offline/Sinhronizacija – sa serverom
@@ -53,9 +55,11 @@ def run_auto_backup_if_due(state: AppState) -> bool:
 
 
 class MainFrame(wx.Frame):
-    def __init__(self, state: AppState, temp_dir: Path) -> None:
+    def __init__(self, state: AppState, temp_dir: Path, server_cfg: ServerConfig | None = None) -> None:
         super().__init__(None, title=f"{APP_DISPLAY_NAME} {__version__}", size=wx.Size(1320, 860))
         self.state, self.temp_dir = state, temp_dir
+        self.server_cfg = server_cfg
+        self.background: BackgroundSync | None = None
         apply_icon(self)
         self.SetMinSize(wx.Size(1080, 680))
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
@@ -91,7 +95,7 @@ class MainFrame(wx.Frame):
             "reports": ReportsView(self.book, state),
             "organization": OrganizationView(self.book, state, self.reload_selection),
             "users": UsersView(self.book, state),
-            "settings": SettingsView(self.book, state, self.after_restore, self.lock),
+            "settings": SettingsView(self.book, state, self.after_restore, self.lock, server_cfg),
         }
         self._order = list(self.pages)
         for p in self.pages.values():
@@ -101,7 +105,7 @@ class MainFrame(wx.Frame):
         root.SetSizer(outer)
 
         self.status = self.CreateStatusBar(4)
-        self.status.SetStatusWidths([-2, -2, -1, -2])
+        self.status.SetStatusWidths([-4, -2, -2, -2] if server_cfg is not None else [-2, -2, -1, -2])
         self.Bind(wx.EVT_CLOSE, self.on_close)
         self.lock_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_lock_timer, self.lock_timer)
@@ -152,7 +156,7 @@ class MainFrame(wx.Frame):
     def after_sign_in(self) -> None:
         st = self.state
         ctx = st.user
-        tenants = st.auth.tenants_for(ctx.user_id)
+        tenants = st.tenants()
         name = next((n for t, n in tenants if t == ctx.tenant_id), "")
         self.tenant_label.SetLabel(name)
         self.tenant_switch.Show(len(tenants) > 1)  # izbor klijenta samo ako ih ima više
@@ -167,7 +171,18 @@ class MainFrame(wx.Frame):
         self.sidebar.select(start)
         self.lock_timer.Start(15_000)
         self.slow_timer.Start(5 * 60_000)
+        if self.state.server is not None:
+            if self.background is None:
+                self.background = BackgroundSync(self, self.state, self._server_changed)
+            self.background.start()
         self.update_status()
+
+    def _server_changed(self) -> None:
+        """Promena veze ili kraj sinhronizacije (poziva se u glavnoj niti)."""
+        self.update_status()
+        settings = self.pages.get("settings")
+        if isinstance(settings, SettingsView) and settings.server_panel is not None:
+            settings.server_panel.refresh()
 
     def reload_selection(self) -> None:
         st = self.state
@@ -330,14 +345,34 @@ class MainFrame(wx.Frame):
         """Odjava i nova prijava (drugi korisnik); otkazivanjem se program zatvara."""
         self.lock_timer.Stop()
         self.slow_timer.Stop()
+        if self.background is not None:
+            self.background.stop()
         run_action(self, self.state.sign_out)
         self.Hide()
-        if sign_in_flow(self.state):
+        if self._sign_in_again():
             self.book.Show()
             self.after_sign_in()
             self.Show()
         else:
             self.Close()
+
+    def _sign_in_again(self) -> bool:
+        if self.state.server is None or self.server_cfg is None:
+            return sign_in_flow(self.state)
+        from reklamacije.apps.desktop.server_ui import build_state, first_sync, server_sign_in
+
+        old = self.state.server.replica
+        from reklamacije.infrastructure.paths import AppPaths
+
+        app_paths = AppPaths(old.paths.root.parent.parent)  # <podaci>/ServerKopija/<korisnik>
+        sign = server_sign_in(None, app_paths, old.keystore, self.server_cfg)
+        if sign is None:
+            return False
+        if sign.replica.paths.root != old.paths.root:
+            old.close()
+        build_state(sign, self.state)
+        first_sync(None, self.state)
+        return True
 
     def switch_tenant(self) -> None:
         ctx = self.state.user
@@ -352,6 +387,16 @@ class MainFrame(wx.Frame):
 
     # ---------------------------------------------------------------- statusna traka i periodične provere
     def update_status(self) -> None:
+        if self.state.server is not None:
+            from reklamacije.apps.desktop.server_ui import status_text
+
+            disk = disk_status(self.state.store.paths.root)
+            self.status.SetStatusText(status_text(self.state), 0)
+            self.status.SetStatusText(_(f"Korisnik: {self.state.username}"), 1)
+            self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
+                                      (_(" – MALO PROSTORA!") if disk.low else ""), 2)
+            self.status.SetStatusText(_(f"Računar: {self.server_cfg.device_name if self.server_cfg else ''}"), 3)
+            return
         disk = disk_status(self.state.store.paths.root)
         last = self.state.settings.get_text(LAST_AUTO_BACKUP_KEY)
         try:
@@ -365,6 +410,10 @@ class MainFrame(wx.Frame):
         self.status.SetStatusText(_(f"Poslednja automatska kopija: {last_txt}"), 3)
 
     def _on_slow_timer(self, _evt: wx.TimerEvent) -> None:
+        if self.state.server is not None:  # rezervne kopije pravi server (ADR-028)
+            self.refresh_badge()
+            self.update_status()
+            return
         try:
             if run_auto_backup_if_due(self.state):
                 log.info("Automatska rezervna kopija napravljena")
@@ -378,6 +427,8 @@ class MainFrame(wx.Frame):
     def on_close(self, evt: wx.CloseEvent) -> None:
         self.lock_timer.Stop()
         self.slow_timer.Stop()
+        if self.background is not None:
+            self.background.stop()
         if self.state.ctx is not None:
             run_action(None, self.state.sign_out)
         evt.Skip()

@@ -1,0 +1,150 @@
+"""Rad programa sa serverom (ADR-028, 7.4): na vezi – sve preko servera; bez veze – samo pregled.
+
+Ekrani programa pozivaju iste servise kao u lokalnom režimu (``state.complaints.get(...)``); iza njih
+je ``ModeProxy``:
+
+* **na vezi**: svaka radnja ide na server; „sačuvano“ tek kad server potvrdi;
+* **bez veze**: radnje pregleda (spisak ``READ_METHODS``) čitaju lokalnu kopiju; svaka izmena se odbija
+  porukom – ništa se ne upisuje lokalno (ADR-011, odluka O2);
+* veza prekinuta **usred izmene**: program ne zna da li je server sačuvao izmenu, pa to i kaže.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from datetime import datetime
+from enum import Enum
+from typing import Any
+
+from reklamacije.core.errors import ValidationError
+from reklamacije.core.security.permissions import AuthContext
+from reklamacije.infrastructure.remote.connection import ServerConnection
+from reklamacije.infrastructure.remote.http import ConnectionLost
+from reklamacije.infrastructure.remote.replica import Replica, SyncResult
+
+# Radnje pregleda koje rade i bez veze (iz lokalne kopije)
+READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
+    "complaints": {"dashboard", "deleted_items", "get", "open_attachment", "rows", "search"},
+    "catalog": {"count_partners", "count_products", "get_partner", "search_partners", "search_products",
+                "suggest_products"},
+    "org": {"document_style", "get_business_entity", "get_logo", "get_store", "list_business_entities",
+            "list_stores", "sequence_of"},
+    "users": {"list_users"},
+    "settings": {"get_int", "get_text", "legal_rules", "list_holidays", "notifications"},
+    "documents": {"kinds", "prepare", "preview_style", "render", "with_name"},
+    "reports": {"build", "document", "excel_report", "kinds"},
+    "audit": set(),  # evidencija se ne kopira na računare – samo uz vezu
+}.items()}
+
+OFFLINE_WRITE = "Nema veze sa serverom – sada je moguć samo pregled. Izmena NIJE sačuvana."
+OFFLINE_UNAVAILABLE = "Nema veze sa serverom – ovo je dostupno samo uz vezu."
+LOST_DURING_WRITE = ("Veza sa serverom je prekinuta tokom čuvanja – nije potvrđeno da je izmena sačuvana.\n"
+                     "Kada se veza vrati, proverite podatke pre ponovnog unosa.")
+
+
+class Status(Enum):
+    ONLINE = "Na vezi sa serverom"
+    SYNCING = "Sinhronizacija u toku"
+    NEEDS_SYNC = "Potrebna sinhronizacija"
+    OFFLINE = "Bez veze – samo pregled"
+
+
+class ServerMode:
+    def __init__(self, connection: ServerConnection, replica: Replica, local_services: dict[str, Any],
+                 ctx: AuthContext, online: bool) -> None:
+        self.connection, self.replica, self.local = connection, replica, local_services
+        self.ctx = ctx
+        self.online = online
+        self.syncing = False
+        self.sync_failed = False
+        self.listeners: list[Callable[[], None]] = []
+        self._sync_lock = threading.Lock()
+        self.proxies = {name: ModeProxy(self, name) for name in READ_METHODS}
+
+    # ---------------------------------------------------------------- stanje
+    @property
+    def status(self) -> Status:
+        if not self.online:
+            return Status.OFFLINE
+        if self.syncing:
+            return Status.SYNCING
+        return Status.NEEDS_SYNC if self.sync_failed or self.replica.last_sync is None else Status.ONLINE
+
+    @property
+    def last_sync(self) -> datetime | None:
+        return self.replica.last_sync
+
+    def _changed(self) -> None:
+        for fn in list(self.listeners):
+            fn()
+
+    def went_offline(self) -> None:
+        if self.online:
+            self.online = False
+            self._changed()
+
+    def try_reconnect(self) -> bool:
+        """Provera veze (bez veze: povremeno). Prijava ostaje ista – token ima svoj rok na serveru."""
+        try:
+            self.connection.health()
+        except ConnectionLost:
+            return False
+        if not self.online:
+            self.online = True
+            self._changed()
+        return True
+
+    def sync(self) -> SyncResult | None:
+        """Osvežavanje lokalne kopije; najviše jedno istovremeno (poziva se i iz pozadinske niti)."""
+        if not self.online or not self._sync_lock.acquire(blocking=False):
+            return None
+        try:
+            self.syncing = True
+            self._changed()
+            result = self.replica.sync(self.connection, self.ctx)
+            self.sync_failed = False
+            return result
+        except ConnectionLost:
+            self.online = False
+            self.sync_failed = True
+            return None
+        except Exception:
+            self.sync_failed = True
+            raise
+        finally:
+            self.syncing = False
+            self._sync_lock.release()
+            self._changed()
+
+
+class ModeProxy:
+    def __init__(self, mode: ServerMode, name: str) -> None:
+        self._mode, self._name = mode, name
+        self._reads = READ_METHODS[name]
+
+    def __getattr__(self, method: str) -> Callable[..., Any]:
+        mode, name = self._mode, self._name
+        remote = mode.connection.services[name]
+        local = mode.local[name]
+        is_read = method in self._reads
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            if mode.online:
+                try:
+                    return getattr(remote, method)(*args, **kwargs)
+                except ConnectionLost as exc:
+                    mode.went_offline()
+                    if not is_read:
+                        raise ValidationError(LOST_DURING_WRITE) from exc
+            if not is_read:
+                raise ValidationError(OFFLINE_WRITE if _is_write(name, method) else OFFLINE_UNAVAILABLE)
+            return getattr(local, method)(*args, **kwargs)
+
+        return call
+
+
+def _is_write(name: str, method: str) -> bool:
+    from reklamacije.infrastructure.remote.services import methods
+
+    return (name, method) in methods() and name != "audit"

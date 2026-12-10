@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from sqlalchemy import select
 
@@ -107,6 +108,12 @@ class AuthService(ServiceBase):
             raise PermissionDenied("Nemate pristup podacima ove firme.")
 
 
+class PasswordCheck(Protocol):
+    """Provera lozinke: lokalno ``AuthService``; u serverskom režimu prijava na server (ADR-028)."""
+
+    def login(self, username: str, password: str) -> uuid.UUID: ...
+
+
 @dataclass
 class AppSession:
     """Zaključavanje posle neaktivnosti; otključavanje ponovnim unosom lozinke."""
@@ -125,7 +132,7 @@ class AppSession:
             self.locked = True
         return self.locked
 
-    def unlock(self, auth: AuthService, username: str, password: str, now: datetime) -> None:
+    def unlock(self, auth: PasswordCheck, username: str, password: str, now: datetime) -> None:
         if auth.login(username, password) != self.ctx.user_id:
             raise AuthenticationError("Sesiju može da otključa samo prijavljeni korisnik.")
         self.locked, self.last_activity = False, now

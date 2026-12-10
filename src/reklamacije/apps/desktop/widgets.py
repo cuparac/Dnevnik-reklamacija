@@ -12,6 +12,7 @@ import wx
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.core.errors import DomainError
+from reklamacije.infrastructure.remote.http import ConnectionLost
 
 log = logging.getLogger("reklamacije.gui")
 T = TypeVar("T")
@@ -42,6 +43,8 @@ def run_action(parent: wx.Window | None, fn: Callable[[], T]) -> T | None:
             return fn()
     except DomainError as exc:
         show_error(parent, str(exc))
+    except ConnectionLost as exc:  # serverski režim (ADR-028): server nije dostupan
+        show_error(parent, str(exc) + _("\nProverite mrežu; bez veze je moguć samo pregled."))
     except Exception as exc:  # noqa: BLE001 – korisnik mora dobiti poruku, ne pad programa
         log.exception("Neočekivana greška u radnji interfejsa")
         show_error(parent, _("Radnja nije izvršena zbog neočekivane greške "

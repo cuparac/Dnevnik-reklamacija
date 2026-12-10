@@ -310,4 +310,17 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
                 result = fn(ctx, *args, **kwargs) if takes_ctx else fn(*args, **kwargs)
             return {"rezultat": codec.encode(result)}
 
+        @app.get(f"{API}/ja/kontekst")
+        def kontekst(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+            """Prava prijavljenog korisnika – program po njima prikazuje menije (proverava ih server)."""
+            return {"kontekst": codec.encode(ctx)}
+
+        @app.get(f"{API}/sinhronizacija")
+        def sinhronizacija(ctx: Annotated[AuthContext, Depends(user)], od: int = 0,
+                           najvise: int = 500) -> dict[str, Any]:
+            from reklamacije.infrastructure.remote.sync_server import changes
+
+            with request_context(ctx.tenant_id, ctx.user_id), data.session() as s:
+                return changes(s, services["complaints"], ctx, od, najvise)
+
     return app

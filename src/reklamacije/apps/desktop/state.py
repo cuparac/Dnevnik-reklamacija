@@ -22,6 +22,7 @@ from reklamacije.core.services.setup import SetupService
 from reklamacije.core.services.users import UserService
 from reklamacije.infrastructure.backups.service import BackupService
 from reklamacije.infrastructure.database.datastore import DataStore
+from reklamacije.infrastructure.remote.mode import ServerMode
 
 
 @dataclass
@@ -29,6 +30,30 @@ class Selection:
     business_entity_id: uuid.UUID | None = None
     module: Module = Module.B2C
     store_id: uuid.UUID | None = None  # None = sve prodavnice
+
+
+class ServerAuth:
+    """Provera lozinke u serverskom režimu (otključavanje ekrana): na vezi – server (i nova sesija),
+    bez veze – heš lozinke iz lokalne kopije."""
+
+    def __init__(self, mode: ServerMode, device_token: str) -> None:
+        self.mode, self.device_token = mode, device_token
+
+    def login(self, username: str, password: str) -> uuid.UUID:
+        from reklamacije.core.errors import AuthenticationError
+        from reklamacije.infrastructure.remote.http import ConnectionLost
+
+        if self.mode.online:
+            try:
+                ctx = self.mode.connection.login(username, password, self.device_token)
+                self.mode.ctx = ctx
+                return ctx.user_id
+            except ConnectionLost:
+                self.mode.went_offline()
+        ctx = self.mode.replica.offline_context(password)
+        if ctx is None:
+            raise AuthenticationError("Pogrešna lozinka.")
+        return ctx.user_id
 
 
 @dataclass
@@ -39,6 +64,8 @@ class AppState:
     username: str = ""
     session: AppSession | None = None
     selection: Selection = field(default_factory=Selection)
+    server: ServerMode | None = None  # rad sa serverom (ADR-028, 7.4); None = lokalni režim
+    server_auth: ServerAuth | None = None
 
     def __post_init__(self) -> None:
         s, c = self.store, self.clock
@@ -71,8 +98,53 @@ class AppState:
         self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=minutes))
         self.selection = Selection()
 
+    def use_store(self, store: DataStore) -> None:
+        """Druga baza (serverski režim: lokalna kopija drugog korisnika) – servisi se prave ponovo."""
+        self.store = store
+        self.server, self.server_auth = None, None
+        self.__post_init__()
+
+    def enter_server_mode(self, mode: ServerMode, username: str, device_token: str) -> None:
+        """Servisi firme idu preko servera (bez veze: pregled lokalne kopije); prava daje server."""
+        from datetime import timedelta
+
+        self.server = mode
+        self.server_auth = ServerAuth(mode, device_token)
+        for name, proxy in mode.proxies.items():
+            setattr(self, name, proxy)
+        self.ctx = mode.ctx
+        self.username = username
+        minutes = self.settings.get_int(SESSION_TIMEOUT_KEY)
+        self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=minutes))
+        self.selection = Selection()
+
+    @property
+    def authenticator(self) -> AuthService | ServerAuth:
+        """Provera lozinke za otključavanje ekrana."""
+        return self.server_auth if self.server_auth is not None else self.auth
+
+    def tenants(self) -> list[tuple[uuid.UUID, str]]:
+        """Firme prijavljenog korisnika (u serverskom režimu: samo firma ovog računara)."""
+        if self.ctx is None:
+            return []
+        if self.server is not None:
+            from reklamacije.infrastructure.database.models import Tenant
+
+            with self.store.session() as s:
+                t = s.get(Tenant, self.ctx.tenant_id)
+            return [(self.ctx.tenant_id, t.name if t else "")] if self.ctx.tenant_id else []
+        return self.auth.tenants_for(self.ctx.user_id)
+
     def sign_out(self) -> None:
-        if self.ctx is not None:
+        if self.server is not None:
+            from reklamacije.infrastructure.remote.http import ConnectionLost
+
+            try:
+                if self.server.online:
+                    self.server.connection.logout()
+            except ConnectionLost:
+                pass
+        elif self.ctx is not None:
             self.auth.logout(self.ctx)
         self.ctx, self.session, self.username = None, None, ""
 

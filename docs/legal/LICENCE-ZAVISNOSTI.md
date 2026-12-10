@@ -17,6 +17,7 @@
 | pyright, nodejs-wheel-binaries | MIT | Samo razvoj, ne distribuira se |
 | pytest | MIT | Samo razvoj, ne distribuira se |
 | Python | PSF License | Da |
+| truststore 0.10.5 (ADR-028, 7.4) – HTTPS ka serveru sa sertifikatima operativnog sistema; čist Python | MIT | Da (desktop program) |
 | **Server (ADR-028, grupa `server`)** – samo na serveru, ne ulazi u desktop paket | | |
 | FastAPI, pydantic, pydantic-core, anyio, annotated-types, annotated-doc, typing-inspection | MIT | Da |
 | Starlette, Uvicorn, click, h11 | BSD-3-Clause | Da |

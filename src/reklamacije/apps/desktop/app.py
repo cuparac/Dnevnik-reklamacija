@@ -25,6 +25,7 @@ from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 from reklamacije.infrastructure.database.datastore import CorruptedDatabaseError, DataState, DataStoreError
 from reklamacije.infrastructure.database.migrate import MigrationError
 from reklamacije.infrastructure.paths import AppPaths, DataLocationError
+from reklamacije.infrastructure.remote.config import ServerConfig
 from reklamacije.infrastructure.security.keystore import KeyStoreError, MemoryKeyStore
 
 log = logging.getLogger("reklamacije.gui")
@@ -209,6 +210,24 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
         return 2
     _cleanup_after_update_or_reset(ctx)
     apply_appearance(app, appearance or preferences.load_appearance(ctx.paths.config))
+    from reklamacije.infrastructure.remote import config as remote_config
+
+    server_cfg = remote_config.load(ctx.paths)
+    if server_cfg is None and ctx.state is DataState.NEW:  # prvo pokretanje: lokalno ili sa serverom
+        from reklamacije.apps.desktop.server_ui import ServerSetupDialog, ask_mode
+
+        mode = ask_mode()
+        if mode is None:
+            return 0
+        if mode == "server":
+            setup = ServerSetupDialog(ctx.paths, ctx.store.keystore)
+            setup.ShowModal()
+            server_cfg = setup.config
+            setup.Destroy()
+            if server_cfg is None:
+                return 0
+    if server_cfg is not None:
+        return run_server_mode(app, ctx, server_cfg)
     if not open_data(ctx):
         return 2
     temp = temp_dir_for(ctx)
@@ -245,6 +264,28 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
             log.exception("Radnja posle zatvaranja programa nije uspela")
             wx.MessageBox(str(exc), _("Greška"), wx.OK | wx.ICON_ERROR)
             return 1
+    return 0
+
+
+def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
+    """Rad sa serverom (ADR-028, 7.4): baza lokalnog režima se ne otvara i ne menja."""
+    from reklamacije.apps.desktop.server_ui import build_state, first_sync, server_sign_in
+
+    temp = temp_dir_for(ctx)
+    shutil.rmtree(temp, ignore_errors=True)
+    sign = server_sign_in(None, ctx.paths, ctx.store.keystore, cfg)
+    if sign is None:
+        return 0
+    state = build_state(sign)
+    try:
+        first_sync(None, state)
+        frame = MainFrame(state, temp, server_cfg=cfg)
+        app.frame = frame
+        frame.Show()
+        app.MainLoop()
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+        state.store.close()
     return 0
 
 
