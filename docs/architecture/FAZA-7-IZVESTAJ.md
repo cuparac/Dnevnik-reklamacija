@@ -329,6 +329,14 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
   Ispravka: prava samo na glavnom folderu (bez `/T`), Windows ih sam prenosi; CI posle nadogradnje
   čita log i kopiju.
 
+### CI run #3 posla `server` (02dc481) – prošao na oba
+- **Linux**: ceo tok kao u run-u #2.
+- **Windows x64**: instalacija, HTTPS sa sertifikatom firme, dnevna kopija iz Planera zadataka (SYSTEM),
+  ponovna instalacija (nadogradnja: zaustavljanje, zamena programa, šema, ponovno pokretanje), posle
+  nje log i kopija čitljivi; zadaci „server“ (Running) i „kopija“ (Ready). Paketi
+  `DnevnikServer-Windows-x64.zip` i `DnevnikServer-Linux.tar.gz` su artefakti run-a.
+- Ostaje: instalacija na pravom računaru u firmi po uputstvu i proba sa 2 računara (vlasnik).
+
 ### Ograničenja (za kasnije)
 - Windows server samo x64 (`psycopg-binary` nema Windows ARM64).
 - Kopije ostaju na istom računaru; prenos van računara je na firmi (uputstvo).
