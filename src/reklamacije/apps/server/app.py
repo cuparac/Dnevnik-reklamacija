@@ -20,7 +20,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Request
@@ -44,11 +43,24 @@ MAX_REQUEST_BYTES = 72 * 1024 * 1024
 STATUS = {ValidationError: 400, AuthenticationError: 401, PermissionDenied: 403, NotFound: 404, ConflictError: 409}
 
 
+# Najstarija verzija programa na računaru koju server prihvata (ADR-031). Podiže se kada promena API-ja
+# ne radi sa starijim programima; stariji program dobija UpdateRequired i nudi nadogradnju.
+MIN_CLIENT_VERSION = "0.1.0"
+CLIENT_VERSION_HEADER = "X-Dnevnik-Verzija"
+# programi pre ADR-031 ne šalju verziju – svi su 0.1.0
+UNKNOWN_CLIENT_VERSION = "0.1.0"
+
+
 def _app_version() -> str:
-    try:
-        return version("dnevnik-reklamacija")
-    except PackageNotFoundError:
-        return "razvoj"
+    from reklamacije import __version__
+
+    return __version__
+
+
+def _version_tuple(v: str) -> tuple[int, ...]:
+    from reklamacije.infrastructure.update import _version_tuple as parse
+
+    return parse(v)
 
 
 UPLOAD_PART = 32 * 1024 * 1024        # deo izvoza po zahtevu (ispod MAX_REQUEST_BYTES)
@@ -244,7 +256,7 @@ class JaOdgovor(BaseModel):
 
 # ---------------------------------------------------------------------- aplikacija
 def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
-               upload_dir: Path | None = None) -> FastAPI:
+               upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION) -> FastAPI:
     """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
     ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
@@ -264,6 +276,19 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             if int(length) > MAX_REQUEST_BYTES:
                 return JSONResponse({"greska": "Zahtev je prevelik (prilog može imati najviše 50 MB)."},
                                     status_code=413)
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def _client_version(request: Request, call_next):  # noqa: ANN001, ANN202
+        # sve osim provere dostupnosti (koja javlja najstariju podržanu verziju)
+        if request.url.path.startswith(API) and request.url.path != f"{API}/zdravlje":
+            client = request.headers.get(CLIENT_VERSION_HEADER) or UNKNOWN_CLIENT_VERSION
+            if _version_tuple(client) < _version_tuple(min_client_version):
+                return JSONResponse({"greska": f"Server traži noviju verziju programa (najmanje {min_client_version}; "
+                                              f"na ovom računaru je {client[:20]}). Nadogradite program: "
+                                              "Podešavanja → Program → Proveri nadogradnju.",
+                                     "vrsta": "UpdateRequired", "min_verzija_programa": min_client_version},
+                                    status_code=426)
         return await call_next(request)
 
     @app.exception_handler(Exception)
@@ -297,7 +322,8 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
     @app.get(f"{API}/zdravlje")
     def zdravlje() -> dict[str, str]:
-        return {"status": "ok", "program": "Dnevnik reklamacija – server", "verzija": _app_version()}
+        return {"status": "ok", "program": "Dnevnik reklamacija – server", "verzija": _app_version(),
+                "min_verzija_programa": min_client_version}
 
     @app.post(f"{API}/prijava")
     def prijava(z: PrijavaZahtev) -> PrijavaOdgovor:

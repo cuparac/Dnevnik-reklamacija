@@ -264,3 +264,58 @@ def test_log_file_and_rotation(tmp_path, monkeypatch):
     text = log.read_text(encoding="utf-8")
     assert text.startswith("=== ")
     assert "Sertifikaciono telo" in text
+
+
+def test_server_requires_newer_program(server_db):
+    """ADR-031: server javlja najstariju podržanu verziju i odbija stariji program (426, UpdateRequired)."""
+    from fastapi.testclient import TestClient
+
+    from reklamacije.core.errors import UpdateRequired
+    from reklamacije.infrastructure.remote.client import raise_for
+
+    PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik", PASSWORD)
+    c = TestClient(create_app(server_db.system, server_db.data, min_client_version="0.2.0"))
+    health = c.get("/api/v1/zdravlje").json()
+    assert health["min_verzija_programa"] == "0.2.0"
+    body = {"korisnicko_ime": "vlasnik", "lozinka": PASSWORD, "token_uredjaja": ""}
+    r = c.post("/api/v1/prijava", json=body)  # program bez zaglavlja = 0.1.0 (pre ADR-031)
+    assert r.status_code == 426 and r.json()["vrsta"] == "UpdateRequired"
+    with pytest.raises(UpdateRequired, match="najmanje 0.2.0"):
+        raise_for(r.status_code, r.json())
+    r = c.post("/api/v1/prijava", json=body, headers={"X-Dnevnik-Verzija": "0.1.9"})
+    assert r.status_code == 426
+    r = c.post("/api/v1/prijava", json=body, headers={"X-Dnevnik-Verzija": "0.2.0"})
+    assert r.status_code == 200 and r.json()["token"]
+    # podrazumevano (0.1.0) i program bez zaglavlja radi
+    c2 = TestClient(create_app(server_db.system, server_db.data))
+    assert c2.post("/api/v1/prijava", json=body).status_code == 200
+
+
+def test_program_sends_its_version(server_db, tmp_path):
+    """Pravi HTTP klijent programa šalje svoju verziju; stariji od zahtevanog dobija UpdateRequired."""
+    from reklamacije import __version__
+    from reklamacije.core.errors import UpdateRequired
+    from reklamacije.infrastructure.update import _version_tuple
+
+    PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik", PASSWORD)
+    newer = ".".join(str(x) for x in (_version_tuple(__version__)[0] + 1, 0, 0))
+    for minimum, ok in ((__version__, True), (newer, False)):
+        port = _free_port()
+        server = uvicorn.Server(uvicorn.Config(create_app(server_db.system, server_db.data, min_client_version=minimum),
+                                               host="127.0.0.1", port=port, log_level="warning"))
+        threading.Thread(target=server.run, daemon=True).start()
+        for _ in range(200):
+            if server.started:
+                break
+            time.sleep(0.05)
+        try:
+            conn = ServerConnection(HttpTransport(f"http://127.0.0.1:{port}"))
+            assert conn.health()["min_verzija_programa"] == minimum
+            if ok:
+                conn.login("vlasnik", PASSWORD, "")
+            else:
+                with pytest.raises(UpdateRequired):
+                    conn.login("vlasnik", PASSWORD, "")
+        finally:
+            server.should_exit = True
+            time.sleep(0.3)

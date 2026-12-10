@@ -37,3 +37,41 @@ def save_appearance(config_dir: Path, value: str) -> None:
     tmp.write_text(json.dumps({"izgled": value}), encoding="utf-8")
     os.replace(tmp, target)  # atomična zamena – nikad poluupisan fajl
     log.info("Izgled programa promenjen: %s (važi od sledećeg pokretanja)", value)
+
+
+# ------------------------------------------------------------------ online nadogradnja (ADR-031)
+UPDATE_FILE = "nadogradnja.json"
+CHECK_INTERVAL_HOURS = 24
+
+
+def load_update_check(config_dir: Path) -> tuple[bool, str]:
+    """(dnevna provera uključena, vreme poslednje provere ISO) – podrazumevano isključeno."""
+    try:
+        d = json.loads((config_dir / UPDATE_FILE).read_text(encoding="utf-8"))
+        return d.get("dnevna_provera") is True, str(d.get("poslednja_provera", ""))
+    except (OSError, ValueError, AttributeError):
+        return False, ""
+
+
+def save_update_check(config_dir: Path, enabled: bool, last: str | None = None) -> None:
+    old_enabled, old_last = load_update_check(config_dir)
+    config_dir.mkdir(parents=True, exist_ok=True)
+    target = config_dir / UPDATE_FILE
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"dnevna_provera": enabled, "poslednja_provera": old_last if last is None else last}),
+                   encoding="utf-8")
+    os.replace(tmp, target)
+    if enabled != old_enabled:
+        log.info("Dnevna provera nadogradnje: %s", "uključena" if enabled else "isključena")
+
+
+def update_check_due(config_dir: Path, now_iso: str) -> bool:
+    from datetime import datetime, timedelta
+
+    enabled, last = load_update_check(config_dir)
+    if not enabled:
+        return False
+    try:
+        return datetime.fromisoformat(now_iso) - datetime.fromisoformat(last) >= timedelta(hours=CHECK_INTERVAL_HOURS)
+    except ValueError:
+        return True

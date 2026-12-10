@@ -24,7 +24,7 @@ from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
 from reklamacije.apps.desktop.views.notifications import NotificationsView
 from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
-from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error
+from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error, show_info
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
@@ -173,6 +173,7 @@ class MainFrame(wx.Frame):
         self.sidebar.select(start)
         self.lock_timer.Start(15_000)
         self.slow_timer.Start(5 * 60_000)
+        wx.CallLater(10_000, self._maybe_check_update)  # dnevna provera nadogradnje, ako je uključena
         if self.state.server is not None:
             if self.background is None:
                 self.background = BackgroundSync(self, self.state, self._server_changed)
@@ -439,7 +440,47 @@ class MainFrame(wx.Frame):
                                   (_(" – MALO PROSTORA!") if disk.low else ""), 2)
         self.status.SetStatusText(_(f"Poslednja automatska kopija: {last_txt}"), 3)
 
+    def _maybe_check_update(self) -> None:
+        """Dnevna provera nadogradnje (ADR-031): samo ako ju je administrator uključio na ovom računaru;
+        samo obaveštenje – nadogradnja ide preko Podešavanja → Program."""
+        import threading
+        from datetime import UTC, datetime
+
+        from reklamacije.apps.desktop import preferences
+
+        if not self:  # prozor je zatvoren pre isteka CallLater
+            return
+        st = self.state
+        if st.ctx is None or not st.can(Action.MANAGE_ORG):
+            return
+        config, now = st.store.paths.config, datetime.now(UTC).isoformat()
+        if not preferences.update_check_due(config, now):
+            return
+        preferences.save_update_check(config, True, now)
+
+        def work() -> None:
+            from reklamacije import __version__
+            from reklamacije.infrastructure import online_update, update
+
+            current = update.current_package()
+            try:
+                offer = online_update.check(current[1].version if current else __version__,
+                                            current[1].target if current else update.target_name())
+            except Exception as exc:  # noqa: BLE001 – bez interneta je uobičajeno; proba sutra
+                log.info("Dnevna provera nadogradnje nije uspela: %s", exc)
+                return
+            if offer is not None:
+                wx.CallAfter(self._update_available, offer.version)
+
+        threading.Thread(target=work, name="provera-nadogradnje", daemon=True).start()
+
+    def _update_available(self, version: str) -> None:
+        if self:  # prozor možda više ne postoji
+            show_info(self, _(f"Dostupna je nova verzija programa: {version}.\n\n"
+                              "Nadogradnja: Podešavanja → Program → Proveri nadogradnju…"))
+
     def _on_slow_timer(self, _evt: wx.TimerEvent) -> None:
+        self._maybe_check_update()
         if self.state.server is not None:  # rezervne kopije pravi server (ADR-028)
             self.refresh_badge()
             self.update_status()

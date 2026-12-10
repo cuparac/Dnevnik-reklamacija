@@ -33,3 +33,7 @@ class DeviceRevoked(AuthenticationError):
 
 class SessionExpired(AuthenticationError):
     """Prijava na server je istekla, opozvana ili je nema – potrebna je nova prijava (ADR-028)."""
+
+
+class UpdateRequired(DomainError):
+    """Server ne prihvata ovu verziju programa – potrebna je nadogradnja programa (ADR-031)."""

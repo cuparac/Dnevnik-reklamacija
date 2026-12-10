@@ -488,3 +488,28 @@ Podfaza 7.6; vlasnik: server mora moći da radi „na oba“ (Windows i Linux), 
 - Serverska grupa u `pyproject.toml` navodi i pakete koje server koristi iz glavnih zavisnosti
   (SQLAlchemy, Alembic, ReportLab, openpyxl – iste verzije), da se server instalira bez desktop paketa.
 - CI: dva nova posla (Docker slika + provera na Linux-u; `dnevnik-server.exe` na Windows x64).
+
+## ADR-031 Online nadogradnja programa – P (11.12.2026, odobrio vlasnik)
+Druga tačka redosleda Faze 7 (ADR-028); dopunjuje ADR-027. Predlog odobren („Da, odobravam“).
+- **Izvor: GitHub izdanja ovog (javnog) repoa.** Oznaka `vX.Y.Z` → postojeći CI (`portable.yml`) gradi
+  ZIP-ove svih 5 platformi i pravi **nacrt** izdanja sa njima i fajlom `IZDANJE.json` (verzija,
+  ime, veličina i SHA-256 svakog ZIP-a). Program vidi samo objavljena izdanja (ne nacrte, ne
+  „pre-release“). Ako repo postane privatan – izdanja u poseban javni repo (program nikad ne nosi
+  GitHub lozinku/token).
+- **Potpis vlasnika**: `IZDANJE.json` vlasnik potpisuje na svom računaru (Ed25519,
+  `installers/release/izdanje.py`; privatni ključ šifrovan lozinkom, nikad na GitHub-u), potpis
+  `IZDANJE.json.sig` se dodaje izdanju i tek onda se izdanje objavljuje. Program prihvata samo izdanje
+  sa ispravnim potpisom jednog od javnih ključeva ugrađenih u program i ZIP čiji se SHA-256 poklapa.
+  Provera Ed25519 je u čistom Python-u (RFC 8032; `cryptography` nema paket za Win x86 / macOS
+  Intel) – bez nove zavisnosti; testira se zvaničnim primerima iz RFC 8032 i poređenjem sa
+  `cryptography` (samo testovi). Gubitak ključa: novi ključ ulazi u program ručnom nadogradnjom iz ZIP-a.
+- **Kada program ide na internet**: samo na „Proveri nadogradnju“ (Podešavanja → Program, samo
+  administrator firme) ili uz podešavanje računara „Proveravaj jednom dnevno“ (podrazumevano
+  isključeno; samo obaveštenje). Šalje se samo zahtev za spisak izdanja i preuzimanje fajlova
+  (GitHub vidi IP adresu); nikakvi podaci firme. Nadogradnja uvek tek na klik administratora.
+- **Tok**: preuzimanje (napredak, prekid) u privremeni folder podataka → SHA-256 → dalje kao
+  nadogradnja iz ZIP-a (ADR-027: provera paketa, zapis u evidenciji, kopija `pre-nadogradnje`, zamena,
+  vraćanje stare verzije ako zamena ne uspe).
+- **Server**: `/zdravlje` javlja `min_verzija_programa`; stariji program kaže da je potrebna
+  nadogradnja (i nudi je). Server se i dalje nadograđuje paketom (ADR-030).
+- Proces izdanja i čuvanje ključa: `docs/installation/IZDANJE-PROGRAMA.md`.

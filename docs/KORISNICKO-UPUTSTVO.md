@@ -237,7 +237,21 @@ Podaci (baza, prilozi, rezervne kopije) su van foldera programa (odeljak 1), pa 
 dira. Ako nova verzija menja strukturu baze, pri prvom pokretanju sama napravi kopiju
 `pre-migracije-…` i tek onda nadogradi bazu; ako to ne uspe, originalna baza ostaje nepromenjena.
 
-**Iz programa (preporučeno)** – Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** (samo
+**Preko interneta (preporučeno)** – Podešavanja → **Program** → **Proveri nadogradnju…** (samo
+administrator firme):
+1. Program pita GitHub za poslednje objavljeno izdanje (šalje se samo zahtev; podaci firme se ne
+   šalju) i prihvata ga samo ako je potpisano ključem vlasnika programa.
+2. Ako postoji novija verzija, prikaže šta je novo i veličinu paketa; posle potvrde ga preuzme (može
+   se prekinuti) i proveri da se poklapa sa potpisanim opisom.
+3. Dalje je isto kao nadogradnja iz ZIP-a (ispod): kopija „pre nadogradnje“, zatvaranje, zamena,
+   ponovno pokretanje.
+
+Uz **„Proveravaj nadogradnju jednom dnevno“** (podrazumevano isključeno) program jednom dnevno
+proveri da li postoji nova verzija i samo javi administratoru; nadogradnja je uvek na njegov klik.
+U radu sa serverom: ako server traži noviju verziju programa, program to kaže pri prijavi i odmah
+ponudi proveru nadogradnje.
+
+**Iz ZIP fajla** (bez interneta) – Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** (samo
 administrator firme):
 1. Preuzmite paket za vaš računar (npr. `DnevnikReklamacija-Windows-x64-Portable.zip`; može i ZIP
    preuzet sa GitHub-a, u kome je taj ZIP).
@@ -247,7 +261,7 @@ administrator firme):
    nekoliko sekundi se sam ponovo pokrene. Ako zamena ne uspe, vraća se stara verzija.
 
 Folder pored programa koji se zove `….nadogradnja` ili `….stara-…` je privremen i program ga sam
-briše. Nadogradnja preko interneta biće dodata kasnije.
+briše.
 
 **Ručno** (verzije bez dugmeta za nadogradnju, ili ako folder programa nije upisiv):
 1. Napravite ručnu rezervnu kopiju i zatvorite program.

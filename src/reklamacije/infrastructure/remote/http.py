@@ -16,6 +16,7 @@ import urllib.request
 from typing import Any
 from urllib.parse import urlsplit
 
+from reklamacije import __version__
 from reklamacije.core.errors import ValidationError
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -97,6 +98,7 @@ class HttpTransport:
             json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Accept", "application/json")
+        req.add_header("X-Dnevnik-Verzija", __version__)  # server odbija prestare verzije (ADR-031)
         if data is not None:
             req.add_header("Content-Type", "application/octet-stream" if raw is not None else "application/json")
         if token:

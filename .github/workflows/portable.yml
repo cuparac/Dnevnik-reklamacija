@@ -83,3 +83,39 @@ jobs:
           name: DnevnikReklamacija-${{ matrix.name }}-Portable
           path: dist/DnevnikReklamacija-${{ matrix.name }}-Portable.zip
           retention-days: 14  # manje zauzetog prostora (kvota privatnog repoa)
+
+  # Oznaka verzije (vX.Y.Z): NACRT izdanja sa ZIP-ovima svih 5 platformi i opisom IZDANJE.json (ADR-031).
+  # Program vidi izdanje tek kada ga vlasnik potpiše (IZDANJE.json.sig) i objavi – ključ nije na GitHub-u.
+  izdanje:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Oznaka odgovara verziji programa
+        run: |
+          v=$(python -c "import sys;sys.path.insert(0,'src');import reklamacije;print(reklamacije.__version__)")
+          echo "oznaka ${GITHUB_REF_NAME}, program $v"
+          test "v$v" = "${GITHUB_REF_NAME}"
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: DnevnikReklamacija-*-Portable
+          path: dist
+          merge-multiple: true
+      - name: Opis izdanja (kontrolni zbirovi)
+        run: |
+          ls -l dist
+          test "$(ls dist/DnevnikReklamacija-*-Portable.zip | wc -l)" = "5"
+          python installers/release/izdanje.py opis --verzija "${GITHUB_REF_NAME}" --commit "${GITHUB_SHA}" --folder dist --izlaz dist/IZDANJE.json
+      - name: Nacrt izdanja
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "Dnevnik reklamacija ${GITHUB_REF_NAME}" \
+            --notes "NACRT – vlasnik: preuzmite IZDANJE.json, potpišite ga (docs/installation/IZDANJE-PROGRAMA.md), dodajte IZDANJE.json.sig, zamenite ovaj tekst opisom izmena i objavite." \
+            dist/DnevnikReklamacija-*-Portable.zip dist/IZDANJE.json

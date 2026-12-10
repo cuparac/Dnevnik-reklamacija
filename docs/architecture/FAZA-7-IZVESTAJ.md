@@ -345,3 +345,41 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
 - Izvoz firme pri prelasku stoji nešifrovan na disku servera dok traje slanje – preporuka u uputstvu
   je šifrovan disk (BitLocker/LUKS) – nije posebno rešeno.
 
+## Online nadogradnja programa (ADR-031, 11.12.2026)
+
+### Urađeno
+- `infrastructure/security/ed25519.py` – Ed25519 (RFC 8032) u čistom Python-u (provera ~2 ms), bez
+  nove zavisnosti; `infrastructure/release.py` – `IZDANJE.json` (verzija, oznaka, commit; za svaku
+  platformu ime, veličina, SHA-256), potpis `IZDANJE.json.sig`, `RELEASE_KEYS` (prazno dok vlasnik ne
+  napravi ključ – do tada program jasno kaže da online nadogradnja nije moguća).
+- `infrastructure/online_update.py` – `check` (poslednje objavljeno izdanje sa GitHub API-ja, potpis,
+  oznaka = verzija, novija verzija, paket platforme, veličina u izdanju = potpisana) i `download`
+  (napredak, prekid, veličina + SHA-256; fajl dobija ime tek posle provere; ništa ne ostaje posle
+  greške/prekida). Bez interneta: jasna poruka.
+- `apps/desktop/update_ui.py` – isti tok za ZIP i internet; Podešavanja → Program: „Proveri
+  nadogradnju…“, „Proveravaj nadogradnju jednom dnevno“ (`Config/nadogradnja.json`, podrazumevano
+  isključeno; provera u pozadini, samo obaveštenje administratoru). U radu sa serverom kopija
+  `pre-nadogradnje` se ne pravi (podaci su na serveru).
+- Server: `MIN_CLIENT_VERSION`, `/zdravlje` → `min_verzija_programa`; program šalje
+  `X-Dnevnik-Verzija` (bez zaglavlja = 0.1.0); stariji program dobija 426 `UpdateRequired`; pri
+  prijavi program to kaže i nudi proveru nadogradnje (bez prijave – samo potpisano izdanje).
+- Verzija servera (`/zdravlje`) iz koda, ne iz metapodataka paketa (u Docker-u projekat nije instaliran).
+- `installers/release/izdanje.py` (novi-kljuc – šifrovan PKCS#8 lozinkom; opis; potpisi – uz upis
+  „POTPIŠI“; proveri – potpis i zbirovi ZIP-ova); `portable.yml`: posao `izdanje` za oznaku `v*`
+  (oznaka = verzija, 5 ZIP-ova, `IZDANJE.json`, **nacrt** izdanja); verzija u macOS paketu iz koda.
+- Uputstva: `docs/installation/IZDANJE-PROGRAMA.md`, korisničko uputstvo odeljak 9.
+
+### Provereno (macOS ARM64)
+- Ed25519: zvanični primeri RFC 8032 (TEST 1–3), poređenje sa `cryptography` (ključ, potpis,
+  provera), odbijanje izmenjene poruke/potpisa, tuđeg ključa, `S ≥ L`, pogrešnih dužina.
+- Provera/preuzimanje sa lažnim GitHub-om (bez interneta): ponuda i preuzimanje, nema izdanja (404),
+  nije novije, tuđi ključ, izmenjen opis, nema ugrađenog ključa, oznaka ≠ opis, nepotpisano izdanje,
+  nema platforme, izmenjen/veći ZIP, prekid, bez veze; alat vlasnika (ključ → opis → potpis → provera,
+  pogrešna lozinka, izmenjen ZIP).
+- Server: 426 bez zaglavlja i sa starijom verzijom, prolaz sa novom; pravi HTTP klijent šalje verziju.
+
+### Nije probano
+- Pravo GitHub izdanje (nema još nijednog): CI posao `izdanje`, potpis vlasnika, „Proveri nadogradnju“
+  protiv pravog GitHub-a i nadogradnja iz preuzetog paketa na Windows-u/macOS-u.
+- Ekrani (dugme, napredak, ponuda pri prijavi) – samo provera tipova i `--gui-smoke`.
+

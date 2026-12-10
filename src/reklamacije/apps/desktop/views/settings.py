@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import wx
 
-from reklamacije.apps.desktop import preferences, theme
+from reklamacije.apps.desktop import preferences, theme, update_ui
 from reklamacije.apps.desktop.admin_dialogs import HolidayDialog
 from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
@@ -354,12 +355,23 @@ class SettingsView(wx.Panel):
         s.Add(wx.StaticText(p, label=_(f"Folder podataka: {self.state.store.paths.root}")), 0, wx.LEFT | wx.TOP, 16)
 
         s.Add(theme.heading(p, _("Nadogradnja"), 13), 0, wx.LEFT | wx.TOP, 16)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self.online_btn = button(p, _("Proveri nadogradnju…"), self._check_online)
         self.update_btn = button(p, _("Nadogradi iz ZIP fajla…"), self._update_from_zip)
-        s.Add(self.update_btn, 0, wx.ALL, 16)
+        row.Add(self.online_btn, 0, wx.RIGHT, 8)
+        row.Add(self.update_btn, 0)
+        s.Add(row, 0, wx.ALL, 16)
+        enabled, _last = preferences.load_update_check(self.state.store.paths.config)
+        self.daily_check = wx.CheckBox(p, label=_("Proveravaj nadogradnju jednom dnevno (samo obaveštenje)"))
+        self.daily_check.SetValue(enabled)
+        self.daily_check.Enable(self.admin)
+        self.daily_check.Bind(wx.EVT_CHECKBOX, self._daily_changed)
+        s.Add(self.daily_check, 0, wx.LEFT | wx.BOTTOM, 16)
         s.Add(theme.muted(p, _(
-            "Izaberite preuzeti paket (npr. DnevnikReklamacija-Windows-x64-Portable.zip ili ZIP preuzet sa GitHub-a).\n"
-            "Program proveri paket, napravi rezervnu kopiju podataka, zatvori se, zameni svoje fajlove i ponovo\n"
-            "se pokrene. Podaci (baza, prilozi, kopije) se ne diraju. Nadogradnja preko interneta biće dodata kasnije.")),
+            "„Proveri nadogradnju“ pita GitHub za poslednje izdanje programa (šalje se samo zahtev – GitHub vidi\n"
+            "adresu računara, ne podatke firme). Prihvata se samo izdanje sa potpisom vlasnika programa.\n"
+            "Nadogradnja: program napravi rezervnu kopiju podataka, zatvori se, zameni svoje fajlove i ponovo se\n"
+            "pokrene. Podaci (baza, prilozi, kopije) se ne diraju. Bez interneta: preuzeti ZIP → „Nadogradi iz ZIP fajla“.")),
             0, wx.LEFT | wx.RIGHT, 16)
 
         self.reset_btn: wx.Button | None = None
@@ -400,21 +412,22 @@ class SettingsView(wx.Panel):
         cand = run_action(self, lambda: update.inspect_zip(path, info))
         if cand is None:
             return
-        note = (_("\n\nPAŽNJA: to je ista izrada koja je već instalirana.") if cand.same else
-                "" if cand.newer else _("\n\nPAŽNJA: paket nije noviji od instalirane verzije."))
-        if not confirm(self, _(f"Instalirana verzija: {info.label()}\nNova verzija: {cand.info.label()}{note}\n\n"
-                               "Program će napraviti rezervnu kopiju podataka, zatvoriti se, zameniti svoje fajlove i "
-                               "ponovo se pokrenuti. Podaci se ne brišu. Nastaviti?")):
-            return
+        update_ui.install(self, cand, info, install_root, self._prepare_update, self._close_then)
 
-        def prepare() -> Path:
-            self.state.maintenance.authorize_update(self.state.user, info.label(), cand.info.label())
+    def _prepare_update(self, old: Any, new: Any) -> None:
+        self.state.maintenance.authorize_update(self.state.user, old.label(), new.label())
+        if not self.server:  # u radu sa serverom podaci su na serveru (kopije pravi server)
             self.state.backups.create("pre-nadogradnje")
-            return update.stage(cand, install_root)
 
-        new_root = run_action(self, prepare)
-        if new_root is not None:
-            self._close_then(lambda: update.start_finish(new_root, cand.info, install_root))
+    def _daily_changed(self, _evt: wx.CommandEvent) -> None:
+        preferences.save_update_check(self.state.store.paths.config, self.daily_check.GetValue())
+
+    def _check_online(self, _evt: wx.CommandEvent) -> None:
+        if not self.admin:
+            show_error(self, _("Nadogradnju programa može da uradi samo administrator firme."))
+            return
+        paths = self.state.store.paths
+        update_ui.check_online(self, paths.config, paths.data / "privremeno", self._prepare_update, self._close_then)
 
     def _reset_program(self, _evt: wx.CommandEvent) -> None:
         from reklamacije.core.services.maintenance import RESET_CONFIRMATION

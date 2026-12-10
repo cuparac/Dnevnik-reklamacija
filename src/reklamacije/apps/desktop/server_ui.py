@@ -17,7 +17,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, run_action, show_error
-from reklamacije.core.errors import AuthenticationError, DeviceRevoked, ValidationError
+from reklamacije.core.errors import AuthenticationError, DeviceRevoked, UpdateRequired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
@@ -220,6 +220,7 @@ class ServerLoginDialog(FormDialog):
         self.paths, self.keystore, self.cfg = paths, keystore, cfg
         self.result: ServerSignIn | None = None
         self.revoked = False
+        self.update_required = ""  # poruka servera: ova verzija programa je prestara (ADR-031)
         f = self.form
         user = f.text("username", _("Korisničko ime"), username, required=True, on_enter=self._to_password)
         self._pwd = f.text("password", _("Lozinka"), required=True, password=True)
@@ -244,6 +245,9 @@ class ServerLoginDialog(FormDialog):
             return True
         except DeviceRevoked:
             self.revoked = True  # obrada posle zatvaranja dijaloga (brisanje kopije)
+            return True
+        except UpdateRequired as exc:
+            self.update_required = str(exc)  # ponuda nadogradnje posle zatvaranja dijaloga
             return True
         replica = Replica(self.cfg.replica_paths(self.paths, ctx.user_id), self.keystore)
         replica.open()
@@ -279,15 +283,28 @@ def server_sign_in(state: AppState | None, paths: AppPaths, keystore: KeyStore, 
     dlg = ServerLoginDialog(paths, keystore, cfg, username)
     try:
         ok = dlg.ShowModal() == wx.ID_OK
-        revoked, result = dlg.revoked, dlg.result
+        revoked, result, required = dlg.revoked, dlg.result, dlg.update_required
     finally:
         dlg.Destroy()
+    if required:
+        from reklamacije.apps.desktop import update_ui
+
+        # zamena programa počinje kada se ovaj program zatvori (pomoćni proces čeka njegov kraj)
+        if update_ui.required_by_server(required, paths.config, paths.data / "privremeno"):
+            # ponovna prijava iz otvorenog programa: zatvoriti sve prozore, da bi zamena mogla da počne
+            wx.CallAfter(_close_all_windows)
+        return None
     if revoked:
         if before_wipe is not None:
             before_wipe()
         forget_device_files(None, paths, keystore, cfg)
         return None
     return result if ok else None
+
+
+def _close_all_windows() -> None:
+    for window in list(wx.GetTopLevelWindows()):  # pyright: ignore[reportCallIssue] – greška u wx stub-u
+        window.Close(True)
 
 
 def forget_device_files(parent: wx.Window | None, paths: AppPaths, keystore: KeyStore,

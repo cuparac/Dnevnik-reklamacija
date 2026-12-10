@@ -1,5 +1,6 @@
 # PyInstaller spec – isti za svih 5 platformi; build se pokreće NATIVNO na
 # svakoj ciljanoj arhitekturi (PyInstaller ne podržava cross-compile).
+import re
 import sys
 from pathlib import Path
 
@@ -7,6 +8,8 @@ from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parents[1]
 APP = "DnevnikReklamacija"
+# verzija iz koda (pyproject.toml mora biti ista – test; postupak: docs/installation/IZDANJE-PROGRAMA.md)
+VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "src" / "reklamacije" / "__init__.py").read_text()).group(1)
 
 datas = []
 fonts = ROOT / "src" / "reklamacije" / "assets" / "fonts"
@@ -48,7 +51,7 @@ if sys.platform == "darwin":
         icon=str(icons / "ikonica.icns"),
         info_plist={
             "CFBundleDisplayName": "Dnevnik reklamacija",
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": VERSION,
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "13.0",  # pypdfium2 (pdfium) zahteva macOS 13 – ADR-022
         },
