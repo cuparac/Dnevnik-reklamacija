@@ -6,6 +6,7 @@ Svaki test dobija svoju praznu bazu sa svim serverskim migracijama.
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -49,7 +50,7 @@ def server_db(pg_uri: str) -> Iterator[ServerDb]:
     with admin.connect() as c:
         c.execute(text(f'CREATE DATABASE "{name}"'))
     url = make_url(pg_uri).set(database=name).render_as_string(hide_password=False)
-    system = PostgresStore(url, rls=False)
+    system = PostgresStore(url, rls=False, attachment_key=os.urandom(32))
     upgrade(system.engine)
     data = PostgresStore(app_url(url), rls=True)
     try:

@@ -10,7 +10,6 @@ from reklamacije.core.documents.style import (
 )
 from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role
-from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.org import EntityData
 
 from integration.test_complaints import b2c
@@ -46,7 +45,7 @@ def test_strict_validation(change, message):
 
 
 def test_style_applied_to_documents_without_removing_legal_text(world):
-    org, ds = world.svc["org"], DocumentService(world.store, world.clock)
+    org, ds = world.svc["org"], world.svc["documents"]
     style = DocumentStyle(
         name="Firma", color="#14532D", font_size=11, logo_position="desno", show_ids=False,
         header_note="Radno vreme 8–16", footer_text="Hvala na poverenju",

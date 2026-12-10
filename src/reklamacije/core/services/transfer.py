@@ -112,6 +112,12 @@ class DataTransferService(ServiceBase):
     def _revision(self) -> str:
         """Alembic revizija šeme ove baze (izvoz i uvoz moraju biti iste revizije)."""
         with self.store.session() as s:
+            if s.get_bind().dialect.name == "postgresql":
+                # Server (ADR-028): tabele firme prave isti modeli kao lokalnu bazu, a serverska grana
+                # migracija prati ih uz svaku lokalnu migraciju – format izvoza je onaj lokalne šeme.
+                from reklamacije.infrastructure.database.migrate import head_revision
+
+                return head_revision()
             return str(s.scalar(text("SELECT version_num FROM alembic_version")) or "")
 
     def _table(self, name: str) -> Table:

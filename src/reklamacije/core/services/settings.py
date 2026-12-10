@@ -13,7 +13,7 @@ from reklamacije.core.complaints.status import FINAL
 from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, deadlines
-from reklamacije.core.services.base import ServiceBase
+from reklamacije.core.services.base import ServiceBase, meta_key
 from reklamacije.infrastructure.database.models import AppMeta, Complaint, Holiday, LegalRule, Notification
 
 
@@ -44,7 +44,7 @@ def _group(kind: str) -> str:
 
 
 def _get(s: Session, key: str) -> str | None:
-    row = s.get(AppMeta, key)
+    row = s.get(AppMeta, meta_key(s, key))
     return row.value if row else None
 
 
@@ -81,9 +81,10 @@ class SettingsService(ServiceBase):
         if not d.minimum <= value <= d.maximum:
             raise ValidationError(f"{d.label}: dozvoljeno je od {d.minimum} do {d.maximum}.")
         with self.store.session() as s, s.begin():
-            row = s.get(AppMeta, key)
+            mk = meta_key(s, key, tid)
+            row = s.get(AppMeta, mk)
             if row is None:
-                s.add(AppMeta(key=key, value=str(value)))
+                s.add(AppMeta(key=mk, value=str(value)))
             else:
                 row.value = str(value)
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="podesavanje.izmenjeno",
@@ -98,16 +99,20 @@ class SettingsService(ServiceBase):
     def set_system_text(self, key: str, value: str) -> None:
         """Tehnička vrednost koju upisuje sam program (npr. vreme poslednje kopije)."""
         with self.store.session() as s, s.begin():
-            row = s.get(AppMeta, key)
+            mk = meta_key(s, key)
+            row = s.get(AppMeta, mk)
             if row is None:
-                s.add(AppMeta(key=key, value=value[:255]))
+                s.add(AppMeta(key=mk, value=value[:255]))
             else:
                 row.value = value[:255]
 
-    def _recompute_open(self, s: Session, tid: uuid.UUID) -> None:
+    def _recompute_open(self, s: Session, tid: uuid.UUID | None) -> None:
+        """Rokovi otvorenih reklamacija firme; ``None`` – svih firmi (praznici na serveru)."""
         today = self.clock().date()
-        for c in s.scalars(select(Complaint).where(Complaint.tenant_id == tid,
-                                                   Complaint.status.not_in([f.value for f in FINAL]))):
+        q = select(Complaint).where(Complaint.status.not_in([f.value for f in FINAL]))
+        if tid is not None:
+            q = q.where(Complaint.tenant_id == tid)
+        for c in s.scalars(q):
             deadlines.recompute(s, c, today)
 
     # ---------------------------------------------------------------- praznici
@@ -118,8 +123,19 @@ class SettingsService(ServiceBase):
                 q = q.where(Holiday.day >= date(year, 1, 1), Holiday.day <= date(year, 12, 31))
             return list(s.scalars(q))
 
+    def _holiday_editor(self, ctx: AuthContext) -> uuid.UUID | None:
+        """Ko menja praznike. Lokalno: administrator firme. Na serveru (ADR-029) su praznici zajednički
+        za sve firme i vodi ih vlasnik platforme; rokovi se tada preračunavaju u svim firmama (None)."""
+        with self.store.session() as s:
+            server = s.get_bind().dialect.name == "postgresql"
+        if not server:
+            return self._admin(ctx)
+        if not ctx.is_platform_owner:
+            raise PermissionDenied("Na serveru praznike vodi vlasnik platforme, zajedno za sve firme.")
+        return None
+
     def add_holiday(self, ctx: AuthContext, day: date, name: str) -> None:
-        tid = self._admin(ctx)
+        tid = self._holiday_editor(ctx)
         if not name.strip():
             raise ValidationError("Naziv praznika je obavezan.")
         with self.store.session() as s, s.begin():
@@ -132,7 +148,7 @@ class SettingsService(ServiceBase):
             self._recompute_open(s, tid)
 
     def remove_holiday(self, ctx: AuthContext, day: date) -> None:
-        tid = self._admin(ctx)
+        tid = self._holiday_editor(ctx)
         with self.store.session() as s, s.begin():
             h = s.get(Holiday, day)
             if h is None:

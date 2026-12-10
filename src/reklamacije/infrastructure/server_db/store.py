@@ -47,11 +47,22 @@ def _engine(url: str) -> Engine:
 class PostgresStore:
     """Isti interfejs kao lokalni ``DataStore`` (``session()``), pa servisi rade bez izmena."""
 
-    attachments: Any = None  # prilozi na serveru – podfaza 7.3
+    def __init__(self, url: str, *, rls: bool, attachment_key: bytes | None = None) -> None:
+        from reklamacije.infrastructure.database.attachments import AttachmentStore
 
-    def __init__(self, url: str, *, rls: bool) -> None:
         self.engine = _engine(url)
         self.rls = rls
+        # Prilozi: tabele blobs/blob_chunks u istoj bazi, uvek preko SISTEMSKE veze (uloga aplikacije
+        # nema prava nad njima); servis pre čitanja pod RLS-om proveri da dokument pripada firmi.
+        # Server radi samo sa šifrovanim prilozima (ključ van baze, ADR-029); bez ključa – samo testovi
+        # SQL-a servisa (--pg).
+        self.attachments: AttachmentStore | None
+        if attachment_key is not None:
+            from reklamacije.infrastructure.server_db.attachments import EncryptedAttachmentStore
+
+            self.attachments = EncryptedAttachmentStore(self.engine, attachment_key)
+        else:
+            self.attachments = AttachmentStore(self.engine)
         self._factory = sessionmaker(self.engine, expire_on_commit=False)
         if rls:
             event.listen(self._factory, "after_begin", _set_request_context)

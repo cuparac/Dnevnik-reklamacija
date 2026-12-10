@@ -432,3 +432,20 @@ Plan i obrazloženje: `docs/architecture/FAZA-7-PLAN-SERVER.md`. Odobreno:
 - Desktop → server: standardni `urllib` + `truststore` (MIT, čist Python) – uvodi se u podfazi 7.4.
 - **MFA kasnije**; lokalni režim bez servera **ostaje**.
 - Podfaze 7.2–7.6, posle svake izveštaj i čekanje na vlasnika.
+
+## ADR-029 Šifrovani prilozi i praznici na serveru – P (10.12.2026, odobrio vlasnik)
+Otvorena pitanja iz izveštaja podfaze 7.3; vlasnik je odobrio preporuke („Da, odobravam“).
+- **Prilozi na serveru se šifruju**: paket `cryptography` 51.0.1 (Apache-2.0/BSD-3-Clause, uz `cffi` i
+  `pycparser`) **samo u grupi `server`**. Isključenje iz desktop programa ostaje (nema Win x86 ni
+  macOS Intel); server ide na Windows x64/ARM64, macOS ARM64 ili Linux, gde postoje wheel paketi.
+  AES-256-GCM po bloku od 1 MB, nasumičan nonce, uz šifrat vezani ID priloga i redni broj bloka.
+  Ključ je u fajlu **van baze** (`DNEVNIK_SERVER_KLJUC_PRILOGA`, pravi ga `dnevnik-server
+  kljuc-priloga`, dozvole 600, nikad se ne prepisuje); u bazi je samo provera ključa – server odbija
+  da radi sa pogrešnim ključem ili bez ključa. Kopija ključa se čuva odvojeno od rezervnih kopija baze.
+  Promena ključa (rotacija) – kasnije, po potrebi.
+- **Uz to: šifrovan disk servera** (BitLocker/FileVault) i šifrovane rezervne kopije – priprema servera
+  u podfazi 7.6 (bez koda).
+- **Praznici na serveru** su zajednički za sve firme i vodi ih **vlasnik platforme**
+  (`/api/v1/platforma/praznici`); firme ih vide, ali ne menjaju. Posle izmene se rokovi otvorenih
+  reklamacija preračunavaju u svim firmama, svaka sa svojim podešavanjem podsetnika. Lokalno praznike
+  i dalje unosi administrator firme (ADR-019).

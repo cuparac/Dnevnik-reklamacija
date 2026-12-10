@@ -9,6 +9,9 @@ from reklamacije.infrastructure.data_reset import cleanup_leftovers, reset_local
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 
 
+pytestmark = pytest.mark.local_only
+
+
 def test_reset_keeps_backups_and_key_and_backup_restores(world):
     store = world.store
     paths = store.paths

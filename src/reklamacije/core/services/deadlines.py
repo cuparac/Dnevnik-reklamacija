@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from datetime import date, timedelta
 
 from sqlalchemy import delete, or_, select
@@ -39,8 +41,10 @@ def holidays(s: Session) -> frozenset[date]:
     return frozenset(s.scalars(select(Holiday.day)))
 
 
-def reminder_days(s: Session) -> int:
-    m = s.get(AppMeta, REMINDER_KEY)
+def reminder_days(s: Session, tenant_id: uuid.UUID | None = None) -> int:
+    from reklamacije.core.services.base import meta_key
+
+    m = s.get(AppMeta, meta_key(s, REMINDER_KEY, tenant_id))
     return int(m.value) if m else DEFAULT_DAYS_BEFORE
 
 
@@ -89,7 +93,7 @@ def recompute(s: Session, c: Complaint, today: date) -> list[str]:
                                 rule_code=code, fulfilled_at=fulfilled.get(DeadlineKind(kind)),
                                 requires_legal_review=review, note="; ".join(notes)[:2000]))
     if c.status not in FINAL:
-        _reminders(s, c, due, fulfilled, received, reminder_days(s), today)
+        _reminders(s, c, due, fulfilled, received, reminder_days(s, c.tenant_id), today)
     return notes
 
 

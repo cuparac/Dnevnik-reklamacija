@@ -41,20 +41,30 @@ class AttachmentStore:
             with Session(self.engine) as s, s.begin():
                 s.add(Blob(id=blob_id, sha256=digest, size=len(data), chunks=n))
                 for i in range(n):
-                    s.add(BlobChunk(blob_id=blob_id, chunk_index=i, data=data[i * CHUNK:(i + 1) * CHUNK]))
+                    s.add(BlobChunk(blob_id=blob_id, chunk_index=i,
+                                    data=self._seal(blob_id, i, data[i * CHUNK:(i + 1) * CHUNK])))
         except Exception as exc:
             raise AttachmentError(f"Prilog nije sačuvan: {exc}") from exc
         if self.get(blob_id) != data:
             raise AttachmentError("Prilog je upisan, ali provera sadržaja nije uspela.")
         return blob_id, digest, len(data)
 
+    # Lokalno je cela baza priloga šifrovana (SQLCipher), pa se blok upisuje kakav jeste;
+    # na serveru se svaki blok posebno šifruje (EncryptedAttachmentStore, ADR-029).
+    def _seal(self, blob_id: uuid.UUID, index: int, chunk: bytes) -> bytes:
+        return chunk
+
+    def _unseal(self, blob_id: uuid.UUID, index: int, stored: bytes) -> bytes:
+        return stored
+
     def get(self, blob_id: uuid.UUID) -> bytes:
         with Session(self.engine) as s:
             blob = s.get(Blob, blob_id)
             if blob is None:
                 raise AttachmentError("Prilog nije pronađen u skladištu priloga.")
-            parts = s.scalars(select(BlobChunk.data).where(BlobChunk.blob_id == blob_id)
-                              .order_by(BlobChunk.chunk_index)).all()
+            rows = s.execute(select(BlobChunk.chunk_index, BlobChunk.data).where(BlobChunk.blob_id == blob_id)
+                             .order_by(BlobChunk.chunk_index)).all()
+        parts = [self._unseal(blob_id, i, chunk) for i, chunk in rows]
         data = b"".join(parts)
         if hashlib.sha256(data).hexdigest() != blob.sha256 or len(parts) != blob.chunks:
             raise AttachmentError("Prilog je oštećen (kontrolni zbir se ne poklapa).")

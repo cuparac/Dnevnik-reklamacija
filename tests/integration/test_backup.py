@@ -12,6 +12,9 @@ from reklamacije.infrastructure.database.models import Complaint
 from integration.test_complaints import b2c
 
 
+pytestmark = pytest.mark.local_only
+
+
 def n_complaints(store):
     with store.session() as s:
         return s.scalar(select(func.count()).select_from(Complaint))

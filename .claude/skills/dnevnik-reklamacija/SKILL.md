@@ -61,7 +61,8 @@ Python 3.14; wxPython 4.3.1; SQLAlchemy 2.1.10; Alembic 1.20.1; ReportLab 5.1.3;
 openpyxl 3.1.5; pypdfium2 5.15.2 (pregled/štampa PDF-a, ADR-022 – traži macOS ≥ 13);
 PyInstaller 6.22.3; pytest 9.2.0. Upravljanje: `uv` + `uv.lock`.
 Svaka nova zavisnost mora imati binarni paket (wheel) za **svih 5** arhitektura – proveri
-na PyPI pre predloga. `cryptography` je isključena (nema Win x86 ni macOS Intel).
+na PyPI pre predloga. `cryptography` je isključena iz desktop programa (nema Win x86 ni macOS Intel); dozvoljena je
+samo u serverskoj grupi za šifrovanje priloga na serveru (ADR-029).
 Enkripcija: `sqlcipher3-wheels` za bazu i za zasebnu bazu priloga (ADR-006, odobreno).
 U pretrazi ne koristiti korelisani `EXISTS` – greška u SQLite 3.51.1 (ADR-016).
 Budućnost (ne raditi sada): FastAPI + PostgreSQL (RLS), Flutter mobilna aplikacija preko API-ja.

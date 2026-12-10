@@ -66,3 +66,73 @@ Plan i odluke: `FAZA-7-PLAN-SERVER.md`, ADR-028.
 - Testovi servera se ne pokreću u CI-ju (posebne grupe, štedi minute); mogu se dodati kao poseban
   posao po potrebi.
 - Starlette prijavljuje upozorenje da `httpx` uz TestClient zastareva – samo testovi, bez uticaja.
+
+## Podfaza 7.3 – podaci firme preko API-ja
+
+### Urađeno
+- **Jedan opšti ulaz za servise firme**: `POST /api/v1/servis/<servis>/<metoda>`. Server poziva **iste
+  servise** kao desktop program (reklamacije, artikli, statusi, rokovi, prilozi, šifarnici i uvoz,
+  pravna lica i prodavnice, numeracija, korisnici, podešavanja, dokumenti, izveštaji, evidencija),
+  preko veze sa ulogom aplikacije i RLS-om; firma i korisnik se postavljaju u telu obrade zahteva.
+  Nema dupliranja poslovne logike – prava proverava servis, kao lokalno.
+- **Spisak dozvoljenih radnji** (`infrastructure/remote/services.py`): javne metode servisa koje primaju
+  `ctx`, osim internih; od metoda bez `ctx` samo čitanje opštih podataka i računanje (spisak).
+  `ctx` program **ne šalje** – server ga određuje iz tokena prijave na svaki zahtev.
+- **Prenos podataka** (`infrastructure/remote/codec.py`): JSON sa oznakama za UUID, datume, decimalne
+  brojeve, bajtove, n-torke, skupove, enum, dataclass i zapise baze. Server prima samo klase sa spiska
+  programa; od programa **ne prima** zapise baze ni `AuthContext`; proverava broj i imena argumenata.
+- **Klijent** (`infrastructure/remote/client.py`): `RemoteService` ima iste metode kao lokalni servis i
+  podiže istu vrstu greške (npr. sukob izmena) sa porukom servera. HTTP deo (urllib + truststore)
+  dolazi u 7.4.
+- **Prilozi na serveru**: iste tabele i isti postupak kao lokalna baza priloga (blokovi od 1 MB,
+  SHA-256, provera ponovnim čitanjem), u bazi servera (migracija `s0002`). Pristupa im **samo
+  sistemska veza** – uloga aplikacije nema prava; servis pre čitanja pod RLS-om proveri da dokument
+  pripada firmi. Prilog do 50 MB (provereno, sa šifrovanjem iz ADR-029: 50 MB upis ~3,0 s, čitanje ~0,3 s;
+  50 MB + 1 bajt odbijen).
+- **Ograničenje zahteva**: najviše 72 MB (prilog od 50 MB u base64); zahtev bez navedene dužine se ne
+  prima. Neočekivana greška vraća opštu poruku; u dnevnik servera ide samo vrsta i mesto greške (bez
+  poruke, jer greške baze mogu sadržati podatke).
+- **Podešavanja po firmi** (zaključavanje, podsetnik, dužina lozinke, auto-kopija): na serveru se čuvaju
+  posebno za svaku firmu (lokalno bez promene).
+- Izmena postojećeg koda (radi i lokalno): izvoz/uvoz firme na PostgreSQL-u uzima reviziju šeme iz
+  lokalne grane migracija.
+
+### Namerno NIJE preko API-ja
+- **Izvoz/uvoz firme** (`DataTransferService`) radi sa putanjama fajlova – preko servera bi to bile
+  putanje na disku servera. Dolazi u 7.5 (prelazak firme na server) sa prenosom samog sadržaja.
+- Održavanje bez korisnika (provera i čišćenje priloga bez veze) – posao samog servera, ne programa.
+
+### Provereno
+- **Postojeći integracioni testovi preko API-ja** (`pytest --api tests/integration`): 87 prošlo,
+  23 preskočena (rezervne kopije, fajl baze, održavanje lokalne baze, SQLite trigeri i unos
+  praznika iz firme – samo lokalno). Isti testovi direktno nad PostgreSQL-om (`--pg`): 87 prošlo.
+- `tests/server`: 18 testova – novo: rad dve firme preko API-ja (tuđa reklamacija, prilog i
+  prodavnica nedostupni; numeracija po prodavnici), uloga aplikacije ne može da čita priloge,
+  podešavanja po firmi, odbijanje: nepoznate/interne radnje, izvoza preko servera, `ctx`-a od programa,
+  `AuthContext`-a i zapisa baze od programa, nepoznatih klasa, pogrešnog broja argumenata, prevelikog
+  zahteva; neočekivana greška bez detalja.
+- Ceo skup: sa serverskim grupama 204 prošlo; bez njih (kao CI) 186 prošlo; Pyright 0 grešaka u oba
+  slučaja; `--smoke-test` OK.
+
+### Odluke vlasnika posle izveštaja (ADR-029, odobreno 10.12.2026) – urađeno
+- **Šifrovani prilozi**: `cryptography` samo u serverskoj grupi; AES-256-GCM po bloku, ID priloga i
+  redni broj bloka vezani uz šifrat; ključ u fajlu van baze (`dnevnik-server kljuc-priloga`,
+  `DNEVNIK_SERVER_KLJUC_PRILOGA`, dozvole 600, nikad se ne prepisuje); server ne radi bez ključa ni
+  sa pogrešnim ključem (provera ključa u bazi). Lokalna baza priloga se ne menja (SQLCipher).
+  Šifrovan disk servera – u pripremi servera (7.6).
+- **Praznici**: vodi ih vlasnik platforme za sve firme (`GET/POST /api/v1/platforma/praznici`,
+  `POST …/praznici/<dan>/uklanjanje`); firme ih vide, ne menjaju; rokovi se preračunavaju u svim
+  firmama, svaka sa svojim podešavanjem podsetnika.
+- Provereno: `tests/server` 22 testa – novo: blokovi u bazi ne sadrže tekst priloga, zamena redosleda
+  blokova i izmena bajta se otkrivaju, pogrešan ključ i rad bez ključa odbijeni, fajl ključa (dozvole,
+  bez prepisivanja, neispravan fajl), praznike menja samo vlasnik platforme (firma dobija 403), firma ih
+  vidi, evidencija, podsetnik po firmi pri preračunu bez konteksta firme. Ceo skup sa serverskim
+  grupama 208 prošlo; bez njih (kao CI) 186; Pyright 0; `--api` i `--pg`: po 87 prošlo.
+  Ručno: `kljuc-priloga` (drugi put odbijeno), `migriraj`, `pokreni` + `zdravlje`; pokretanje sa
+  drugim ključem i bez fajla ključa odbijeno sa porukom.
+
+### Ograničenja (za kasnije)
+- Pravilo dužine lozinke se proverava po firmi korisnika koji menja lozinku; prihvatanje poziva
+  (prvi administrator) koristi opšte pravilo servera.
+- Pozivi servisa su jedan po jedan (bez paketnog slanja); dovoljno za rad jednog računara po prodavnici,
+  meri se u 7.4.

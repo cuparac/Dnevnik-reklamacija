@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
@@ -16,6 +17,20 @@ class Store(Protocol):
 
 
 Clock = Callable[[], datetime]
+
+
+def meta_key(s: Session, key: str, tenant_id: uuid.UUID | None = None) -> str:
+    """Ključ podešavanja u ``app_meta``. Lokalno (jedna firma) – sam ključ; na serveru (ADR-028)
+    podešavanja su posebna za svaku firmu: ``<firma>:<ključ>``. Firma je zadata ili je to firma
+    prijavljenog korisnika iz konteksta zahteva (RLS); bez firme (sistemska veza) – zajednički ključ.
+    """
+    if s.get_bind().dialect.name != "postgresql":
+        return key
+    if tenant_id is None:
+        from sqlalchemy import text
+
+        tenant_id = s.scalar(text("SELECT app_tenant()"))
+    return f"{tenant_id.hex}:{key}" if tenant_id else key
 
 
 def utc_clock() -> datetime:

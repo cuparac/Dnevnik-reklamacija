@@ -21,6 +21,9 @@
 | FastAPI, pydantic, pydantic-core, anyio, annotated-types, annotated-doc, typing-inspection | MIT | Da |
 | Starlette, Uvicorn, click, h11 | BSD-3-Clause | Da |
 | psycopg 3 + psycopg-binary (ugrađeni libpq – PostgreSQL License, OpenSSL – Apache-2.0) | LGPL-3.0 | Da, kao nepromenjena biblioteka; ako se server isporučuje firmi, uz njega idu tekst LGPL-a i izvor/obaveštenje (biblioteka mora moći da se zameni) |
+| cryptography 51.0.1 (ugrađeni OpenSSL – Apache-2.0) – šifrovanje priloga, ADR-029 | Apache-2.0 ili BSD-3-Clause | Da (samo server) |
+| cffi | MIT | Da (samo server) |
+| pycparser | BSD-3-Clause | Da (samo server) |
 | PostgreSQL (baza servera) | PostgreSQL License (permisivna) | Da |
 | **Testovi servera (grupa `server-dev`)** – samo razvoj | | |
 | pgembed (PostgreSQL 17 u okruženju projekta) | Apache-2.0 (GitHub; PyPI metapodaci bez licence) | Samo razvoj, ne distribuira se |

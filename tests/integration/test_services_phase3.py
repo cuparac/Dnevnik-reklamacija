@@ -9,7 +9,7 @@ from reklamacije.core.security.permissions import Role
 from reklamacije.core.services.auth import AuthService
 from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.complaints import SearchFilter
-from reklamacije.core.services.settings import SESSION_TIMEOUT_KEY, SettingsService
+from reklamacije.core.services.settings import SESSION_TIMEOUT_KEY
 from reklamacije.core.services.setup import SetupService
 
 from integration.test_complaints import b2b, b2c
@@ -44,7 +44,7 @@ def test_password_rule_chosen_by_admin(world):
     """ADR-025: podrazumevano bilo koja neprazna lozinka; administrator može da traži dužu."""
     from reklamacije.core.services.settings import PASSWORD_MIN_KEY
 
-    users, st = world.svc["users"], SettingsService(world.store, world.clock)
+    users, st = world.svc["users"], world.svc["settings"]
     uid = users.create_user(world.admin, "kratki", "Kratki", "1", Role.OPERATOR)
     assert world.svc["auth"].login("kratki", "1") == uid
     st.set_int(world.admin, PASSWORD_MIN_KEY, 6)
@@ -59,7 +59,7 @@ def test_password_rule_chosen_by_admin(world):
 
 
 def test_settings_range_and_permissions(world):
-    st = SettingsService(world.store, world.clock)
+    st = world.svc["settings"]
     assert st.get_int(SESSION_TIMEOUT_KEY) == 10
     st.set_int(world.admin, SESSION_TIMEOUT_KEY, 15)
     assert st.get_int(SESSION_TIMEOUT_KEY) == 15
@@ -70,8 +70,9 @@ def test_settings_range_and_permissions(world):
         st.set_int(world.svc["auth"].context(op, world.tenant), SESSION_TIMEOUT_KEY, 20)
 
 
+@pytest.mark.local_only  # na serveru praznike vodi vlasnik platforme (ADR-029; tests/server)
 def test_holidays_and_legal_rules(world):
-    st = SettingsService(world.store, world.clock)
+    st = world.svc["settings"]
     b2c(world)
     st.add_holiday(world.admin, date(2027, 1, 7), "Božić")
     with pytest.raises(ValidationError):
@@ -84,7 +85,7 @@ def test_holidays_and_legal_rules(world):
 
 
 def test_notifications_visible_and_mark_read_survives_recompute(world):
-    st = SettingsService(world.store, world.clock)
+    st = world.svc["settings"]
     r = b2c(world)
     notes = st.notifications(world.admin, world.clock().date())
     assert [n.kind for n in notes] == ["prijem"]

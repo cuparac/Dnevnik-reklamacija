@@ -7,10 +7,13 @@ procesa):
 
 * ``DNEVNIK_SERVER_BAZA`` – adresa PostgreSQL baze za vlasnika šeme, npr.
   ``postgresql://dnevnik:<lozinka>@localhost/dnevnik``;
-* ``DNEVNIK_SERVER_APP_LOZINKA`` – lozinka uloge ``dnevnik_app`` (ako baza traži lozinku).
+* ``DNEVNIK_SERVER_APP_LOZINKA`` – lozinka uloge ``dnevnik_app`` (ako baza traži lozinku);
+* ``DNEVNIK_SERVER_KLJUC_PRILOGA`` – putanja fajla sa ključem za šifrovanje priloga (van baze; čuvati
+  i posebnu kopiju ključa – bez njega se prilozi iz rezervne kopije ne mogu pročitati, ADR-029).
 
 Komande::
 
+    dnevnik-server kljuc-priloga     # jednom: pravi fajl ključa priloga (nikad ne prepisuje postojeći)
     dnevnik-server migriraj          # pravi ili nadograđuje šemu
     dnevnik-server vlasnik           # jednom: nalog vlasnika platforme (lozinku kuca vlasnik)
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
@@ -29,6 +32,30 @@ from reklamacije.core.errors import DomainError
 
 ENV_DB = "DNEVNIK_SERVER_BAZA"
 ENV_APP_PASSWORD = "DNEVNIK_SERVER_APP_LOZINKA"
+ENV_ATTACHMENT_KEY = "DNEVNIK_SERVER_KLJUC_PRILOGA"
+
+
+def _key_path():
+    from pathlib import Path
+
+    raw = os.environ.get(ENV_ATTACHMENT_KEY, "").strip()
+    if not raw:
+        raise SystemExit(f"Postavite promenljivu okruženja {ENV_ATTACHMENT_KEY} (putanja fajla ključa priloga).")
+    return Path(raw)
+
+
+def cmd_new_key() -> int:
+    from reklamacije.infrastructure.server_db.attachments import AttachmentKeyError, create_key_file
+
+    path = _key_path()
+    try:
+        create_key_file(path)
+    except AttachmentKeyError as exc:
+        print(exc)
+        return 1
+    print(f"Ključ priloga je napravljen: {path}\n"
+          "Sačuvajte kopiju ključa odvojeno od rezervnih kopija baze (bez ključa prilozi se ne mogu pročitati).")
+    return 0
 
 
 def _db_url() -> str:
@@ -89,8 +116,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from reklamacije.infrastructure.server_db.migrate import current_revision, head_revision
     from reklamacije.infrastructure.server_db.store import PostgresStore, app_url
 
+    from reklamacije.infrastructure.server_db.attachments import AttachmentKeyError, load_key_file
+
     url = _db_url()
-    system = PostgresStore(url, rls=False)
+    try:
+        key = load_key_file(_key_path())
+    except AttachmentKeyError as exc:
+        print(exc)
+        return 1
+    system = PostgresStore(url, rls=False, attachment_key=key)
     if current_revision(system.engine) != head_revision():
         print("Šema baze nije nadograđena – pokrenite prvo: dnevnik-server migriraj")
         return 1
@@ -99,7 +133,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if not tls and args.adresa not in ("127.0.0.1", "localhost", "::1"):
         print("Bez HTTPS sertifikata (--sertifikat, --kljuc) server sme da sluša samo na ovom računaru.")
         return 1
-    uvicorn.run(create_app(system, data), host=args.adresa, port=args.port, ssl_certfile=args.sertifikat,
+    try:
+        app = create_app(system, data)
+    except AttachmentKeyError as exc:
+        print(exc)
+        return 1
+    uvicorn.run(app, host=args.adresa, port=args.port, ssl_certfile=args.sertifikat,
                 ssl_keyfile=args.kljuc, log_level="info", access_log=False, server_header=False)
     return 0
 
@@ -107,6 +146,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="dnevnik-server", description="Dnevnik reklamacija – server")
     sub = p.add_subparsers(dest="komanda", required=True)
+    sub.add_parser("kljuc-priloga", help="pravi fajl ključa za šifrovanje priloga (jednom)")
     sub.add_parser("migriraj", help="pravi ili nadograđuje šemu baze")
     sub.add_parser("vlasnik", help="pravi nalog vlasnika platforme (jednom)")
     s = sub.add_parser("pokreni", help="pokreće server")
@@ -115,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--sertifikat")
     s.add_argument("--kljuc")
     args = p.parse_args(argv)
+    if args.komanda == "kljuc-priloga":
+        return cmd_new_key()
     if args.komanda == "migriraj":
         return cmd_migrate()
     if args.komanda == "vlasnik":

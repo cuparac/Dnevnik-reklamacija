@@ -18,7 +18,7 @@ from integration.test_complaints import b2b, b2c
 
 
 def svc(world) -> DocumentService:
-    return DocumentService(world.store, world.clock)
+    return world.svc["documents"]
 
 
 def text_of(doc) -> str:

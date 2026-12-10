@@ -148,6 +148,7 @@ def test_session_locks_after_inactivity(world):
 
 
 # ------------------------------------------------------------ audit
+@pytest.mark.local_only  # na serveru: tests/server/test_server_db.py (trigeri PostgreSQL-a)
 def test_audit_chain_detects_tampering(world, app_paths, keystore):
     b2c(world)
     audit = AuditService(world.store)

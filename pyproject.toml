@@ -28,6 +28,7 @@ server = [
     "fastapi==0.166.0",
     "uvicorn==0.56.0",
     "psycopg[binary]==3.3.10",
+    "cryptography==51.0.1",
 ]
 # Testovi servera: PostgreSQL u okruženju projekta (pgembed) i TestClient (httpx).
 server-dev = [
@@ -53,6 +54,7 @@ packages = ["src/reklamacije"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = ["local_only: samo lokalna SQLite baza (preskače se sa --pg/--api)"]
 
 [tool.pyright]
 include = ["src", "tests", "installers"]

@@ -44,7 +44,7 @@ def data(world):
 
 def test_grouped_reports_and_totals(world):
     data(world)
-    rs = ReportService(world.store, world.clock)
+    rs = world.svc["reports"]
     by_store = rs.build(world.admin, "prodavnica", flt(world))
     assert dict((r[0], r[1]) for r in by_store.rows) == {"Prodavnica Centar": 1, "Prodavnica Novi Sad": 1}
     assert by_store.totals is not None and by_store.totals[1:5] == (2, 1, 0, 1)  # storno nije uključen
@@ -67,7 +67,7 @@ def test_grouped_reports_and_totals(world):
 
 def test_store_filter_and_scope(world):
     data(world)
-    rs = ReportService(world.store, world.clock)
+    rs = world.svc["reports"]
     rep = rs.build(world.admin, "kupac", flt(world, store_id=world.store_b))
     assert rep.totals is not None and rep.totals[1] == 1
     uid = world.svc["users"].create_user(world.admin, "menadzer", "Menadžer", PASSWORD, Role.MANAGER)
@@ -81,7 +81,7 @@ def test_store_filter_and_scope(world):
 
 def test_overdue_and_register(world):
     a, b, _c = data(world)
-    rs = ReportService(world.store, world.clock)
+    rs = world.svc["reports"]
     world.clock.advance(days=20)  # 27.12. – istekao rok za rešavanje (22.12.) kod nerešenih
     late = rs.build(world.admin, "rokovi", flt(world))
     assert late.rows and all(isinstance(r[6], int) and r[6] > 0 for r in late.rows)
@@ -94,7 +94,7 @@ def test_overdue_and_register(world):
 
 def test_permissions_validation_and_audit(world):
     data(world)
-    rs = ReportService(world.store, world.clock)
+    rs = world.svc["reports"]
     op = world.svc["users"].create_user(world.admin, "operater", "Op", PASSWORD, Role.OPERATOR)
     with pytest.raises(PermissionDenied):
         rs.build(world.svc["auth"].context(op, world.tenant), "status", flt(world))
@@ -112,7 +112,7 @@ def test_permissions_validation_and_audit(world):
 def test_pdf_and_excel_output(world):
     data(world)
     b2b(world)
-    rs = ReportService(world.store, world.clock)
+    rs = world.svc["reports"]
     for module in (Module.B2C, Module.B2B):
         for kind in rs.kinds(module):
             f = flt(world, module=module)

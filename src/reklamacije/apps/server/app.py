@@ -8,10 +8,12 @@ Token prijave stiže u zaglavlju ``Authorization: Bearer <token>``.
 """
 
 
+import inspect
+import logging
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from importlib.metadata import PackageNotFoundError, version
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse
@@ -23,10 +25,13 @@ from reklamacije.core.errors import (
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.platform import PlatformService
+from reklamacije.core.services.settings import SettingsService
 from reklamacije.core.services.server_access import DeviceInfo, ServerAccessService
 from reklamacije.infrastructure.server_db.store import PostgresStore
 
 API = "/api/v1"
+log = logging.getLogger("reklamacije.server")
+MAX_REQUEST_BYTES = 72 * 1024 * 1024
 STATUS = {ValidationError: 400, AuthenticationError: 401, PermissionDenied: 403, NotFound: 404, ConflictError: 409}
 
 
@@ -108,6 +113,21 @@ class UredjajOdgovor(BaseModel):
     poslednji_put: datetime | None
 
 
+class PozivServisa(BaseModel):
+    args: list[Any] = Field(default_factory=list)
+    kwargs: dict[str, Any] = Field(default_factory=dict)
+
+
+class PraznikZahtev(BaseModel):
+    dan: date
+    naziv: str = Field(max_length=100)
+
+
+class PraznikOdgovor(BaseModel):
+    dan: date
+    naziv: str
+
+
 class JaOdgovor(BaseModel):
     korisnik_id: uuid.UUID
     vlasnik_platforme: bool
@@ -125,10 +145,35 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     platform = PlatformService(system, clock)
     app.state.data_store = data
 
+    @app.middleware("http")
+    async def _body_limit(request: Request, call_next):  # noqa: ANN001, ANN202
+        # Prilog do 50 MB u JSON-u (base64) je ~67 MB; veći zahtev se odbija pre čitanja.
+        # Zahtev bez dužine (chunked) se ne prima.
+        if request.method in ("POST", "PUT", "PATCH"):
+            length = request.headers.get("content-length")
+            if length is None or not length.isdigit():
+                return JSONResponse({"greska": "Zahtev mora imati navedenu dužinu."}, status_code=411)
+            if int(length) > MAX_REQUEST_BYTES:
+                return JSONResponse({"greska": "Zahtev je prevelik (prilog može imati najviše 50 MB)."},
+                                    status_code=413)
+        return await call_next(request)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(_req: Request, exc: Exception) -> JSONResponse:
+        # Tehnički detalji samo u dnevnik servera (bez ličnih podataka – samo tip i mesto greške)
+        # (poruka greške se ne upisuje: npr. greške baze sadrže vrednosti iz upita)
+        import traceback
+
+        log.error("Neočekivana greška na serveru: %s\n%s", type(exc).__name__,
+                  "".join(traceback.format_tb(exc.__traceback__)))
+        return JSONResponse({"greska": "Greška na serveru. Pokušajte ponovo; ako se ponavlja, javite administratoru."},
+                            status_code=500)
+
     @app.exception_handler(DomainError)
     async def _domain_error(_req: Request, exc: DomainError) -> JSONResponse:
         code = next((c for t, c in STATUS.items() if isinstance(exc, t)), 400)
-        return JSONResponse({"greska": str(exc)}, status_code=code)
+        # "vrsta" – da program podigne istu vrstu greške kao lokalno (npr. sukob izmena)
+        return JSONResponse({"greska": str(exc), "vrsta": type(exc).__name__}, status_code=code)
 
     def token_of(authorization: Annotated[str | None, Header()] = None) -> str:
         if not authorization or not authorization.lower().startswith("bearer "):
@@ -206,8 +251,63 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         platform.set_tenant_status(ctx, firma_id, z.status)
         return {"ok": True}
 
+    # ---- praznici: zajednički za sve firme, vodi ih vlasnik platforme (ADR-029)
+    holidays = SettingsService(system, clock)
+
+    @app.get(f"{API}/platforma/praznici")
+    def praznici(ctx: Annotated[AuthContext, Depends(user)], godina: int | None = None) -> list[PraznikOdgovor]:
+        if not ctx.is_platform_owner:
+            raise PermissionDenied("Ovu radnju može da izvrši samo vlasnik platforme.")
+        return [PraznikOdgovor(dan=h.day, naziv=h.name) for h in holidays.list_holidays(godina)]
+
+    @app.post(f"{API}/platforma/praznici")
+    def novi_praznik(z: PraznikZahtev, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        holidays.add_holiday(ctx, z.dan, z.naziv)
+        return {"ok": True}
+
+    @app.post(f"{API}/platforma/praznici/{{dan}}/uklanjanje")
+    def ukloni_praznik(dan: date, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        holidays.remove_holiday(ctx, dan)
+        return {"ok": True}
+
     @app.post(f"{API}/platforma/firme/{{firma_id}}/poziv")
     def poziv(firma_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> KodOdgovor:
         return KodOdgovor(kod=access.create_invite(ctx, firma_id))
+
+    # ---- servisi firme (7.3): isti servisi kao u desktop programu, pod RLS-om
+    if data is not None:
+        from reklamacije.infrastructure.remote import codec
+        from reklamacije.infrastructure.remote.services import SERVICES, bind
+        from reklamacije.infrastructure.server_db.store import request_context
+
+        from reklamacije.infrastructure.server_db.attachments import EncryptedAttachmentStore
+
+        if not isinstance(system.attachments, EncryptedAttachmentStore):
+            raise RuntimeError("Server radi samo sa šifrovanim prilozima (ključ priloga, ADR-029).")
+        system.attachments.verify_or_register_key()
+        data.attachments = system.attachments  # prilozi uvek preko sistemske veze
+        services = {name: cls(data, clock) for name, cls in SERVICES.items()}
+
+        @app.post(f"{API}/servis/{{servis}}/{{metoda}}")
+        def poziv_servisa(servis: str, metoda: str, z: PozivServisa,
+                          ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+            if servis not in services:
+                raise NotFound("Nepoznata radnja.")
+            fn, takes_ctx = bind(services[servis], servis, metoda)
+            try:
+                args = codec.decode(z.args, allow_orm=False)
+                kwargs = codec.decode(z.kwargs, allow_orm=False)
+            except (codec.CodecError, ValueError, TypeError) as exc:
+                raise ValidationError("Neispravan zahtev.") from exc
+            if "ctx" in kwargs:
+                raise ValidationError("Neispravan zahtev.")
+            try:  # broj i imena argumenata proveravaju se pre poziva
+                inspect.signature(fn).bind(*(([ctx] if takes_ctx else []) + list(args)), **kwargs)
+            except TypeError as exc:
+                raise ValidationError("Neispravan zahtev.") from exc
+            # RLS: firma i korisnik za SVE upite ove radnje (postavlja se ovde, u niti obrade)
+            with request_context(ctx.tenant_id, ctx.user_id):
+                result = fn(ctx, *args, **kwargs) if takes_ctx else fn(*args, **kwargs)
+            return {"rezultat": codec.encode(result)}
 
     return app

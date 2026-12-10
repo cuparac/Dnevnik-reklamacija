@@ -10,6 +10,9 @@ from reklamacije.infrastructure.database.datastore import (
 from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
 
+pytestmark = pytest.mark.local_only
+
+
 def test_first_run_creates_encrypted_db_and_seeds(store, app_paths):
     assert not app_paths.database_file.read_bytes()[:16].startswith(b"SQLite format")
     assert not store.attachments_file.read_bytes()[:16].startswith(b"SQLite format")
