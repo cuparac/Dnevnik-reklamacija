@@ -26,6 +26,8 @@
 | cffi | MIT | Da (samo server) |
 | pycparser | BSD-3-Clause | Da (samo server) |
 | PostgreSQL (baza servera) | PostgreSQL License (permisivna) | Da |
+| Docker slike za Linux server (ADR-030, 7.6): `postgres:17`, `python:3.14-slim-trixie` (Debian), `uv` 0.13.13 u slici | PostgreSQL License; PSF + licence paketa Debian-a; uv – MIT ili Apache-2.0 | Slike preuzima i gradi računar firme (mi ih ne objavljujemo); paket servera nosi THIRD-PARTY-NOTICES za Python pakete servera |
+| PyInstaller bootloader u `dnevnik-server.exe` (Windows server) | GPL-2.0+ sa izuzetkom za bootloader | Da – licenca u THIRD-PARTY-NOTICES paketa servera |
 | **Testovi servera (grupa `server-dev`)** – samo razvoj | | |
 | pgembed (PostgreSQL 17 u okruženju projekta) | Apache-2.0 (GitHub; PyPI metapodaci bez licence) | Samo razvoj, ne distribuira se |
 | httpx, httpcore, idna | BSD-3-Clause | Samo razvoj |

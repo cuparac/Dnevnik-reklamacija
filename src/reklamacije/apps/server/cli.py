@@ -9,7 +9,15 @@ procesa):
   ``postgresql://dnevnik:<lozinka>@localhost/dnevnik``;
 * ``DNEVNIK_SERVER_APP_LOZINKA`` – lozinka uloge ``dnevnik_app`` (ako baza traži lozinku);
 * ``DNEVNIK_SERVER_KLJUC_PRILOGA`` – putanja fajla sa ključem za šifrovanje priloga (van baze; čuvati
-  i posebnu kopiju ključa – bez njega se prilozi iz rezervne kopije ne mogu pročitati, ADR-029).
+  i posebnu kopiju ključa – bez njega se prilozi iz rezervne kopije ne mogu pročitati, ADR-029);
+* ``DNEVNIK_SERVER_SERTIFIKATI`` – folder HTTPS sertifikata (``sertifikat`` ga popunjava, ADR-030);
+* ``DNEVNIK_SERVER_KOPIJE`` – folder rezervnih kopija baze; ``DNEVNIK_SERVER_PG_BIN`` – folder sa
+  ``pg_dump``/``pg_restore`` ako nisu u putanji (Windows: ``C:\\Program Files\\PostgreSQL\\17\\bin``);
+* ``DNEVNIK_SERVER_ADRESA`` / ``DNEVNIK_SERVER_PORT`` – gde server sluša (podrazumevano 127.0.0.1:8443).
+
+Promenljive se mogu upisati u fajl podešavanja ``KLJUČ=vrednost`` (``--podesavanja F``, promenljiva
+``DNEVNIK_SERVER_PODESAVANJA`` ili ``dnevnik-server.env`` pored programa) – tada se lozinke ne vide u
+spisku procesa ni u Planeru zadataka. Fajl treba da čita samo nalog pod kojim server radi.
 
 Komande::
 
@@ -17,6 +25,8 @@ Komande::
     dnevnik-server migriraj          # pravi ili nadograđuje šemu
     dnevnik-server vlasnik           # jednom: nalog vlasnika platforme (lozinku kuca vlasnik)
     dnevnik-server kod-prelaska      # kod za prelazak firme sa lokalnog rada na server (7.5)
+    dnevnik-server sertifikat --ime server.firma.rs --ime 192.168.1.10   # HTTPS (ADR-030)
+    dnevnik-server kopija | vrati <fajl>     # rezervne kopije baze (ADR-030)
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
 
 Bez HTTPS sertifikata server sluša samo na ovom računaru (127.0.0.1) – za probe.
@@ -34,6 +44,80 @@ from reklamacije.core.errors import DomainError
 ENV_DB = "DNEVNIK_SERVER_BAZA"
 ENV_APP_PASSWORD = "DNEVNIK_SERVER_APP_LOZINKA"
 ENV_ATTACHMENT_KEY = "DNEVNIK_SERVER_KLJUC_PRILOGA"
+ENV_CERTS = "DNEVNIK_SERVER_SERTIFIKATI"
+ENV_SETTINGS = "DNEVNIK_SERVER_PODESAVANJA"
+ENV_HOST, ENV_PORT = "DNEVNIK_SERVER_ADRESA", "DNEVNIK_SERVER_PORT"
+SETTINGS_FILE = "dnevnik-server.env"
+
+
+def load_settings(path: str | None) -> None:
+    """``KLJUČ=vrednost`` iz fajla podešavanja; promenljive koje su već postavljene imaju prednost."""
+    from pathlib import Path
+
+    if path:
+        f = Path(path)
+    elif os.environ.get(ENV_SETTINGS):
+        f = Path(os.environ[ENV_SETTINGS])
+    else:
+        base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path.cwd()
+        f = base / SETTINGS_FILE
+        if not f.exists():
+            return
+    try:
+        lines = f.read_text(encoding="utf-8-sig").splitlines()
+    except OSError as exc:
+        raise SystemExit(f"Fajl podešavanja nije moguće pročitati: {f}") from exc
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"'))
+
+
+LOG_MAX = 10 * 1024 * 1024
+
+
+def _log_to(path: str) -> None:
+    """Izlaz (i log servera) u fajl; preko 10 MB stari log postaje ``.1`` (čuva se jedan)."""
+    from datetime import datetime
+    from pathlib import Path
+
+    log = Path(path)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if log.exists() and log.stat().st_size > LOG_MAX:
+        log.replace(log.with_name(log.name + ".1"))
+    stream = log.open("a", encoding="utf-8", errors="replace", buffering=1)
+    stream.write(f"=== {datetime.now():%d.%m.%Y %H:%M:%S} {' '.join(sys.argv[1:])}\n")
+    sys.stdout = sys.stderr = stream
+
+
+def _cert_folder():
+    from pathlib import Path
+
+    raw = os.environ.get(ENV_CERTS, "").strip()
+    if not raw:
+        raise SystemExit(f"Postavite promenljivu okruženja {ENV_CERTS} (folder HTTPS sertifikata).")
+    return Path(raw)
+
+
+def cmd_certificate(args: argparse.Namespace) -> int:
+    from reklamacije.infrastructure.server_db.certificates import CertificateError, ca_fingerprint, create
+
+    folder = _cert_folder()
+    try:
+        if args.otisak:
+            print(f"Otisak sertifikata firme:\n{ca_fingerprint(folder)}")
+            return 0
+        fp = create(folder, args.ime or [], args.firma or "")
+    except CertificateError as exc:
+        print(exc)
+        return 1
+    print(f"Sertifikat servera je napravljen u {folder} za: {', '.join(args.ime)}\n\n"
+          f"Otisak sertifikata firme (uporedite ga na računaru pri povezivanju):\n{fp}\n\n"
+          "ca.key čuvajte kao ključ priloga (odvojeno, samo za vlasnika). Za novu adresu ili obnovu ponovite\n"
+          "komandu – otisak ostaje isti, računari ne traže ništa.")
+    return 0
 
 
 def _key_path():
@@ -72,6 +156,18 @@ def cmd_migrate() -> int:
 
     store = PostgresStore(_db_url(), rls=False)
     before = current_revision(store.engine)
+    if before is not None and before != head_revision():  # obavezna kopija pre nadogradnje šeme
+        if not os.environ.get("DNEVNIK_SERVER_KOPIJE", "").strip():
+            print("Pre nadogradnje šeme mora se napraviti rezervna kopija – postavite DNEVNIK_SERVER_KOPIJE.")
+            return 1
+        from reklamacije.infrastructure.server_db import backup
+
+        try:
+            b = backup.create(_db_url(), _backup_folder())
+        except backup.BackupError as exc:
+            print(f"Šema NIJE nadograđena – rezervna kopija nije uspela: {exc}")
+            return 1
+        print(f"Rezervna kopija pre nadogradnje: {b.path}")
     upgrade(store.engine)
     print(f"Šema servera: {before or 'prazna baza'} → {head_revision()}")
     password = os.environ.get(ENV_APP_PASSWORD)
@@ -132,6 +228,55 @@ def cmd_migration_code() -> int:
     return 0
 
 
+def _backup_folder():
+    from pathlib import Path
+
+    raw = os.environ.get("DNEVNIK_SERVER_KOPIJE", "").strip()
+    if not raw:
+        raise SystemExit("Postavite promenljivu okruženja DNEVNIK_SERVER_KOPIJE (folder rezervnih kopija).")
+    return Path(raw)
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    from reklamacije.infrastructure.server_db import backup
+
+    try:
+        b = backup.create(_db_url(), _backup_folder(), automatic=args.auto)
+    except backup.BackupError as exc:
+        print(f"Rezervna kopija NIJE napravljena: {exc}")
+        return 1
+    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({b.size / 1048576:.1f} MB).\n"
+          "Kopiju povremeno prenesite van ovog računara; ključ priloga čuvajte odvojeno od kopija.")
+    return 0
+
+
+def cmd_restore(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from reklamacije.infrastructure.server_db import backup
+
+    path = Path(args.fajl)
+    try:
+        backup.verify(path)
+    except backup.BackupError as exc:
+        print(exc)
+        return 1
+    print("Vraćanje ZAMENJUJE sve trenutne podatke na serveru podacima iz kopije.\n"
+          "Server mora biti zaustavljen. Pre vraćanja se pravi kopija trenutnog stanja.")
+    if input("Za potvrdu upišite VRATI: ").strip() != "VRATI":
+        print("Vraćanje je otkazano.")
+        return 1
+    try:
+        safety = backup.create(_db_url(), _backup_folder())
+        print(f"Kopija trenutnog stanja: {safety.path}")
+        backup.restore(_db_url(), path)
+    except backup.BackupError as exc:
+        print(f"Vraćanje NIJE urađeno (podaci su ostali kao pre): {exc}")
+        return 1
+    print("Podaci su vraćeni iz kopije. Pokrenite server ponovo.")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -152,6 +297,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("Šema baze nije nadograđena – pokrenite prvo: dnevnik-server migriraj")
         return 1
     data = PostgresStore(app_url(url, password=os.environ.get(ENV_APP_PASSWORD)), rls=True)
+    if not (args.sertifikat or args.kljuc) and os.environ.get(ENV_CERTS):
+        folder = _cert_folder()
+        if (folder / "server.crt").exists() and (folder / "server.key").exists():
+            args.sertifikat, args.kljuc = str(folder / "server.crt"), str(folder / "server.key")
     tls = bool(args.sertifikat and args.kljuc)
     if not tls and args.adresa not in ("127.0.0.1", "localhost", "::1"):
         print("Bez HTTPS sertifikata (--sertifikat, --kljuc) server sme da sluša samo na ovom računaru.")
@@ -173,12 +322,36 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("migriraj", help="pravi ili nadograđuje šemu baze")
     sub.add_parser("vlasnik", help="pravi nalog vlasnika platforme (jednom)")
     sub.add_parser("kod-prelaska", help="kod za prelazak firme sa lokalnog rada na server")
+    c = sub.add_parser("sertifikat", help="HTTPS sertifikat servera (sertifikaciono telo firme)")
+    c.add_argument("--ime", action="append", help="adresa servera (ime računara ili IP); može više puta")
+    c.add_argument("--firma", help="naziv u sertifikatu (npr. naziv firme ili platforme)")
+    c.add_argument("--otisak", action="store_true", help="samo ispisuje otisak postojećeg sertifikata firme")
+    k = sub.add_parser("kopija", help="rezervna kopija baze servera")
+    k.add_argument("--auto", action="store_true", help="dnevna kopija (čuva se poslednjih 14)")
+    v = sub.add_parser("vrati", help="vraća bazu iz rezervne kopije (zamenjuje trenutne podatke)")
+    v.add_argument("fajl")
     s = sub.add_parser("pokreni", help="pokreće server")
-    s.add_argument("--adresa", default="127.0.0.1")
-    s.add_argument("--port", type=int, default=8443)
+    s.add_argument("--adresa", default=None)
+    s.add_argument("--port", type=int, default=None)
     s.add_argument("--sertifikat")
     s.add_argument("--kljuc")
+    p.add_argument("--podesavanja", help=f"fajl podešavanja (podrazumevano {SETTINGS_FILE} pored programa)")
+    p.add_argument("--log", help="izlaz programa se dopisuje u ovaj fajl (npr. iz Planera zadataka)")
     args = p.parse_args(argv)
+    if args.log:
+        _log_to(args.log)
+    load_settings(args.podesavanja)
+    if args.komanda == "pokreni":
+        args.adresa = args.adresa or os.environ.get(ENV_HOST, "127.0.0.1")
+        args.port = args.port or int(os.environ.get(ENV_PORT, "8443"))
+    if args.komanda == "sertifikat":
+        if not args.otisak and not args.ime:
+            p.error("navedite bar jedno --ime (adresu servera)")
+        return cmd_certificate(args)
+    if args.komanda == "kopija":
+        return cmd_backup(args)
+    if args.komanda == "vrati":
+        return cmd_restore(args)
     if args.komanda == "kljuc-priloga":
         return cmd_new_key()
     if args.komanda == "migriraj":

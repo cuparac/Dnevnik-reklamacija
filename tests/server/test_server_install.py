@@ -1,0 +1,255 @@
+# pyright: reportMissingImports=false
+# (serverski paketi su u posebnoj grupi – CI za desktop ih ne instalira; vidi ADR-028)
+"""Podfaza 7.6 (ADR-030): HTTPS sa sertifikatom firme i otiskom, rezervne kopije servera, podešavanja."""
+
+from __future__ import annotations
+
+import os
+import socket
+import stat
+import threading
+import uuid
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+import uvicorn
+from sqlalchemy import select
+
+from reklamacije.apps.server import cli
+from reklamacije.apps.server.app import create_app
+from reklamacije.core.services.platform import PlatformService
+from reklamacije.infrastructure.database.models import Tenant
+from reklamacije.infrastructure.remote.connection import ServerConnection
+from reklamacije.infrastructure.remote.http import HttpTransport, UntrustedCertificate, fetch_ca
+from reklamacije.infrastructure.server_db import backup, certificates
+
+from .conftest import PASSWORD
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def test_certificate_folder_and_renewal(tmp_path):
+    folder = tmp_path / "sert"
+    fp = certificates.create(folder, ["server.firma.rs", "192.168.1.10"], "Probna firma")
+    assert fp == certificates.ca_fingerprint(folder) and len(fp) == 95
+    if os.name != "nt":
+        assert stat.S_IMODE((folder / "ca.key").stat().st_mode) == 0o600
+        assert stat.S_IMODE((folder / "server.key").stat().st_mode) == 0o600
+    # obnova (nova adresa): isti CA → isti otisak, nov sertifikat servera
+    old = (folder / "server.crt").read_bytes()
+    assert certificates.create(folder, ["server.firma.rs", "10.0.0.5"]) == fp
+    assert (folder / "server.crt").read_bytes() != old
+    with pytest.raises(certificates.CertificateError):
+        certificates.create(tmp_path / "x", ["  "])
+    with pytest.raises(certificates.CertificateError):
+        certificates.create(tmp_path / "y", ["https://server/putanja"])
+
+
+def test_https_with_firm_certificate_and_fingerprint(server_db, tmp_path):
+    folder = tmp_path / "sert"
+    fp = certificates.create(folder, ["localhost", "127.0.0.1"], "Probna firma")
+    PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik", PASSWORD)
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(create_app(server_db.system, server_db.data), host="127.0.0.1",
+                                           port=port, log_level="warning", ssl_certfile=str(folder / "server.crt"),
+                                           ssl_keyfile=str(folder / "server.key")))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    try:
+        url = f"https://localhost:{port}"
+        # sistem ne poznaje sertifikat firme → program traži potvrdu otiska
+        with pytest.raises(UntrustedCertificate):
+            ServerConnection(HttpTransport(url)).health()
+        pem, got = fetch_ca(url)
+        assert got == fp
+        conn = ServerConnection(HttpTransport(url, ca_pem=pem))
+        assert conn.health()["status"] == "ok"
+        conn.login("vlasnik", PASSWORD, "")  # šifrovana veza do kraja
+        # potvrđen sertifikat se čuva u podešavanjima računara i koristi pri sledećem pokretanju
+        from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+        from reklamacije.infrastructure.remote import config as remote_config
+        from reklamacije.infrastructure.remote.config import ServerConfig
+        from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
+        paths = ensure_layout(AppPaths(tmp_path / "racunar"))
+        remote_config.save(paths, ServerConfig(url=url, device_id=uuid.uuid4(), tenant_id=uuid.uuid4(), ca_pem=pem),
+                           MemoryKeyStore(), "token")
+        loaded = remote_config.load(paths)
+        assert loaded is not None and loaded.ca_pem == pem
+        assert ServerConnection(loaded.transport()).health()["status"] == "ok"
+        # drugi CA (lažni server) se ne prihvata ni sa sačuvanim sertifikatom
+        other = certificates.create(tmp_path / "drugi", ["localhost"])
+        assert other != fp
+        foreign = (tmp_path / "drugi" / "ca.crt").read_text()
+        with pytest.raises(UntrustedCertificate):
+            ServerConnection(HttpTransport(url, ca_pem=foreign)).health()
+    finally:
+        server.should_exit = True
+        time.sleep(0.3)
+
+
+def test_hostname_must_match_certificate(server_db, tmp_path):
+    folder = tmp_path / "sert"
+    certificates.create(folder, ["server.firma.rs"])
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(create_app(server_db.system, server_db.data), host="127.0.0.1",
+                                           port=port, log_level="warning", ssl_certfile=str(folder / "server.crt"),
+                                           ssl_keyfile=str(folder / "server.key")))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    try:
+        pem, _fp = fetch_ca(f"https://127.0.0.1:{port}")
+        with pytest.raises(UntrustedCertificate):
+            ServerConnection(HttpTransport(f"https://127.0.0.1:{port}", ca_pem=pem)).health()
+    finally:
+        server.should_exit = True
+        time.sleep(0.3)
+
+
+@pytest.fixture
+def pg_bin(monkeypatch):
+    import pgembed
+
+    folder = Path(str(pgembed.__file__)).parent / "pginstall" / "bin"
+    monkeypatch.setenv(backup.ENV_PG_BIN, str(folder))
+    return folder
+
+
+def _tenants(store) -> list[str]:
+    with store.session() as s:
+        return sorted(t.name for t in s.scalars(select(Tenant)))
+
+
+def _security(store) -> tuple:
+    from sqlalchemy import text
+
+    with store.session() as s:
+        policies = s.execute(text("SELECT tablename, policyname, qual FROM pg_policies ORDER BY 1, 2")).all()
+        rls = s.execute(text("SELECT relname FROM pg_class WHERE relrowsecurity ORDER BY 1")).all()
+        grants = s.execute(text("SELECT table_name, privilege_type FROM information_schema.role_table_grants "
+                                "WHERE grantee = 'dnevnik_app' ORDER BY 1, 2")).all()
+        triggers = s.execute(text("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1")).all()
+    assert policies and rls and grants and triggers
+    return policies, rls, grants, triggers
+
+
+def test_backup_verify_and_restore(server_db, tmp_path, pg_bin):
+    from reklamacije.core.services.auth import AuthService
+
+    owner_id = PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik", PASSWORD)
+    ctx = AuthService(server_db.system).context(owner_id, None)
+    PlatformService(server_db.system).create_tenant(ctx, "Firma A")
+    folder = tmp_path / "kopije"
+    security = _security(server_db.system)
+    b = backup.create(server_db.url, folder)
+    assert b.path.exists() and not b.automatic and b.size > 0
+    backup.verify(b.path)
+    # posle kopije: nova firma; vraćanje → stanje iz kopije
+    PlatformService(server_db.system).create_tenant(ctx, "Firma B")
+    assert _tenants(server_db.system) == ["Firma A", "Firma B"]
+    server_db.system.engine.dispose()
+    server_db.data.engine.dispose()
+    backup.restore(server_db.url, b.path)
+    assert _tenants(server_db.system) == ["Firma A"]
+    # posle vraćanja: ista pravila RLS-a, ista prava uloge aplikacije, okidači
+    assert _security(server_db.system) == security
+    # izmenjena kopija se ne vraća
+    with b.path.open("r+b") as f:
+        f.seek(100)
+        f.write(b"\x00\x01\x02")
+    with pytest.raises(backup.BackupError, match="kontrolni zbir"):
+        backup.restore(server_db.url, b.path)
+
+
+def test_automatic_backups_keep_last_14(tmp_path):
+    folder = tmp_path / "kopije"
+    folder.mkdir()
+    start = datetime(2026, 12, 1, 2, 0, tzinfo=UTC)
+    for i in range(16):
+        when = (start + timedelta(days=i)).astimezone()
+        (folder / f"dnevnik-auto-{when:%Y%m%d-%H%M%S}.dump").write_bytes(b"x")
+    (folder / "dnevnik-rucno-20250101-120000.dump").write_bytes(b"x")
+    assert backup.prune(folder) == 2
+    left = backup.list_backups(folder)
+    assert len([b for b in left if b.automatic]) == 14 and any(not b.automatic for b in left)
+    assert min(b.created for b in left if b.automatic) == start + timedelta(days=2)
+
+
+def test_settings_file(tmp_path, monkeypatch):
+    f = tmp_path / "dnevnik-server.env"
+    f.write_text("# komentar\nDNEVNIK_SERVER_BAZA=postgresql://a:tajna@localhost/b\n"
+                 'DNEVNIK_SERVER_PORT="9443"\nPRAZNO\n', encoding="utf-8")
+    monkeypatch.delenv("DNEVNIK_SERVER_BAZA", raising=False)
+    monkeypatch.setenv("DNEVNIK_SERVER_PORT", "8000")  # već postavljeno ima prednost
+    cli.load_settings(str(f))
+    assert os.environ["DNEVNIK_SERVER_BAZA"] == "postgresql://a:tajna@localhost/b"
+    assert os.environ["DNEVNIK_SERVER_PORT"] == "8000"
+    monkeypatch.delenv("DNEVNIK_SERVER_BAZA")
+
+
+def test_schema_upgrade_requires_backup(pg_uri, tmp_path, monkeypatch, pg_bin, capsys):
+
+    from alembic import command
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from reklamacije.infrastructure.server_db import migrate
+    from reklamacije.infrastructure.server_db.store import PostgresStore
+
+    name = f"t_{uuid.uuid4().hex[:12]}"
+    admin = create_engine("postgresql+psycopg://" + pg_uri.removeprefix("postgresql://"),
+                          isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    url = make_url(pg_uri).set(database=name).render_as_string(hide_password=False)
+    store = PostgresStore(url, rls=False)
+    try:
+        cfg = migrate._config()
+        with store.engine.begin() as conn:  # baza na starijoj šemi (kao pre nadogradnje servera)
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "s0003")
+        monkeypatch.setenv(cli.ENV_DB, url)
+        monkeypatch.delenv(cli.ENV_APP_PASSWORD, raising=False)
+        monkeypatch.delenv("DNEVNIK_SERVER_KOPIJE", raising=False)
+        assert cli.main(["migriraj"]) == 1  # bez foldera kopija nema nadogradnje
+        assert migrate.current_revision(store.engine) == "s0003"
+        monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(tmp_path / "kopije"))
+        assert cli.main(["migriraj"]) == 0
+        assert migrate.current_revision(store.engine) == migrate.head_revision()
+        made = backup.list_backups(tmp_path / "kopije")
+        assert len(made) == 1 and not made[0].automatic
+        assert "Rezervna kopija pre nadogradnje" in capsys.readouterr().out
+    finally:
+        store.dispose()
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+def test_log_file_and_rotation(tmp_path, monkeypatch):
+    import sys
+
+    log = tmp_path / "logovi" / "server.log"
+    log.parent.mkdir()
+    log.write_bytes(b"x" * (cli.LOG_MAX + 1))
+    monkeypatch.setattr(sys, "stdout", sys.stdout)
+    monkeypatch.setattr(sys, "stderr", sys.stderr)
+    monkeypatch.setenv(cli.ENV_CERTS, str(tmp_path / "nema"))
+    assert cli.main(["--log", str(log), "sertifikat", "--otisak"]) == 1
+    sys.stdout.close()
+    assert (tmp_path / "logovi" / "server.log.1").stat().st_size == cli.LOG_MAX + 1
+    text = log.read_text(encoding="utf-8")
+    assert text.startswith("=== ")
+    assert "Sertifikaciono telo" in text

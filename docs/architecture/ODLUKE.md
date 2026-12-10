@@ -466,3 +466,25 @@ Otvorena pitanja iz izveštaja podfaze 7.3; vlasnik je odobrio preporuke („Da,
   (`/api/v1/platforma/praznici`); firme ih vide, ali ne menjaju. Posle izmene se rokovi otvorenih
   reklamacija preračunavaju u svim firmama, svaka sa svojim podešavanjem podsetnika. Lokalno praznike
   i dalje unosi administrator firme (ADR-019).
+
+## ADR-030 Instalacija servera u firmi – P (10.12.2026, odobrio vlasnik)
+Podfaza 7.6; vlasnik: server mora moći da radi „na oba“ (Windows i Linux), predlog odobren („Da, odobravam“).
+- **Linux: Docker Compose** – zvanična slika `postgres:17` + slika servera iz našeg `Dockerfile`-a
+  (`python:3.14-slim` + `uv`, samo serverski paketi – bez wxPython-a i desktop paketa). Ključ priloga,
+  sertifikati, podešavanja i rezervne kopije su u folderima računara (van kontejnera). Linux x64 i ARM64.
+- **Windows: samo x64** (`psycopg-binary` nema paket za Windows ARM64). PostgreSQL 17 – zvanični
+  instaler; server kao ZIP sa `dnevnik-server.exe` (PyInstaller, gradi CI); pokretanje sa sistemom i
+  dnevna kopija preko **Planera zadataka** (ugrađen u Windows; bez dodatnih alata za servis).
+- **HTTPS**: komanda `dnevnik-server sertifikat` pravi sopstveno sertifikaciono telo firme i
+  sertifikat servera (`cryptography`, već u grupi `server`). Program na računaru pri povezivanju
+  prikaže **otisak** sertifikata, administrator ga uporedi sa ispisom komande i program od tada veruje
+  tom sertifikatu (čuva se u `Config/server.json`); ništa se ne instalira u sistem računara. Sertifikat
+  firme (domen) i dalje radi preko sistemskih sertifikata (`truststore`). Let's Encrypt – kasnije.
+- **Rezervne kopije servera**: `dnevnik-server kopija` / `vrati` (`pg_dump`/`pg_restore`; prilozi su u
+  bazi, šifrovani), dnevno automatski, čuva se 14 automatskih, svaka se proverava; ključ priloga se
+  čuva odvojeno. Kopiranje van računara – odgovornost firme (uputstvo).
+- Podešavanja servera u fajlu (`dnevnik-server.env`, dozvole samo za vlasnika) – lozinke se ne vide u
+  spisku procesa ni u Planeru zadataka.
+- Serverska grupa u `pyproject.toml` navodi i pakete koje server koristi iz glavnih zavisnosti
+  (SQLAlchemy, Alembic, ReportLab, openpyxl – iste verzije), da se server instalira bez desktop paketa.
+- CI: dva nova posla (Docker slika + provera na Linux-u; `dnevnik-server.exe` na Windows x64).

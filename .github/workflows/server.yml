@@ -1,0 +1,116 @@
+# Paketi servera za instalaciju u firmi (ADR-030) i provera instalacije na čistom računaru.
+# Pokreće se samo ručno (ne na svaki push), da ne troši minute.
+name: server
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux (Docker Compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v7
+      - name: Zavisnosti servera (zaključane verzije)
+        run: uv sync --locked --group server --group server-dev
+      - name: Testovi servera na Linux-u (PostgreSQL iz pgembed)
+        run: uv run --no-sync pytest -q tests/server
+      - name: Paket za Docker Compose
+        run: uv run --no-sync python installers/server/build_server.py --linux
+      - name: Instalacija po uputstvu (bez pitanja)
+        run: |
+          mkdir -p "$RUNNER_TEMP/srv"
+          tar -xzf dist/DnevnikServer-Linux.tar.gz -C "$RUNNER_TEMP/srv"
+          cd "$RUNNER_TEMP/srv/DnevnikServer"
+          sudo DNEVNIK_ADRESE="localhost 127.0.0.1" DNEVNIK_BEZ_VLASNIKA=1 ./instaliraj.sh
+      - name: HTTPS sa sertifikatom firme, kopija, ponovno pokretanje, nadogradnja
+        run: |
+          cd "$RUNNER_TEMP/srv/DnevnikServer"
+          zdravlje() { sudo curl -fsS --cacert podaci/sertifikati/ca.crt https://localhost:8443/api/v1/zdravlje; echo; }
+          cekaj() { for i in $(seq 1 60); do zdravlje && return 0; sleep 2; done; sudo docker compose logs server; exit 1; }
+          cekaj
+          # bez sertifikata firme veza mora biti odbijena
+          if curl -fsS https://localhost:8443/api/v1/zdravlje; then echo "sertifikat prihvaćen bez potvrde"; exit 1; fi
+          sudo docker compose exec -T server dnevnik-server kopija
+          sudo ls -l podaci/kopije
+          sudo docker compose restart server && cekaj
+          sudo docker compose up -d --build && cekaj
+          sudo docker compose ps
+          sudo docker compose down
+      - uses: actions/upload-artifact@v5
+        with:
+          name: DnevnikServer-Linux
+          path: dist/DnevnikServer-Linux.tar.gz
+          retention-days: 14
+
+  windows:
+    name: Windows x64 (dnevnik-server.exe + Planer zadataka)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: py
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          architecture: x64
+      - uses: astral-sh/setup-uv@v7
+      - name: Zavisnosti (zaključane verzije)
+        run: uv sync --locked --python "${{ steps.py.outputs.python-path }}" --group server --no-group typecheck
+      - name: Paket servera
+        run: uv run --no-sync python installers/server/build_server.py
+      - name: Provera arhitekture binarnih fajlova
+        run: uv run --no-sync python installers/pyinstaller/check_binaries.py "dist/server-Windows-x64/paket/DnevnikServer" x64
+      - name: PostgreSQL sa runner-a (verzija 17)
+        shell: pwsh
+        run: |
+          & "$env:PGBIN\postgres.exe" --version
+          Get-Service -Name postgresql* | Set-Service -Status Running -StartupType Automatic
+      - name: Instalacija po uputstvu (bez pitanja)
+        shell: pwsh
+        run: |
+          Expand-Archive dist\DnevnikServer-Windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\srv"
+          $env:DNEVNIK_PG_LOZINKA = $env:PGPASSWORD
+          powershell -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\srv\DnevnikServer\instaliraj.ps1" `
+            -Adrese localhost,127.0.0.1 -PgBin $env:PGBIN -BezVlasnika
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: HTTPS, dnevna kopija iz Planera zadataka, nadogradnja
+        shell: pwsh
+        run: |
+          $ca = "$env:ProgramData\DnevnikServer\sertifikati\ca.crt"
+          function Zdravlje {
+            for ($i = 0; $i -lt 60; $i++) {
+              uv run --no-sync python -c "import ssl,urllib.request as u;print(u.urlopen('https://localhost:8443/api/v1/zdravlje',context=ssl.create_default_context(cafile=r'$ca'),timeout=5).read().decode())"
+              if ($LASTEXITCODE -eq 0) { return }
+              Start-Sleep -Seconds 2
+            }
+            Get-Content "$env:ProgramData\DnevnikServer\logovi\server.log" -Tail 60
+            exit 1
+          }
+          Zdravlje
+          Start-ScheduledTask -TaskName 'Dnevnik reklamacija - kopija'
+          for ($i = 0; $i -lt 60 -and -not (Get-ChildItem "$env:ProgramData\DnevnikServer\kopije\*.dump" -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 2 }
+          Get-ChildItem "$env:ProgramData\DnevnikServer\kopije"
+          Get-Content "$env:ProgramData\DnevnikServer\logovi\kopije.log" -ErrorAction SilentlyContinue
+          if (-not (Get-ChildItem "$env:ProgramData\DnevnikServer\kopije\*-auto-*.dump")) { exit 1 }
+          # nadogradnja: ponovno pokretanje instalacije iz paketa
+          $env:DNEVNIK_PG_LOZINKA = $env:PGPASSWORD
+          powershell -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\srv\DnevnikServer\instaliraj.ps1" -BezVlasnika
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Zdravlje
+          Get-ScheduledTask -TaskName 'Dnevnik reklamacija*' | Format-Table TaskName, State
+      - uses: actions/upload-artifact@v5
+        with:
+          name: DnevnikServer-Windows-x64
+          path: dist/DnevnikServer-Windows-x64.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: server-logovi-windows
+          path: C:\ProgramData\DnevnikServer\logovi
+          retention-days: 7
+          if-no-files-found: ignore

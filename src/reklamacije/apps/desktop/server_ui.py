@@ -23,7 +23,7 @@ from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
 from reklamacije.infrastructure.remote.connection import Registered, ServerConnection
-from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport
+from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport, UntrustedCertificate, fetch_ca
 from reklamacije.infrastructure.remote.mode import REVOKED_MESSAGE, ServerMode, Status
 from reklamacije.infrastructure.remote.replica import Replica
 from reklamacije.infrastructure.remote.services import SERVICES
@@ -51,6 +51,42 @@ def ask_mode(parent: wx.Window | None = None) -> str | None:
     if answer == wx.ID_YES:
         return "lokalno"
     return "server" if answer == wx.ID_NO else None
+
+
+def connect(parent: wx.Window | None, url: str) -> ServerConnection:
+    """Veza sa serverom pri povezivanju računara. Ako server ima sertifikat firme (ADR-030), administrator
+    potvrđuje otisak koji je ispisala komanda ``dnevnik-server sertifikat`` – posle toga program veruje
+    samo tom sertifikatu."""
+    conn = ServerConnection(HttpTransport(url))
+    try:
+        conn.health()
+        return conn
+    except UntrustedCertificate:
+        pem, fp = fetch_ca(url)
+    except ConnectionLost as exc:
+        raise ValidationError(_("Server nije dostupan na toj adresi. ") + str(exc)) from exc
+    question = _("Server koristi sertifikat firme. Otisak sertifikata:\n\n") + _split_fp(fp) + _(
+        "\n\nUporedite ga sa otiskom koji je ispisala komanda „dnevnik-server sertifikat“ na serveru (ili koji "
+        "vam je dao administrator). Ako se NE poklapa, ne povezujte se – neko se možda predstavlja kao server.\n\n"
+        "Da li se otisak poklapa?")
+    dlg = wx.MessageDialog(parent, question, _("Sertifikat servera"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING)
+    dlg.SetYesNoLabels(_("Poklapa se"), _("Ne poklapa se"))
+    answer = dlg.ShowModal()
+    dlg.Destroy()
+    if answer != wx.ID_YES:
+        raise ValidationError(_("Povezivanje je otkazano – otisak sertifikata nije potvrđen."))
+    conn = ServerConnection(HttpTransport(url, ca_pem=pem))
+    try:
+        conn.health()
+    except ConnectionLost as exc:
+        raise ValidationError(_("Server nije dostupan sa potvrđenim sertifikatom. ") + str(exc)) from exc
+    return conn
+
+
+def _split_fp(fp: str) -> str:
+    """Otisak u dva reda (lakše poređenje)."""
+    half = len(fp) // 2 + 1
+    return fp[:half - 1] + "\n" + fp[half:]
 
 
 class ServerSetupDialog(FormDialog):
@@ -84,11 +120,7 @@ class ServerSetupDialog(FormDialog):
 
     def submit(self) -> bool:
         f = self.form
-        conn = ServerConnection(HttpTransport(f.get("url")))
-        try:
-            conn.health()
-        except ConnectionLost as exc:
-            raise ValidationError(_("Server nije dostupan na toj adresi. ") + str(exc)) from exc
+        conn = connect(self, f.get("url"))
         if f.value("kind") == "invite":
             if f.get("password") != f.get("password2"):
                 raise ValidationError(_("Lozinke se ne poklapaju."))
@@ -99,7 +131,7 @@ class ServerSetupDialog(FormDialog):
         else:
             reg = conn.register_device(f.get("code"), f.get("name"))
         cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
-                           device_name=f.get("name"))
+                           device_name=f.get("name"), ca_pem=conn.transport.ca_pem)
         remote_config.save(self.paths, cfg, self.keystore, reg.device_token)
         self.config = cfg
         return True
@@ -133,11 +165,7 @@ class MigrateDialog(FormDialog):
         # ista provera kao otključavanje (brojač pogrešnih pokušaja); server proverava ponovo prema izvozu
         if st.auth.login(st.username, f.get("password")) != ctx.user_id:
             raise AuthenticationError(_("Lozinka nije ispravna."))
-        conn = ServerConnection(HttpTransport(f.get("url")))
-        try:
-            conn.health()
-        except ConnectionLost as exc:
-            raise ValidationError(_("Server nije dostupan na toj adresi. ") + str(exc)) from exc
+        conn = connect(self, f.get("url"))
         temp = st.store.paths.data / "privremeno"
         temp.mkdir(parents=True, exist_ok=True)
         export = temp / f"prelazak-{uuid.uuid4().hex}.zip"
@@ -150,7 +178,8 @@ class MigrateDialog(FormDialog):
             export.unlink(missing_ok=True)  # izvoz nije šifrovan – ne ostaje na disku
         assert reg.user_id is not None
         cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
-                           device_name=f.get("name"), users={st.username: reg.user_id.hex})
+                           device_name=f.get("name"), users={st.username: reg.user_id.hex},
+                           ca_pem=conn.transport.ca_pem)
         remote_config.save(st.store.paths, cfg, st.store.keystore, reg.device_token)
         st.transfer.record_moved_to_server(ctx, cfg.url)
         self.config = cfg
@@ -207,7 +236,7 @@ class ServerLoginDialog(FormDialog):
         token = self.cfg.device_token(self.keystore)
         if not token:
             raise AuthenticationError(_("Ovaj računar nije povezan sa serverom (nedostaje token računara)."))
-        conn = ServerConnection(HttpTransport(self.cfg.url))
+        conn = ServerConnection(self.cfg.transport())
         try:
             ctx = conn.login(username, password, token)
         except ConnectionLost:

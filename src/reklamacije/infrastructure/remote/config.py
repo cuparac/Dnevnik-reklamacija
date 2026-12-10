@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from reklamacije.infrastructure.paths import AppPaths
+from reklamacije.infrastructure.remote.http import HttpTransport
 from reklamacije.infrastructure.security.keystore import KeyStore
 
 CONFIG_FILE = "server.json"
@@ -29,6 +30,10 @@ class ServerConfig:
     tenant_id: uuid.UUID
     device_name: str = ""
     users: dict[str, str] = field(default_factory=dict)  # korisničko ime → ID (lokalna kopija za pregled)
+    ca_pem: str | None = None  # sertifikat firme čiji je otisak potvrđen pri povezivanju (ADR-030)
+
+    def transport(self) -> HttpTransport:
+        return HttpTransport(self.url, ca_pem=self.ca_pem)
 
     @property
     def token_key(self) -> str:
@@ -68,7 +73,8 @@ def load(paths: AppPaths) -> ServerConfig | None:
         return None
     d = json.loads(f.read_text(encoding="utf-8"))
     return ServerConfig(url=d["adresa"], device_id=uuid.UUID(d["uredjaj_id"]), tenant_id=uuid.UUID(d["firma_id"]),
-                        device_name=d.get("naziv_racunara", ""), users=dict(d.get("korisnici", {})))
+                        device_name=d.get("naziv_racunara", ""), users=dict(d.get("korisnici", {})),
+                        ca_pem=d.get("sertifikat_firme"))
 
 
 def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
@@ -80,6 +86,7 @@ def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps({"adresa": cfg.url, "uredjaj_id": str(cfg.device_id), "firma_id": str(cfg.tenant_id),
-                               "naziv_racunara": cfg.device_name, "korisnici": cfg.users},
+                               "naziv_racunara": cfg.device_name, "korisnici": cfg.users,
+                               "sertifikat_firme": cfg.ca_pem},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(f)

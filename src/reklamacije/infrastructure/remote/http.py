@@ -7,6 +7,7 @@ Nešifrovan ``http://`` je dozvoljen samo za server na istom računaru (probe).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import socket
 import ssl
@@ -24,6 +25,40 @@ class ConnectionLost(OSError):
     """Server nije dostupan (nema mreže, server ne radi, istek vremena)."""
 
 
+class UntrustedCertificate(ConnectionLost):
+    """Sertifikat servera nije potpisan od tela kome ovaj računar veruje (npr. sertifikat firme, ADR-030)."""
+
+
+def fingerprint(der: bytes) -> str:
+    """SHA-256 otisak sertifikata u obliku koji ispisuje ``dnevnik-server sertifikat`` (AB:CD:…)."""
+    digest = hashlib.sha256(der).hexdigest().upper()
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def fetch_ca(base_url: str, timeout: float = 10.0) -> tuple[str, str]:
+    """Poslednji sertifikat u lancu koji server šalje (CA firme) – PEM i otisak, za potvrdu korisnika.
+
+    Veza se ovde NE smatra pouzdanom: ništa se ne šalje, samo se čita sertifikat; poverenje nastaje tek
+    kada administrator potvrdi otisak."""
+    parts = urlsplit(normalize_url(base_url))
+    if parts.scheme != "https" or not parts.hostname:
+        raise ValidationError("Sertifikat postoji samo za https:// adresu.")
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    try:
+        with socket.create_connection((parts.hostname, parts.port or 443), timeout=timeout) as raw, \
+                ctx.wrap_socket(raw, server_hostname=parts.hostname) as tls:
+            chain = tls.get_unverified_chain() or []
+    except (OSError, ssl.SSLError) as exc:
+        raise ConnectionLost("Server nije dostupan.") from exc
+    if not chain:
+        raise ConnectionLost("Server nije poslao sertifikat.")
+    last = chain[-1]
+    der = last if isinstance(last, bytes) else last.public_bytes(ssl._ssl.ENCODING_DER)  # type: ignore[attr-defined]
+    return ssl.DER_cert_to_PEM_cert(der), fingerprint(der)
+
+
 def normalize_url(url: str) -> str:
     url = url.strip().rstrip("/")
     if "://" not in url:
@@ -39,17 +74,20 @@ def normalize_url(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def _ssl_context() -> ssl.SSLContext:
+def _ssl_context(ca_pem: str | None) -> ssl.SSLContext:
+    if ca_pem:  # sertifikat firme čiji je otisak potvrđen (ADR-030) – samo on, bez sistemskih
+        return ssl.create_default_context(cadata=ca_pem)
     import truststore
 
     return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 class HttpTransport:
-    def __init__(self, base_url: str, timeout: float = 30.0) -> None:
+    def __init__(self, base_url: str, timeout: float = 30.0, ca_pem: str | None = None) -> None:
         self.base_url = normalize_url(base_url)
         self.timeout = timeout
-        self._ctx = _ssl_context() if self.base_url.startswith("https://") else None
+        self.ca_pem = ca_pem
+        self._ctx = _ssl_context(ca_pem) if self.base_url.startswith("https://") else None
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None,
                 token: str | None = None, timeout: float | None = None,
@@ -70,7 +108,12 @@ class HttpTransport:
             with exc:
                 return exc.code, _json(exc.read())
         except ssl.SSLCertVerificationError as exc:
-            raise ConnectionLost("Sertifikat servera nije pouzdan (proverite adresu servera i sertifikat).") from exc
+            raise UntrustedCertificate("Sertifikat servera nije pouzdan (proverite adresu servera i sertifikat).") from exc
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise UntrustedCertificate(
+                    "Sertifikat servera nije pouzdan (proverite adresu servera i sertifikat).") from exc
+            raise ConnectionLost("Server nije dostupan.") from exc
         except (urllib.error.URLError, TimeoutError, socket.timeout, ConnectionError, ssl.SSLError) as exc:
             raise ConnectionLost("Server nije dostupan.") from exc
 

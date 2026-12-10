@@ -250,3 +250,72 @@ Plan i odluke: `FAZA-7-PLAN-SERVER.md`, ADR-028.
 - Prekinuto slanje se ponavlja od početka (kod se ne troši dok uvoz ne uspe).
 - Rok od 7 dana bez veze je u kodu (nije podešavanje firme).
 
+## Podfaza 7.6 – instalacija servera u firmi (10.12.2026)
+
+Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
+
+### Urađeno
+- **HTTPS sa sertifikatom firme** (`infrastructure/server_db/certificates.py`, komanda
+  `dnevnik-server sertifikat --ime … [--otisak]`): sopstveno sertifikaciono telo firme (EC P-256,
+  10 godina; nikad se ne prepisuje) i sertifikat servera (825 dana, lanac sa CA); ključevi 0600.
+  Obnova/nova adresa – isti otisak. `pokreni` sam uzima sertifikat iz foldera sertifikata.
+- **Program na računaru**: ako sistem ne veruje sertifikatu (`UntrustedCertificate`), program uzme
+  CA iz lanca (`fetch_ca`, ništa se ne šalje), prikaže **SHA-256 otisak** i traži potvrdu
+  („Ne poklapa se“ je podrazumevano). Potvrđen CA se čuva u `Config/server.json`
+  (`sertifikat_firme`) i odatle se veruje **samo njemu** (i dalje se proverava ime servera).
+  Sertifikat firme od izdavaoca radi kao ranije preko `truststore`.
+- **Rezervne kopije servera** (`infrastructure/server_db/backup.py`, `dnevnik-server kopija [--auto]`,
+  `vrati <fajl>`): `pg_dump -Fc` u privremeni fajl → provera (`pg_restore --list`) → pravo ime +
+  `.sha256`; automatske: čuva se 14, ručne se ne brišu; vraćanje proverava kontrolni zbir, traži
+  upis „VRATI“, pravi kopiju trenutnog stanja i vraća u jednoj transakciji. Lozinka baze ide alatima
+  kroz okruženje (ne komandnu liniju).
+- **Kopija pre nadogradnje šeme**: `migriraj` na postojećoj bazi starije šeme ne počinje bez
+  uspešne kopije.
+- **Podešavanja u fajlu** (`dnevnik-server.env`, `--podesavanja`, `DNEVNIK_SERVER_PODESAVANJA`);
+  `--log` (dopisivanje, preko 10 MB → `.1`).
+- **Linux**: `installers/server/linux/` – `Dockerfile` (samo grupa `server`, `postgresql-client-17`,
+  nalog bez root-a), `compose.yaml` (baza bez otvorenog porta, server sa nadogradnjom šeme pri
+  pokretanju, servis dnevnih kopija), `instaliraj.sh` (nasumične lozinke u `.env`, ključ,
+  sertifikat, pokretanje, nalog vlasnika, otisak).
+- **Windows x64**: `installers/server/dnevnik-server.spec` (PyInstaller, konzolni), `windows/instaliraj.ps1`
+  (provera x64/admin, PostgreSQL 17, posebna uloga `dnevnik_vlasnik` bez superuser prava, folderi u
+  ProgramData sa pravima SYSTEM/Administratori po SID-u, program u Program Files, pravilo zaštitnog
+  zida Domen/Privatna, dva zadatka u Planeru zadataka, nadogradnja ponovnim pokretanjem),
+  `windows/zadatak.ps1` (server sa ponovnim pokretanjem posle pada; dnevna kopija u 02:00).
+- `installers/server/build_server.py`: `DnevnikServer-Windows-x64.zip` i `DnevnikServer-Linux.tar.gz`
+  (izvorni kod + `uv.lock`; slika se gradi kod firme). Grupa `server` u `pyproject.toml` sada navodi i
+  SQLAlchemy/Alembic/ReportLab/openpyxl (iste verzije) – server se instalira bez desktop paketa.
+- CI `.github/workflows/server.yml` (samo ručno): Linux – testovi servera, Docker paket, instalacija
+  skriptom, HTTPS sa CA, kopija, restart, nadogradnja; Windows x64 – exe, arhitektura binarnih fajlova,
+  instalacija sa PostgreSQL-om sa runner-a, zadatak kopije iz Planera, ponovna instalacija (nadogradnja).
+- Uputstva: `docs/installation/UPUTSTVO-SERVER.md` (u paketima kao `UPUTSTVO-SERVER.txt`), odeljak
+  9a u korisničkom uputstvu.
+
+### Provereno (macOS ARM64)
+- 223 testa (sa serverskim grupama), `--api` 87, `--pg` 87, kao CI za desktop 186; pyright 0 grešaka
+  sa i bez serverskih grupa; `--smoke-test` OK, `--gui-smoke` 0.
+- Novi testovi (`tests/server/test_server_install.py`, 8): sertifikat i obnova; prava HTTPS veza
+  (uvicorn) – sistem ne veruje, potvrđen CA radi, prijava, tuđi CA odbijen, pogrešno ime odbijeno,
+  čuvanje u `server.json`; kopija → izmena → vraćanje (ista RLS pravila, prava, okidači), izmenjena
+  kopija odbijena; čuvanje 14 automatskih; kopija pre nadogradnje šeme (s0003 → s0004); fajl
+  podešavanja; log i rotacija.
+- **Zamrznut server** (PyInstaller na macOS-u, isti spec) protiv PostgreSQL-a sa ulogom bez superuser
+  prava (kao na Windows-u): ključ, šema, sertifikat, kopija, HTTPS + prijava, vraćanje i otkazano
+  vraćanje; prava 0600/0700.
+- Prozor potvrde otiska (slika ekrana): isti otisak kao ispis komande.
+
+### Nije probano
+- **Docker i Windows**: ovde nema ni Docker-a ni Windows-a – `Dockerfile`, `compose.yaml`,
+  `instaliraj.sh`, `instaliraj.ps1` i `zadatak.ps1` su **pripremljeni, nisu pokretani**. Prva provera
+  je novi CI posao `server` (ručno pokretanje); prava provera – vlasnik po uputstvu, sa 2 računara.
+- Povezivanje računara sa otiskom kroz ceo prozor „Sa serverom firme…“ klikom (proverena funkcija
+  `connect` i prozor otiska).
+
+### Ograničenja (za kasnije)
+- Windows server samo x64 (`psycopg-binary` nema Windows ARM64).
+- Kopije ostaju na istom računaru; prenos van računara je na firmi (uputstvo).
+- Let's Encrypt/automatska obnova sertifikata nisu urađeni; sertifikat servera se obnavlja komandom.
+- Linux servis kopija pravi kopiju na 24 h od pokretanja (ne u tačno vreme).
+- Izvoz firme pri prelasku stoji nešifrovan na disku servera dok traje slanje – preporuka u uputstvu
+  je šifrovan disk (BitLocker/LUKS) – nije posebno rešeno.
+

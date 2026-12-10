@@ -1,4 +1,4 @@
-"""Migracije serverske baze (vlasnik šeme). Pre migracije u radu: rezervna kopija (pg_dump) – 7.6."""
+"""Migracije serverske baze (vlasnik šeme). Pre nadogradnje: rezervna kopija (``dnevnik-server migriraj``, ADR-030)."""
 
 from __future__ import annotations
 

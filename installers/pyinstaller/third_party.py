@@ -38,9 +38,9 @@ PYTHON_COMPONENTS = (
 )
 
 
-def _runtime_distributions() -> list[Distribution]:
+def _runtime_distributions(roots: list[str], build_tools: bool = True) -> list[Distribution]:
     seen: dict[str, Distribution] = {}
-    stack = [PROJECT]
+    stack = list(roots)
     while stack:
         name = stack.pop()
         key = name.lower().replace("_", "-")
@@ -56,7 +56,7 @@ def _runtime_distributions() -> list[Distribution]:
             if req.marker is None or req.marker.evaluate({"extra": ""}):
                 stack.append(req.name)
     seen.pop(PROJECT, None)
-    for tool in BUILD_TOOLS:
+    for tool in BUILD_TOOLS if build_tools else ():
         try:
             seen[tool] = distribution(tool)
         except PackageNotFoundError:
@@ -91,13 +91,16 @@ def _license_files(dist: Distribution) -> list[tuple[str, str]]:
     return out
 
 
-def write_notices(dest: Path) -> Path:
+def write_notices(dest: Path, roots: list[str] | None = None, title: str = "Dnevnik reklamacija",
+                  build_tools: bool = True) -> Path:
+    """``roots``: paketi od kojih se kreće (podrazumevano projekat; server – paketi grupe „server“).
+    ``build_tools``: prilaže i licencu PyInstaller bootloader-a (samo zamrznuti paketi)."""
     from reklamacije import __version__
 
-    dists = _runtime_distributions()
+    dists = _runtime_distributions(roots or [PROJECT], build_tools)
     sep = "\n" + "=" * 78 + "\n"
     head = [
-        f"Dnevnik reklamacija {__version__} – obaveštenja o softveru trećih strana",
+        f"{title} {__version__} – obaveštenja o softveru trećih strana",
         "",
         "Ovaj program koristi sledeće komponente otvorenog koda. Uz svaku su navedeni licenca i",
         "originalni tekst licence. Spisak je napravljen automatski pri izradi paketa.",

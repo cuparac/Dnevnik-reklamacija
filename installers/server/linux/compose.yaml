@@ -1,0 +1,54 @@
+# Server Dnevnika reklamacija na Linux-u (ADR-030). Podešavanja (lozinke) su u .env pored ovog fajla –
+# pravi ih instaliraj.sh. Podaci servera (ključ priloga, sertifikati, rezervne kopije) su u ./podaci,
+# baza u Docker volumenu „baza“.
+name: dnevnik
+
+x-server: &server
+  build: .
+  image: dnevnik-server:${DNEVNIK_VERZIJA:-lokalno}
+  restart: unless-stopped
+  depends_on:
+    baza:
+      condition: service_healthy
+  volumes:
+    - ./podaci:/podaci
+  environment:
+    DNEVNIK_SERVER_BAZA: postgresql://dnevnik_vlasnik:${PG_LOZINKA:?pokrenite instaliraj.sh}@baza:5432/dnevnik
+    DNEVNIK_SERVER_APP_LOZINKA: ${APP_LOZINKA:?pokrenite instaliraj.sh}
+    DNEVNIK_SERVER_KLJUC_PRILOGA: /podaci/kljuc/prilozi.kljuc
+    DNEVNIK_SERVER_SERTIFIKATI: /podaci/sertifikati
+    DNEVNIK_SERVER_KOPIJE: /podaci/kopije
+    DNEVNIK_SERVER_ADRESA: 0.0.0.0
+    DNEVNIK_SERVER_PORT: "8443"
+
+services:
+  baza:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dnevnik
+      POSTGRES_USER: dnevnik_vlasnik
+      POSTGRES_PASSWORD: ${PG_LOZINKA:?pokrenite instaliraj.sh}
+    volumes:
+      - baza:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dnevnik_vlasnik", "-d", "dnevnik"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # baza nije dostupna van Docker mreže (nema „ports“)
+
+  server:
+    <<: *server
+    # pri svakom pokretanju: nadogradnja šeme ako je potrebna (sa rezervnom kopijom pre nje)
+    command: ["sh", "-c", "dnevnik-server migriraj && exec dnevnik-server pokreni"]
+    ports:
+      - "${DNEVNIK_PORT:-8443}:8443"
+
+  kopije:
+    <<: *server
+    # dnevna rezervna kopija (čuva se poslednjih 14 automatskih); prva odmah po pokretanju
+    command: ["sh", "-c", "sleep 60; while :; do dnevnik-server kopija --auto; sleep 86400; done"]
+
+volumes:
+  baza:

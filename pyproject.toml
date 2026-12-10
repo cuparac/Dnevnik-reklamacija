@@ -25,7 +25,13 @@ typecheck = [
     "pyright[nodejs]==1.1.414",
 ]
 # Server (ADR-028) – samo na serveru, ne ulazi u desktop paket; nije podrazumevana grupa.
+# Navodi i pakete iz glavnih zavisnosti koje server koristi (iste verzije), da se server instalira
+# bez desktop paketa: `uv sync --only-group server` (Docker, Windows paket servera – ADR-030).
 server = [
+    "SQLAlchemy==2.1.10",
+    "alembic==1.20.1",
+    "reportlab==5.1.3",
+    "openpyxl==3.1.5",
     "fastapi==0.166.0",
     "uvicorn==0.56.0",
     "psycopg[binary]==3.3.10",

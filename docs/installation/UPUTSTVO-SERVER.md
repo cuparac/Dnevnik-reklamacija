@@ -1,0 +1,151 @@
+# Server Dnevnika reklamacija – uputstvo za instalaciju i održavanje
+
+Za vlasnika platforme i administratora računara na kome radi server (ADR-028, ADR-030).
+Server čuva podatke firmi; računari sa programom „Dnevnik reklamacija“ rade preko njega.
+
+## 1. Šta je potrebno
+
+| | Linux | Windows |
+|---|---|---|
+| Računar | x64 ili ARM64, stalno uključen | **samo x64** (Windows ARM64 nije podržan), stalno uključen |
+| Sistem | savremena distribucija sa Docker-om i `docker compose` | Windows 10/11 ili Windows Server, 64-bitni |
+| Baza | PostgreSQL 17 dolazi u Docker-u (ništa posebno) | PostgreSQL 17 – zvanični instaler (postgresql.org) |
+| Paket | `DnevnikServer-Linux.tar.gz` | `DnevnikServer-Windows-x64.zip` |
+| Mreža | port 8443 (TCP) dostupan računarima u firmi | isto (pravilo zaštitnog zida pravi instalacija) |
+
+Računar treba da ima **stalnu adresu** u mreži (rezervisana IP adresa u ruteru ili ime u DNS-u) –
+računari pamte adresu servera.
+
+## 2. Instalacija na Linux-u (Docker Compose)
+
+1. Instalirajte Docker (https://docs.docker.com/engine/install/) – uz njega dolazi `docker compose`.
+2. Raspakujte paket u folder gde će server stalno biti, npr. `/opt`:
+   ```
+   sudo tar -xzf DnevnikServer-Linux.tar.gz -C /opt
+   cd /opt/DnevnikServer
+   sudo ./instaliraj.sh
+   ```
+3. Skripta: pravi nasumične lozinke baze (`.env`), ključ priloga, gradi sliku servera (prvi put nekoliko
+   minuta), pita za **adrese servera** (predlaže ime računara i IP – dopišite i domen ako postoji),
+   pravi sertifikat, pokreće server i bazu, pa pita za **nalog vlasnika platforme**.
+4. Na kraju ispisuje **otisak sertifikata** – zapišite ga (potreban je pri povezivanju računara).
+
+Server se sam pokreće posle restarta računara (Docker `restart: unless-stopped`).
+
+Korisne komande (iz `/opt/DnevnikServer`):
+```
+sudo docker compose ps                         # da li radi
+sudo docker compose logs --tail 100 server     # log servera
+sudo docker compose exec server dnevnik-server kod-prelaska
+sudo docker compose exec server dnevnik-server kopija        # ručna rezervna kopija
+sudo docker compose exec server dnevnik-server sertifikat --otisak
+```
+
+## 3. Instalacija na Windows-u x64
+
+1. Instalirajte **PostgreSQL 17** zvaničnim instalerom (https://www.postgresql.org/download/windows/).
+   Zapamtite lozinku korisnika `postgres` koju zadate. Port ostavite 5432. Stack Builder nije potreban.
+2. Raspakujte `DnevnikServer-Windows-x64.zip` (npr. u Preuzimanja).
+3. Otvorite **PowerShell kao administrator** (desni klik → Pokreni kao administrator), uđite u
+   raspakovani folder i pokrenite:
+   ```
+   powershell -ExecutionPolicy Bypass -File .\instaliraj.ps1
+   ```
+4. Skripta pita lozinku korisnika `postgres`, pravi bazu `dnevnik` sa posebnim nalogom i nasumičnom
+   lozinkom, kopira program u `C:\Program Files\DnevnikServer`, podatke drži u
+   `C:\ProgramData\DnevnikServer` (pristup samo administratorima), pita za **adrese servera**, pravi
+   sertifikat, otvara port u zaštitnom zidu (mreže Domen i Privatna), pravi dva zadatka u
+   **Planeru zadataka** i pita za **nalog vlasnika platforme**.
+5. Na kraju ispisuje **otisak sertifikata** – zapišite ga.
+
+Zadaci u Planeru zadataka (Task Scheduler):
+* **Dnevnik reklamacija - server** – pokreće se sa Windows-om (i bez prijavljenog korisnika); ako
+  server stane, ponovo se pokreće posle 10 sekundi;
+* **Dnevnik reklamacija - kopija** – svaki dan u 02:00 rezervna kopija baze.
+
+Logovi: `C:\ProgramData\DnevnikServer\logovi\server.log` i `kopije.log`.
+Komande (u novom PowerShell-u kao administrator): `dnevnik-server kod-prelaska`,
+`dnevnik-server kopija`, `dnevnik-server sertifikat --otisak`.
+
+## 4. Povezivanje računara
+
+1. Na računaru u programu: prvo pokretanje → „Sa serverom firme…“, ili Podešavanja → Server.
+2. Adresa: `https://<adresa servera>:8443` (adresa mora biti jedna od navedenih pri instalaciji).
+3. Program prikaže **otisak sertifikata**. Uporedite ga sa zapisanim otiskom – svih 32 para znakova.
+   Ako se **ne poklapa**, ne povezujte se (neko se možda predstavlja kao server) i proverite adresu.
+4. Dalje kao i ranije: kod za povezivanje računara (pozivni kod iz programa vlasnika/administratora firme)
+   ili **prelazak firme** sa lokalnog rada (kod `dnevnik-server kod-prelaska`, pa u programu
+   Podešavanja → Server → Prebaci firmu na server…).
+
+Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne menjaju otisak.
+
+## 5. Rezervne kopije
+
+* Automatski svaki dan (Linux: odmah po pokretanju pa na 24 h; Windows: u 02:00); čuva se poslednjih
+  **14** automatskih. Ručne kopije (`dnevnik-server kopija`) se ne brišu same.
+* Svaka kopija se posle izrade proverava; uz nju je fajl `.sha256` (kontrolni zbir).
+* Pre svake nadogradnje šeme baze kopija se pravi sama (nadogradnja ne počinje ako kopija ne uspe).
+* Kopije su u `podaci/kopije` (Linux, u folderu servera) odnosno `C:\ProgramData\DnevnikServer\kopije`.
+
+**Kopije na istom računaru ne štite od kvara diska, krađe ili ransomware-a.** Redovno (npr. nedeljno)
+prenesite kopije na spoljni disk ili drugi računar – to je odgovornost firme.
+
+**Ključevi – sačuvajte ih odmah po instalaciji, van servera i odvojeno od kopija baze:**
+* ključ priloga – Linux `podaci/kljuc/prilozi.kljuc`, Windows `C:\ProgramData\DnevnikServer\kljuc\prilozi.kljuc`.
+  Prilozi su u bazi šifrovani: **bez ključa se prilozi iz kopije ne mogu pročitati**;
+* podešavanja sa lozinkama baze – Linux `.env`, Windows `C:\ProgramData\DnevnikServer\dnevnik-server.env`;
+* sertifikaciono telo – `ca.key` i `ca.crt` iz foldera `sertifikati` (bez njih novi sertifikat traži
+  ponovnu potvrdu otiska na svim računarima).
+
+## 6. Vraćanje iz rezervne kopije
+
+Vraćanje **zamenjuje sve podatke na serveru** stanjem iz kopije; pre vraćanja se pravi kopija
+trenutnog stanja. Računari posle vraćanja dobijaju podatke iz kopije pri sledećoj sinhronizaciji.
+
+Linux:
+```
+cd /opt/DnevnikServer
+sudo docker compose stop server kopije
+sudo docker compose run --rm server dnevnik-server vrati /podaci/kopije/<ime kopije>.dump
+sudo docker compose up -d
+```
+Windows (PowerShell kao administrator):
+```
+Stop-ScheduledTask 'Dnevnik reklamacija - server'; Stop-Process -Name dnevnik-server -Force
+dnevnik-server vrati C:\ProgramData\DnevnikServer\kopije\<ime kopije>.dump
+Start-ScheduledTask 'Dnevnik reklamacija - server'
+```
+Komanda traži da upišete `VRATI`.
+
+**Novi računar (kvar starog)**: instalirajte server po ovom uputstvu, zaustavite ga, vratite fajl
+ključa priloga i folder `sertifikati` iz sačuvane kopije na isto mesto, pa vratite kopiju baze kao
+iznad. Ako je ključ priloga izgubljen, podaci se vraćaju, ali prilozi ostaju nečitljivi.
+
+## 7. Nadogradnja servera
+
+* Linux: raspakujte novi paket preko postojećeg foldera (`.env` i `podaci` ostaju), pa
+  `sudo docker compose up -d --build`. Šema baze se nadograđuje pri pokretanju, sa kopijom pre toga.
+* Windows: raspakujte novi paket i ponovo pokrenite `instaliraj.ps1` kao administrator – zaustavlja
+  stari server, menja program, nadograđuje šemu (sa kopijom) i ponovo pokreće server. Lozinke, ključ,
+  sertifikat i kopije ostaju.
+
+## 8. Sertifikat – nova adresa ili obnova
+
+Sertifikat servera važi 825 dana; sertifikaciono telo firme 10 godina. Za obnovu ili novu adresu:
+Linux `sudo docker compose exec server dnevnik-server sertifikat --ime <adresa> [--ime <adresa> …]`
+pa `sudo docker compose restart server`; Windows `dnevnik-server sertifikat --ime …` pa ponovo
+pokrenite zadatak servera. Navedite **sve** adrese (stari spisak se zamenjuje). Otisak ostaje isti.
+
+Ako firma ima domen i sertifikat izdat za njega (npr. od komercijalnog izdavaoca), stavite
+`server.crt` (sa lancem) i `server.key` u folder `sertifikati` – računari mu veruju bez potvrde otiska.
+
+## 9. Bezbednost
+
+* Server ne sme biti dostupan sa interneta bez potrebe; ako firma radi sa udaljenih lokacija, koristite
+  VPN. Port baze (5432) se ne otvara (Linux: baza nije van Docker-a; Windows: instaler PostgreSQL-a ga
+  ne otvara u zaštitnom zidu).
+* Fajlovi sa lozinkama i ključevima imaju pristup samo za administratore; ne šaljite ih mejlom.
+* Preporuka: šifrovan disk servera (Windows BitLocker, Linux LUKS) – štiti bazu, kopije i privremene
+  fajlove pri prelasku firme ako računar ili disk bude ukraden.
+* Opoziv računara (izgubljen laptop): u programu Podešavanja → Server → Računari → Opozovi; računar
+  gubi pristup pri sledećem povezivanju, a bez veze najviše 7 dana (ADR-028).
