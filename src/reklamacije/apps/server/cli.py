@@ -16,6 +16,7 @@ Komande::
     dnevnik-server kljuc-priloga     # jednom: pravi fajl ključa priloga (nikad ne prepisuje postojeći)
     dnevnik-server migriraj          # pravi ili nadograđuje šemu
     dnevnik-server vlasnik           # jednom: nalog vlasnika platforme (lozinku kuca vlasnik)
+    dnevnik-server kod-prelaska      # kod za prelazak firme sa lokalnog rada na server (7.5)
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
 
 Bez HTTPS sertifikata server sluša samo na ovom računaru (127.0.0.1) – za probe.
@@ -109,6 +110,28 @@ def cmd_owner() -> int:
     return 0
 
 
+def cmd_migration_code() -> int:
+    """Vlasnik platforme: kod kojim firma prebacuje svoje lokalne podatke na server (7.5)."""
+    from reklamacije.core.services.auth import AuthService
+    from reklamacije.core.services.server_migration import ServerMigrationService
+    from reklamacije.infrastructure.server_db.store import PostgresStore
+
+    store = PostgresStore(_db_url(), rls=False)
+    auth = AuthService(store)
+    try:
+        user_id = auth.login(input("Korisničko ime vlasnika platforme: ").strip(), getpass.getpass("Lozinka: "))
+        code = ServerMigrationService(store).create_code(auth.context(user_id, None))
+    except DomainError as exc:
+        print(exc)
+        return 1
+    finally:
+        store.dispose()
+    print(f"Kod za prelazak firme na server: {code}\n"
+          "Važi 7 dana i može se iskoristiti jednom. Administrator firme ga unosi u programu:\n"
+          "Podešavanja → Rezervne kopije → Prebaci firmu na server…")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -149,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("kljuc-priloga", help="pravi fajl ključa za šifrovanje priloga (jednom)")
     sub.add_parser("migriraj", help="pravi ili nadograđuje šemu baze")
     sub.add_parser("vlasnik", help="pravi nalog vlasnika platforme (jednom)")
+    sub.add_parser("kod-prelaska", help="kod za prelazak firme sa lokalnog rada na server")
     s = sub.add_parser("pokreni", help="pokreće server")
     s.add_argument("--adresa", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8443)
@@ -161,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_migrate()
     if args.komanda == "vlasnik":
         return cmd_owner()
+    if args.komanda == "kod-prelaska":
+        return cmd_migration_code()
     return cmd_serve(args)
 
 

@@ -6,8 +6,9 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import wx
@@ -16,14 +17,14 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, run_action, show_error
-from reklamacije.core.errors import AuthenticationError, ValidationError
+from reklamacije.core.errors import AuthenticationError, DeviceRevoked, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
-from reklamacije.infrastructure.remote.connection import ServerConnection
+from reklamacije.infrastructure.remote.connection import Registered, ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport
-from reklamacije.infrastructure.remote.mode import ServerMode, Status
+from reklamacije.infrastructure.remote.mode import REVOKED_MESSAGE, ServerMode, Status
 from reklamacije.infrastructure.remote.replica import Replica
 from reklamacije.infrastructure.remote.services import SERVICES
 from reklamacije.infrastructure.security.keystore import KeyStore
@@ -55,12 +56,12 @@ def ask_mode(parent: wx.Window | None = None) -> str | None:
 class ServerSetupDialog(FormDialog):
     """Povezivanje računara sa serverom: kod računara (od administratora) ili poziv (prvi administrator)."""
 
-    def __init__(self, paths: AppPaths, keystore: KeyStore) -> None:
+    def __init__(self, paths: AppPaths, keystore: KeyStore, url: str = "") -> None:
         super().__init__(None, _("Povezivanje sa serverom firme"), cols=1)
         self.paths, self.keystore = paths, keystore
         self.config: ServerConfig | None = None
         f = self.form
-        f.text("url", _("Adresa servera"), required=True, width=320, hint="https://server.firma.rs")
+        f.text("url", _("Adresa servera"), url, required=True, width=320, hint="https://server.firma.rs")
         f.text("name", _("Naziv ovog računara"), required=True, hint=_("npr. Prodavnica Centar – kasa"))
         kind = f.choice("kind", _("Imam"), [("device", _("kod računara (od administratora firme)")),
                                              ("invite", _("poziv za prvog administratora firme"))])
@@ -104,6 +105,75 @@ class ServerSetupDialog(FormDialog):
         return True
 
 
+# ---------------------------------------------------------------------- prelazak firme na server (7.5)
+class MigrateDialog(FormDialog):
+    """Lokalni režim → server: izvoz firme se šalje serveru, ovaj računar postaje prvi računar firme.
+
+    Lokalna baza se ne briše: ostaje kao arhiva (pre prelaska se pravi i rezervna kopija), ali se posle
+    prelaska više ne koristi za rad."""
+
+    def __init__(self, parent: wx.Window, state: AppState) -> None:
+        super().__init__(parent, _("Prebacivanje firme na server"), cols=1)
+        self.state = state
+        self.config: ServerConfig | None = None
+        f = self.form
+        f.text("url", _("Adresa servera"), required=True, width=320, hint="https://server.firma.rs")
+        f.text("code", _("Kod za prelazak (od vlasnika platforme)"), required=True, hint="XXXX-XXXX-XXXX")
+        f.text("name", _("Naziv ovog računara"), required=True, hint=_("npr. Kancelarija – PC1"))
+        f.text("password", _(f"Vaša lozinka ({state.username})"), required=True, password=True)
+        self.finish(_("Prebaci na server"), note=_(
+            "Svi podaci firme (reklamacije, prilozi, šifarnici, korisnici sa svojim lozinkama) prenose se na\n"
+            "server; brojevi reklamacija se nastavljaju. Pre slanja se pravi rezervna kopija. Lokalna baza ostaje\n"
+            "na ovom računaru kao arhiva, ali se posle prelaska ne koristi – program radi sa serverom.\n"
+            "Drugi računari firme se zatim povezuju kodom računara (Podešavanja → Server)."))
+
+    def submit(self) -> bool:
+        f, st = self.form, self.state
+        ctx = st.user
+        # ista provera kao otključavanje (brojač pogrešnih pokušaja); server proverava ponovo prema izvozu
+        if st.auth.login(st.username, f.get("password")) != ctx.user_id:
+            raise AuthenticationError(_("Lozinka nije ispravna."))
+        conn = ServerConnection(HttpTransport(f.get("url")))
+        try:
+            conn.health()
+        except ConnectionLost as exc:
+            raise ValidationError(_("Server nije dostupan na toj adresi. ") + str(exc)) from exc
+        temp = st.store.paths.data / "privremeno"
+        temp.mkdir(parents=True, exist_ok=True)
+        export = temp / f"prelazak-{uuid.uuid4().hex}.zip"
+        try:
+            with wx.BusyInfo(_("Rezervna kopija i izvoz podataka firme…")):
+                st.backups.create("pre-prelaska")
+                st.transfer.export_tenant(ctx, export)
+            reg = self._send(conn, export)
+        finally:
+            export.unlink(missing_ok=True)  # izvoz nije šifrovan – ne ostaje na disku
+        assert reg.user_id is not None
+        cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
+                           device_name=f.get("name"), users={st.username: reg.user_id.hex})
+        remote_config.save(st.store.paths, cfg, st.store.keystore, reg.device_token)
+        st.transfer.record_moved_to_server(ctx, cfg.url)
+        self.config = cfg
+        return True
+
+    def _send(self, conn: ServerConnection, export: Path) -> Registered:
+        size = max(export.stat().st_size, 1)
+        progress = wx.ProgressDialog(_("Prebacivanje na server"), _("Slanje podataka firme…"), maximum=1000,
+                                     parent=self, style=wx.PD_APP_MODAL | wx.PD_AUTO_HIDE | wx.PD_ELAPSED_TIME)
+
+        def step(sent: int, total: int) -> None:
+            progress.Update(min(999, sent * 1000 // max(total, size)),
+                            _(f"Poslato {sent / 1048576:.1f} od {total / 1048576:.1f} MB"))
+
+        try:
+            reg = conn.migrate(export, self.form.get("code"), self.state.username, self.form.get("password"),
+                               self.form.get("name"), progress=step)
+            progress.Update(999, _("Server je upisao podatke."))
+            return reg
+        finally:
+            progress.Destroy()
+
+
 # ---------------------------------------------------------------------- prijava
 @dataclass
 class ServerSignIn:
@@ -120,6 +190,7 @@ class ServerLoginDialog(FormDialog):
         super().__init__(None, _("Prijava"), cols=1)
         self.paths, self.keystore, self.cfg = paths, keystore, cfg
         self.result: ServerSignIn | None = None
+        self.revoked = False
         f = self.form
         user = f.text("username", _("Korisničko ime"), username, required=True, on_enter=self._to_password)
         self._pwd = f.text("password", _("Lozinka"), required=True, password=True)
@@ -142,6 +213,9 @@ class ServerLoginDialog(FormDialog):
         except ConnectionLost:
             self.result = self._offline(conn, username, password, token)
             return True
+        except DeviceRevoked:
+            self.revoked = True  # obrada posle zatvaranja dijaloga (brisanje kopije)
+            return True
         replica = Replica(self.cfg.replica_paths(self.paths, ctx.user_id), self.keystore)
         replica.open()
         replica.remember_login(password, ctx)
@@ -158,7 +232,11 @@ class ServerLoginDialog(FormDialog):
                                         "uz vezu – pregled bez veze nije moguć."))
         replica = Replica(self.cfg.replica_paths(self.paths, uuid.UUID(uid)), self.keystore)
         replica.open()
-        ctx = replica.offline_context(password)
+        try:
+            ctx = replica.offline_context(password)  # posle roka bez veze – greška (pregled zaključan)
+        except AuthenticationError:
+            replica.close()
+            raise
         if ctx is None:
             replica.close()
             raise AuthenticationError(_("Pogrešno korisničko ime ili lozinka."))
@@ -166,12 +244,42 @@ class ServerLoginDialog(FormDialog):
 
 
 def server_sign_in(state: AppState | None, paths: AppPaths, keystore: KeyStore, cfg: ServerConfig,
-                   username: str = "") -> ServerSignIn | None:
+                   username: str = "", before_wipe: Callable[[], None] | None = None) -> ServerSignIn | None:
+    """Prijava; ako je server opozvao računar – brisanje lokalnih kopija i ``None`` (program se zatvara).
+    ``before_wipe`` – zatvaranje kopije koja je još otvorena (ponovna prijava)."""
     dlg = ServerLoginDialog(paths, keystore, cfg, username)
     try:
-        return dlg.result if dlg.ShowModal() == wx.ID_OK else None
+        ok = dlg.ShowModal() == wx.ID_OK
+        revoked, result = dlg.revoked, dlg.result
     finally:
         dlg.Destroy()
+    if revoked:
+        if before_wipe is not None:
+            before_wipe()
+        forget_device_files(None, paths, keystore, cfg)
+        return None
+    return result if ok else None
+
+
+def forget_device_files(parent: wx.Window | None, paths: AppPaths, keystore: KeyStore,
+                        cfg: ServerConfig | None) -> None:
+    try:
+        remote_config.forget_device(paths, keystore, cfg)
+        msg = REVOKED_MESSAGE.replace("se briše", "je obrisana")
+    except OSError:
+        log.exception("Brisanje lokalne kopije posle opoziva nije uspelo")
+        msg = _("Pristup ovog računara serveru je opozvan. Lokalnu kopiju nije bilo moguće obrisati u celosti – "
+                "javite administratoru.")
+    if parent is None:
+        wx.MessageBox(_(msg), _("Pristup opozvan"), wx.OK | wx.ICON_WARNING)
+    else:
+        wx.MessageBox(_(msg), _("Pristup opozvan"), wx.OK | wx.ICON_WARNING, parent)
+
+
+def forget_this_device(parent: wx.Window | None, replica: Replica, cfg: ServerConfig | None) -> None:
+    """Opoziv tokom rada: kopija se zatvara pa briše (sa ključem), zajedno sa tokenom i podešavanjem."""
+    replica.close()
+    forget_device_files(parent, AppPaths(replica.paths.root.parent.parent), replica.keystore, cfg)
 
 
 def build_state(sign: ServerSignIn, state: AppState | None = None) -> AppState:
@@ -347,7 +455,9 @@ class DevicesDialog(wx.Dialog):
         if d is None or mode is None:
             return
         if wx.MessageBox(_(f"Opozvati računar „{d['naziv']}“?\n\nNa njemu se više niko neće moći prijaviti na "
-                           "server. Lokalna kopija na tom računaru se ne briše odmah (vidi uputstvo)."),
+                           "server. Lokalna kopija podataka na tom računaru briše se kada se sledeći put poveže sa "
+                           "serverom; računar koji se više ne poveže drži kopiju zaključanu (posle 7 dana bez veze "
+                           "pregled nije moguć)."),
                          _("Opoziv računara"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) != wx.YES:
             return
         run_action(self, lambda: mode.connection.revoke_device(uuid.UUID(d["id"])))

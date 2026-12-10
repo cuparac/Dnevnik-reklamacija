@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,22 @@ class ServerConfig:
 
     def replica_paths(self, paths: AppPaths, user_id: uuid.UUID) -> AppPaths:
         return AppPaths(paths.root / REPLICA_DIR / user_id.hex)
+
+
+def forget_device(paths: AppPaths, keystore: KeyStore, cfg: ServerConfig | None = None) -> None:
+    """Računar je opozvan na serveru (7.5): brišu se lokalne kopije (i njihovi ključevi), token računara
+    i podešavanje servera. Baza lokalnog režima se ne dira. Kopije moraju biti zatvorene."""
+    from reklamacije.infrastructure.database.datastore import DataStore
+
+    folder = paths.root / REPLICA_DIR
+    if folder.is_dir():
+        for sub in folder.iterdir():
+            if sub.is_dir():
+                keystore.delete(DataStore(AppPaths(sub), keystore).key_name)
+        shutil.rmtree(folder, ignore_errors=True)
+    if cfg is not None:
+        keystore.delete(cfg.token_key)
+    config_file(paths).unlink(missing_ok=True)
 
 
 def config_file(paths: AppPaths) -> Path:

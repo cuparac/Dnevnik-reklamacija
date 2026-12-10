@@ -8,10 +8,18 @@ Token prijave stiže u zaglavlju ``Authorization: Bearer <token>``.
 """
 
 
+import hashlib
+import hmac
 import inspect
 import logging
+import os
+import secrets
+import tempfile
+import threading
 import uuid
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from importlib.metadata import PackageNotFoundError, version
 from typing import Annotated, Any
 
@@ -20,13 +28,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from reklamacije.core.errors import (
-    AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, ValidationError,
+    AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
 )
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.platform import PlatformService
 from reklamacije.core.services.settings import SettingsService
 from reklamacije.core.services.server_access import DeviceInfo, ServerAccessService
+from reklamacije.core.services.server_migration import ServerMigrationService
 from reklamacije.infrastructure.server_db.store import PostgresStore
 
 API = "/api/v1"
@@ -40,6 +49,91 @@ def _app_version() -> str:
         return version("dnevnik-reklamacija")
     except PackageNotFoundError:
         return "razvoj"
+
+
+UPLOAD_PART = 32 * 1024 * 1024        # deo izvoza po zahtevu (ispod MAX_REQUEST_BYTES)
+UPLOAD_MAX = 8 * 1024 * 1024 * 1024   # najveći izvoz firme (sa prilozima)
+UPLOAD_TTL = timedelta(hours=6)
+
+
+@dataclass
+class Upload:
+    code: str
+    path: Path
+    size: int
+    sha256: str
+    secret_hash: str
+    started: datetime
+    received: int = 0
+
+
+class Uploads:
+    """Izvozi firmi koji pristižu u delovima (samo dok traje prelazak; posle uvoza ili greške se brišu).
+
+    Pristup delovima ima samo onaj ko je počeo slanje (tajna iz odgovora na početak – u bazi i na disku
+    se ne čuva). Nedovršena slanja se brišu posle ``UPLOAD_TTL``.
+    """
+
+    def __init__(self, folder: Path, clock: Clock) -> None:
+        self.folder, self.clock = folder, clock
+        self._items: dict[str, Upload] = {}
+        self._lock = threading.Lock()
+
+    def _expire(self) -> None:
+        now = self.clock()
+        for key in [k for k, u in self._items.items() if now - u.started > UPLOAD_TTL]:
+            self._items.pop(key).path.unlink(missing_ok=True)
+
+    def start(self, code: str, size: int, sha256: str) -> tuple[str, str]:
+        if size > UPLOAD_MAX:
+            raise ValidationError("Izvoz firme je prevelik za prelazak preko mreže (najviše 8 GB).")
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        upload_id, secret = uuid.uuid4().hex, secrets.token_urlsafe(32)
+        fd, name = tempfile.mkstemp(prefix=f"{upload_id}-", suffix=".zip", dir=self.folder)
+        os.close(fd)
+        with self._lock:
+            self._expire()
+            self._items[upload_id] = Upload(code, Path(name), size, sha256.lower(),
+                                            hashlib.sha256(secret.encode()).hexdigest(), self.clock())
+        return upload_id, secret
+
+    def _get(self, upload_id: str, secret: str) -> Upload:
+        up = self._items.get(upload_id)
+        if up is None or not hmac.compare_digest(up.secret_hash, hashlib.sha256(secret.encode()).hexdigest()):
+            raise AuthenticationError("Slanje nije pronađeno ili je isteklo – počnite prelazak ponovo.")
+        return up
+
+    def append(self, upload_id: str, secret: str, offset: int, data: bytes) -> int:
+        with self._lock:
+            up = self._get(upload_id, secret)
+            if offset != up.received:  # ponovljen ili preskočen deo – program nastavlja od primljenog
+                raise ConflictError(f"Očekivan je deo od bajta {up.received}.")
+            if not data or len(data) > UPLOAD_PART or up.received + len(data) > up.size:
+                raise ValidationError("Neispravan deo izvoza.")
+            with up.path.open("ab") as f:
+                f.write(data)
+            up.received += len(data)
+            return up.received
+
+    def finished(self, upload_id: str, secret: str) -> Upload:
+        with self._lock:
+            up = self._get(upload_id, secret)
+        if up.received != up.size:
+            raise ValidationError("Izvoz nije stigao ceo – pokušajte ponovo.")
+        digest = hashlib.sha256()
+        with up.path.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != up.sha256:
+            self.drop(upload_id)
+            raise ValidationError("Izvoz je oštećen u prenosu – pokušajte ponovo.")
+        return up
+
+    def drop(self, upload_id: str) -> None:
+        with self._lock:
+            up = self._items.pop(upload_id, None)
+        if up is not None:
+            up.path.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------- oblici zahteva i odgovora
@@ -113,6 +207,18 @@ class UredjajOdgovor(BaseModel):
     poslednji_put: datetime | None
 
 
+class PrelazakPocetak(BaseModel):
+    kod: str = Field(max_length=40)
+    velicina: int = Field(gt=0)
+    sha256: str = Field(min_length=64, max_length=64)
+
+
+class PrelazakKraj(BaseModel):
+    korisnicko_ime: str = Field(max_length=80)
+    lozinka: str = Field(max_length=200)
+    uredjaj: Uredjaj
+
+
 class PozivServisa(BaseModel):
     args: list[Any] = Field(default_factory=list)
     kwargs: dict[str, Any] = Field(default_factory=dict)
@@ -137,8 +243,10 @@ class JaOdgovor(BaseModel):
 
 
 # ---------------------------------------------------------------------- aplikacija
-def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock) -> FastAPI:
-    """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3)."""
+def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
+               upload_dir: Path | None = None) -> FastAPI:
+    """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
+    ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)
@@ -177,7 +285,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
     def token_of(authorization: Annotated[str | None, Header()] = None) -> str:
         if not authorization or not authorization.lower().startswith("bearer "):
-            raise AuthenticationError("Niste prijavljeni.")
+            raise SessionExpired("Niste prijavljeni.")
         return authorization[7:].strip()
 
     def user(token: Annotated[str, Depends(token_of)]) -> AuthContext:
@@ -273,6 +381,39 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     @app.post(f"{API}/platforma/firme/{{firma_id}}/poziv")
     def poziv(firma_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> KodOdgovor:
         return KodOdgovor(kod=access.create_invite(ctx, firma_id))
+
+    # ---- prelazak firme sa lokalnog rada na server (7.5): izvoz stiže u delovima, pa se uvozi odjednom
+    migration = ServerMigrationService(system, clock)
+    uploads = Uploads(upload_dir or Path(tempfile.gettempdir()) / "dnevnik-server-prelazak", clock)
+
+    @app.post(f"{API}/platforma/prelazak/kod")
+    def kod_prelaska(ctx: Annotated[AuthContext, Depends(user)]) -> KodOdgovor:
+        return KodOdgovor(kod=migration.create_code(ctx))
+
+    @app.post(f"{API}/prelazak/pocetak")
+    def prelazak_pocetak(z: PrelazakPocetak) -> dict[str, Any]:
+        if data is None:  # server bez podataka firmi (i bez šifrovanih priloga) ne prima prelazak
+            raise NotFound("Server ne prima podatke firmi.")
+        migration.check_code(z.kod)
+        upload_id, secret = uploads.start(z.kod, z.velicina, z.sha256)
+        return {"id": upload_id, "tajna": secret, "deo": UPLOAD_PART}
+
+    @app.put(f"{API}/prelazak/{{upload_id}}/deo")
+    async def prelazak_deo(upload_id: str, od: int, request: Request,
+                           token: Annotated[str, Depends(token_of)]) -> dict[str, int]:
+        body = await request.body()
+        return {"primljeno": uploads.append(upload_id, token, od, body)}
+
+    @app.post(f"{API}/prelazak/{{upload_id}}/kraj")
+    def prelazak_kraj(upload_id: str, z: PrelazakKraj,
+                      token: Annotated[str, Depends(token_of)]) -> RegistracijaOdgovor:
+        up = uploads.finished(upload_id, token)
+        try:
+            r = migration.migrate(up.code, up.path, z.korisnicko_ime, z.lozinka, z.uredjaj.info())
+        finally:
+            uploads.drop(upload_id)  # izvoz sadrži lične podatke – ne ostaje na serveru ni posle greške
+        return RegistracijaOdgovor(uredjaj_id=r.device_id, token_uredjaja=r.device_token, firma_id=r.tenant_id,
+                                   korisnik_id=r.user_id)
 
     # ---- servisi firme (7.3): isti servisi kao u desktop programu, pod RLS-om
     if data is not None:

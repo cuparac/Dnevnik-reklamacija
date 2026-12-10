@@ -30,7 +30,7 @@ from reklamacije.infrastructure.database.datastore import ATTACHMENTS_DB, DataSt
 log = logging.getLogger("reklamacije.backup")
 FORMAT = 1
 MANIFEST = "manifest.json"
-LABELS = ("rucno", "auto", "pre-nadogradnje", "pre-uvoza", "pre-reseta")
+LABELS = ("rucno", "auto", "pre-nadogradnje", "pre-uvoza", "pre-reseta", "pre-prelaska")
 AUTO_KEEP = 10
 
 

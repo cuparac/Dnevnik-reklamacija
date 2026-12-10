@@ -17,11 +17,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from reklamacije.core.errors import ValidationError
+from reklamacije.core.errors import DeviceRevoked, SessionExpired, ValidationError
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote.connection import ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost
-from reklamacije.infrastructure.remote.replica import Replica, SyncResult
+from reklamacije.infrastructure.remote.replica import OFFLINE_DAYS, OFFLINE_EXPIRED, Replica, SyncResult
 
 # Radnje pregleda koje rade i bez veze (iz lokalne kopije)
 READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
@@ -39,6 +39,8 @@ READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
 
 OFFLINE_WRITE = "Nema veze sa serverom – sada je moguć samo pregled. Izmena NIJE sačuvana."
 OFFLINE_UNAVAILABLE = "Nema veze sa serverom – ovo je dostupno samo uz vezu."
+REVOKED_MESSAGE = ("Pristup ovog računara serveru je opozvan. Lokalna kopija podataka se briše sa ovog "
+                   "računara; za ponovni rad administrator firme izdaje novi kod računara.")
 LOST_DURING_WRITE = ("Veza sa serverom je prekinuta tokom čuvanja – nije potvrđeno da je izmena sačuvana.\n"
                      "Kada se veza vrati, proverite podatke pre ponovnog unosa.")
 
@@ -48,6 +50,9 @@ class Status(Enum):
     SYNCING = "Sinhronizacija u toku"
     NEEDS_SYNC = "Potrebna sinhronizacija"
     OFFLINE = "Bez veze – samo pregled"
+    LOCKED = f"Bez veze duže od {OFFLINE_DAYS} dana – pregled zaključan"
+    REVOKED = "Pristup ovog računara serveru je opozvan"
+    RELOGIN = "Server je dostupan – prijavite se ponovo"
 
 
 class ServerMode:
@@ -58,6 +63,9 @@ class ServerMode:
         self.online = online
         self.syncing = False
         self.sync_failed = False
+        self.revoked = False  # server je odbio ovaj računar (opoziv) – program briše kopiju i zatvara se
+        # prijava bez veze ili istekla prijava (12 h): server je dostupan, ali za rad treba nova prijava
+        self.needs_login = False
         self.listeners: list[Callable[[], None]] = []
         self._sync_lock = threading.Lock()
         self.proxies = {name: ModeProxy(self, name) for name in READ_METHODS}
@@ -65,8 +73,12 @@ class ServerMode:
     # ---------------------------------------------------------------- stanje
     @property
     def status(self) -> Status:
+        if self.revoked:
+            return Status.REVOKED
+        if self.needs_login:
+            return Status.RELOGIN
         if not self.online:
-            return Status.OFFLINE
+            return Status.LOCKED if self.replica.offline_expired() else Status.OFFLINE
         if self.syncing:
             return Status.SYNCING
         return Status.NEEDS_SYNC if self.sync_failed or self.replica.last_sync is None else Status.ONLINE
@@ -79,6 +91,19 @@ class ServerMode:
         for fn in list(self.listeners):
             fn()
 
+    def mark_revoked(self) -> None:
+        if not self.revoked:
+            self.revoked = True
+            self.online = False
+            self._changed()
+
+    def mark_needs_login(self) -> None:
+        """Do nove prijave: pregled iz kopije, izmene se odbijaju (kao bez veze)."""
+        self.online = False
+        if not self.needs_login:
+            self.needs_login = True
+            self._changed()
+
     def went_offline(self) -> None:
         if self.online:
             self.online = False
@@ -89,6 +114,9 @@ class ServerMode:
         try:
             self.connection.health()
         except ConnectionLost:
+            return False
+        if self.connection.token is None:  # prijavljen bez veze – za rad sa serverom treba prijava
+            self.mark_needs_login()
             return False
         if not self.online:
             self.online = True
@@ -108,6 +136,16 @@ class ServerMode:
         except ConnectionLost:
             self.online = False
             self.sync_failed = True
+            return None
+        except DeviceRevoked:
+            self.sync_failed = True
+            self.syncing = False
+            self.mark_revoked()
+            raise
+        except SessionExpired:
+            self.sync_failed = True
+            self.syncing = False
+            self.mark_needs_login()
             return None
         except Exception:
             self.sync_failed = True
@@ -130,15 +168,25 @@ class ModeProxy:
         is_read = method in self._reads
 
         def call(*args: Any, **kwargs: Any) -> Any:
+            if mode.revoked:
+                raise DeviceRevoked(REVOKED_MESSAGE)
             if mode.online:
                 try:
                     return getattr(remote, method)(*args, **kwargs)
+                except DeviceRevoked:
+                    mode.mark_revoked()
+                    raise
+                except SessionExpired:
+                    mode.mark_needs_login()
+                    raise
                 except ConnectionLost as exc:
                     mode.went_offline()
                     if not is_read:
                         raise ValidationError(LOST_DURING_WRITE) from exc
             if not is_read:
                 raise ValidationError(OFFLINE_WRITE if _is_write(name, method) else OFFLINE_UNAVAILABLE)
+            if mode.replica.offline_expired():
+                raise ValidationError(OFFLINE_EXPIRED)
             return getattr(local, method)(*args, **kwargs)
 
         return call

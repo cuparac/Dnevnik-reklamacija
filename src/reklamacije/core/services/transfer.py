@@ -34,7 +34,7 @@ from reklamacije.core.errors import ConflictError, PermissionDenied, ValidationE
 from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
-from reklamacije.infrastructure.database.models import Base, Complaint, NumberingSequence, User
+from reklamacije.infrastructure.database.models import AppMeta, Base, Complaint, NumberingSequence, User
 
 FORMAT = "dnevnik-reklamacija-izvoz"
 FORMAT_VERSION = 1
@@ -46,6 +46,7 @@ EXPORT_ONLY = ("audit_logs",)
 # kolone koje se menjaju same od sebe (prijave) – ne smatraju se sukobom
 VOLATILE = {"users": {"failed_logins", "locked_until", "last_login_at"}}
 MAX_ENTRY = 512 * 1024 * 1024  # zaštita od oštećenog/zlonamernog ZIP-a
+MOVED_KEY = "prebaceno_na_server"  # lokalna baza posle prelaska firme na server (ADR-028, 7.5)
 
 
 @dataclass(frozen=True)
@@ -178,6 +179,30 @@ class DataTransferService(ServiceBase):
                          object_type="tenant", object_id=tid,
                          details={"redova": sum(len(r) for r in data.values()), "priloga": len(blob_ids)})
         return self._preview(manifest)
+
+    # ---------------------------------------------------------------- prelazak na server (7.5)
+    def record_moved_to_server(self, ctx: AuthContext, address: str) -> None:
+        """Posle uspešnog prelaska: lokalna baza ostaje kao arhiva, ali se više ne koristi za rad."""
+        self._require_admin(ctx)
+        now = self.clock()
+        with self.store.session() as s, s.begin():
+            value = json.dumps({"adresa": address, "vreme": now.isoformat()})
+            row = s.get(AppMeta, MOVED_KEY)
+            if row is None:
+                s.add(AppMeta(key=MOVED_KEY, value=value))
+            else:
+                row.value = value
+            audit.record(s, now, user_id=ctx.user_id, tenant_id=ctx.tenant_id, action="podaci.prebaceni_na_server",
+                         object_type="tenant", object_id=ctx.tenant_id)
+
+    def moved_to_server(self) -> tuple[str, datetime] | None:
+        """(adresa servera, vreme prelaska) ako su podaci ove baze prebačeni na server."""
+        with self.store.session() as s:
+            row = s.get(AppMeta, MOVED_KEY)
+        if row is None:
+            return None
+        d = json.loads(row.value)
+        return str(d["adresa"]), datetime.fromisoformat(d["vreme"])
 
     # ---------------------------------------------------------------- čitanje i provera
     @staticmethod

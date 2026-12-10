@@ -52,12 +52,15 @@ class HttpTransport:
         self._ctx = _ssl_context() if self.base_url.startswith("https://") else None
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None,
-                token: str | None = None, timeout: float | None = None) -> tuple[int, dict[str, Any] | list[Any]]:
-        data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+                token: str | None = None, timeout: float | None = None,
+                raw: bytes | None = None) -> tuple[int, dict[str, Any] | list[Any]]:
+        """JSON zahtev; ``raw`` – binarni sadržaj (delovi izvoza pri prelasku na server)."""
+        data = raw if raw is not None else (
+            json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Accept", "application/json")
         if data is not None:
-            req.add_header("Content-Type", "application/json")
+            req.add_header("Content-Type", "application/octet-stream" if raw is not None else "application/json")
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         try:

@@ -192,7 +192,8 @@ class SettingsView(wx.Panel):
         box = self.transfer_box.GetStaticBox()
         trow = wx.BoxSizer(wx.HORIZONTAL)
         trow.Add(button(box, _("Izvezi sve podatke firme…"), lambda _e: export_data(self, self.state)), 0, wx.RIGHT, 6)
-        trow.Add(button(box, _("Uvezi podatke…"), self._import_data), 0)
+        trow.Add(button(box, _("Uvezi podatke…"), self._import_data), 0, wx.RIGHT, 6)
+        trow.Add(button(box, _("Prebaci firmu na server…"), self._move_to_server), 0)
         self.transfer_box.Add(trow, 0, wx.ALL, 8)
         self.transfer_box.Add(theme.muted(box, _(
             "Izvoz je ZIP fajl u dokumentovanom formatu (za prelazak na drugi računar ili arhivu). Uvoz u istu firmu "
@@ -200,6 +201,26 @@ class SettingsView(wx.Panel):
         s.Add(self.transfer_box, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 12)
         p.SetSizer(s)
         return p
+
+    def _move_to_server(self, _evt: wx.CommandEvent) -> None:
+        """Prelazak sa lokalnog rada na server (ADR-028, 7.5); posle toga program se pokreće sa serverom."""
+        from reklamacije.apps.desktop.server_ui import MigrateDialog
+        from reklamacije.infrastructure import update
+
+        dlg = MigrateDialog(self, self.state)
+        done = dlg.ShowModal() == wx.ID_OK and dlg.config is not None
+        dlg.Destroy()
+        if not done:
+            return
+        current = update.current_package()
+        show_info(self, _("Firma je prebačena na server. Program se zatvara i pri sledećem pokretanju radi sa "
+                          "serverom (prijava istim korisničkim imenom i lozinkom). Lokalna baza ostaje kao arhiva."))
+
+        def after() -> None:
+            if current is not None:
+                update.launch(current[0] / current[1].exe, [])
+
+        self._close_then(after)
 
     def _import_data(self, _evt: wx.CommandEvent) -> None:
         if import_merge(self, self.state):

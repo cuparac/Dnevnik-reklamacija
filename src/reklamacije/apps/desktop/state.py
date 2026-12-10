@@ -139,10 +139,12 @@ class AppState:
         if self.server is not None:
             from reklamacije.infrastructure.remote.http import ConnectionLost
 
+            from reklamacije.core.errors import AuthenticationError
+
             try:
                 if self.server.online:
                     self.server.connection.logout()
-            except ConnectionLost:
+            except (ConnectionLost, AuthenticationError):  # prijava već nije važeća – odjava je urađena
                 pass
         elif self.ctx is not None:
             self.auth.logout(self.ctx)

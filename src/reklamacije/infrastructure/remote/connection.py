@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import platform
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from reklamacije.core.errors import AuthenticationError
+from reklamacije.core.errors import AuthenticationError, SessionExpired
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote import codec
 from reklamacije.infrastructure.remote.client import RemoteService, raise_for
@@ -34,6 +37,10 @@ class Registered:
     device_id: uuid.UUID
     device_token: str
     tenant_id: uuid.UUID
+    user_id: uuid.UUID | None = None
+
+
+MIGRATION_TIMEOUT = 60 * 60.0  # uvoz velike firme na serveru (sa prilozima) može da traje
 
 
 class ServerConnection:
@@ -46,7 +53,7 @@ class ServerConnection:
     # ---------------------------------------------------------------- osnovno
     def _current_token(self) -> str:
         if self.token is None:
-            raise AuthenticationError("Niste prijavljeni na server.")
+            raise SessionExpired("Niste prijavljeni na server.")
         return self.token
 
     def _token_for(self, _ctx: object) -> str:
@@ -82,6 +89,42 @@ class ServerConnection:
 
     def revoke_device(self, device_id: uuid.UUID) -> None:
         self._call("POST", f"/uredjaji/{device_id}/opoziv")
+
+    def migrate(self, export: Path, code: str, username: str, password: str, name: str,
+                progress: Callable[[int, int], None] | None = None) -> Registered:
+        """Prelazak firme na server (7.5): izvoz firme ide u delovima, server ga uvozi odjednom.
+
+        Posle prekida veze slanje se ponavlja od dela koji server nije primio; kod se troši tek kad
+        server uveze podatke."""
+        size = export.stat().st_size
+        digest = hashlib.sha256()
+        with export.open("rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                digest.update(block)
+        r = self._call("POST", "/prelazak/pocetak", {"kod": code, "velicina": size, "sha256": digest.hexdigest()},
+                       auth=False)
+        upload_id, secret, part = str(r["id"]), str(r["tajna"]), int(r["deo"])
+        sent = 0
+        with export.open("rb") as f:
+            while sent < size:
+                f.seek(sent)
+                chunk = f.read(part)
+                status, payload = self.transport.request("PUT", f"{API}/prelazak/{upload_id}/deo?od={sent}",
+                                                         token=secret, raw=chunk, timeout=300)
+                if status != 200:
+                    raise_for(status, payload if isinstance(payload, dict) else {})
+                sent = int(payload["primljeno"]) if isinstance(payload, dict) else sent + len(chunk)
+                if progress is not None:
+                    progress(sent, size)
+        status, payload = self.transport.request(
+            "POST", f"{API}/prelazak/{upload_id}/kraj",
+            {"korisnicko_ime": username, "lozinka": password, "uredjaj": device_info(name)},
+            token=secret, timeout=MIGRATION_TIMEOUT)
+        if status != 200 or not isinstance(payload, dict):
+            raise_for(status, payload if isinstance(payload, dict) else {})
+        assert isinstance(payload, dict)
+        return Registered(uuid.UUID(payload["uredjaj_id"]), payload["token_uredjaja"], uuid.UUID(payload["firma_id"]),
+                          uuid.UUID(payload["korisnik_id"]) if payload.get("korisnik_id") else None)
 
     # ---------------------------------------------------------------- prijava
     def login(self, username: str, password: str, device_token: str) -> AuthContext:

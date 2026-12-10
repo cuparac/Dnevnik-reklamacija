@@ -60,6 +60,8 @@ class MainFrame(wx.Frame):
         self.state, self.temp_dir = state, temp_dir
         self.server_cfg = server_cfg
         self.background: BackgroundSync | None = None
+        self._asked_relogin = False
+        self._revoked_handled = False
         apply_icon(self)
         self.SetMinSize(wx.Size(1080, 680))
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
@@ -179,6 +181,16 @@ class MainFrame(wx.Frame):
 
     def _server_changed(self) -> None:
         """Promena veze ili kraj sinhronizacije (poziva se u glavnoj niti)."""
+        mode = self.state.server
+        if mode is not None and mode.revoked:
+            self._device_revoked()
+            return
+        if mode is not None and mode.needs_login and not self._asked_relogin and self.IsShown():
+            self._asked_relogin = True
+            if wx.MessageBox(_("Server je dostupan, ali prijava na server nije važeća (prijava bez veze ili je "
+                               "istekla). Za rad sa serverom prijavite se ponovo.\n\nPrijaviti se sada?"),
+                             _("Ponovna prijava"), wx.YES_NO | wx.ICON_QUESTION, self) == wx.YES:
+                wx.CallAfter(self.relogin)
         self.update_status()
         settings = self.pages.get("settings")
         if isinstance(settings, SettingsView) and settings.server_panel is not None:
@@ -341,12 +353,30 @@ class MainFrame(wx.Frame):
         if s is not None and not s.locked:
             s.touch(self.state.clock())
 
+    def _device_revoked(self) -> None:
+        """Server je odbio ovaj računar (opoziv): lokalna kopija se briše, program se zatvara (7.5)."""
+        from reklamacije.apps.desktop.server_ui import forget_this_device
+
+        mode = self.state.server
+        if mode is None or self._revoked_handled:
+            return
+        self._revoked_handled = True
+        self.lock_timer.Stop()
+        self.slow_timer.Stop()
+        if self.background is not None:
+            self.background.stop()
+            self.background = None
+        self.state.ctx = None
+        forget_this_device(self, mode.replica, self.server_cfg)
+        self.Close(force=True)
+
     def relogin(self) -> None:
         """Odjava i nova prijava (drugi korisnik); otkazivanjem se program zatvara."""
         self.lock_timer.Stop()
         self.slow_timer.Stop()
         if self.background is not None:
             self.background.stop()
+            self.background = None  # nova prijava = nov način rada sa serverom (nova veza)
         run_action(self, self.state.sign_out)
         self.Hide()
         if self._sign_in_again():
@@ -365,12 +395,12 @@ class MainFrame(wx.Frame):
         from reklamacije.infrastructure.paths import AppPaths
 
         app_paths = AppPaths(old.paths.root.parent.parent)  # <podaci>/ServerKopija/<korisnik>
-        sign = server_sign_in(None, app_paths, old.keystore, self.server_cfg)
+        sign = server_sign_in(None, app_paths, old.keystore, self.server_cfg, before_wipe=old.close)
         if sign is None:
             return False
-        if sign.replica.paths.root != old.paths.root:
-            old.close()
         build_state(sign, self.state)
+        old.close()
+        self._asked_relogin = False
         first_sync(None, self.state)
         return True
 

@@ -16,11 +16,12 @@ import json
 import shutil
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select, text
 
+from reklamacije.core.errors import AuthenticationError
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.database.models import (
@@ -38,6 +39,10 @@ RIGHTS = "server_prava"            # otisak uloge i opsega – promena prava = n
 CONTEXT = "server_kontekst"        # prava korisnika za rad bez veze (kodirano)
 VERIFIER = "server_provera_lozinke"  # heš lozinke (scrypt) – prijava bez veze; lozinka se ne čuva
 NO_PASSWORD = "!"                  # korisnici u kopiji nemaju lozinku – lokalna prijava nije moguća
+LAST_CONTACT = "server_poslednja_veza"  # poslednja prijava ili sinhronizacija uz vezu (ograničen rad bez veze)
+OFFLINE_DAYS = 7                   # posle toliko dana bez veze pregled kopije se zaključava (ADR-028, 7.5)
+OFFLINE_EXPIRED = (f"Ovaj računar nije bio povezan sa serverom duže od {OFFLINE_DAYS} dana – pregled lokalne "
+                   "kopije je zaključan dok se računar ponovo ne poveže sa serverom.")
 
 
 @dataclass(frozen=True)
@@ -99,18 +104,33 @@ class Replica:
         raw = self.meta(LAST_SYNC)
         return datetime.fromisoformat(raw) if raw else None
 
+    @property
+    def last_contact(self) -> datetime | None:
+        raw = self.meta(LAST_CONTACT)
+        return datetime.fromisoformat(raw) if raw else None
+
+    def offline_expired(self, now: datetime | None = None) -> bool:
+        """Rad bez veze je ograničen (spec §4): posle ``OFFLINE_DAYS`` dana bez potvrde servera kopija se
+        ne prikazuje – opoziv računara ili promena prava tada sigurno stižu pre daljeg pregleda."""
+        last = self.last_contact
+        return last is None or (now or datetime.now(UTC)) - last > timedelta(days=OFFLINE_DAYS)
+
     # ---------------------------------------------------------------- prijava bez veze
     def remember_login(self, password: str, ctx: AuthContext) -> None:
         """Posle uspešne prijave na server: prava za pregled bez veze i heš lozinke (ne lozinka)."""
         fp = rights_fingerprint(ctx)
         if self.meta(RIGHTS) not in (None, fp):
             self.rebuild()
-        self.set_meta(**{RIGHTS: fp, CONTEXT: json.dumps(codec.encode(ctx)), VERIFIER: hash_password(password)})
+        self.set_meta(**{RIGHTS: fp, CONTEXT: json.dumps(codec.encode(ctx)), VERIFIER: hash_password(password),
+                         LAST_CONTACT: datetime.now(UTC).isoformat()})
 
     def offline_context(self, password: str) -> AuthContext | None:
+        """Prijava bez veze; ``None`` – pogrešna lozinka. Posle isteka roka bez veze – greška."""
         stored, ctx = self.meta(VERIFIER), self.meta(CONTEXT)
         if not stored or not ctx or not verify_password(password, stored):
             return None
+        if self.offline_expired():
+            raise AuthenticationError(OFFLINE_EXPIRED)
         value = codec.decode(json.loads(ctx), allow_orm=True)
         return value if isinstance(value, AuthContext) else None
 
@@ -172,7 +192,8 @@ class Replica:
             if not page.get("jos"):
                 break
         files = self.fetch_attachments(connection, ctx)
-        self.set_meta(**{LAST_SYNC: datetime.now(UTC).isoformat()})
+        now = datetime.now(UTC).isoformat()
+        self.set_meta(**{LAST_SYNC: now, LAST_CONTACT: now})
         return SyncResult(total, files)
 
     def fetch_attachments(self, connection: Any, ctx: AuthContext) -> int:

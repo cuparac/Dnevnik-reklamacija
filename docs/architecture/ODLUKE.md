@@ -440,6 +440,15 @@ Plan i obrazloženje: `docs/architecture/FAZA-7-PLAN-SERVER.md`. Odobreno:
   pri promeni prava kopija se pravi iznova. Prijava bez veze proverava lozinku prema scrypt proveri iz
   poslednje prijave uz vezu (lozinka se ne čuva). Evidencija aktivnosti se ne kopira (vodi je server).
   Lokalna baza „samo ovaj računar“ se u serverskom režimu ne otvara i ne menja.
+- **Tehnička razrada u 7.5**: prelazak firme lokalno → server šalje postojeći izvoz firme
+  (`IZVOZ-FORMAT.md`) u delovima od 32 MB; uvoz na serveru je „sve ili ništa“, firma zadržava svoje
+  ID-jeve, korisnike i lozinke (heš), brojevi se nastavljaju. Dozvoljava ga jednokratan **kod za prelazak**
+  koji izdaje vlasnik platforme (`dnevnik-server kod-prelaska`, važi 7 dana) uz lozinku administratora
+  firme. Lokalna baza posle prelaska ostaje kao arhiva (označena, ne koristi se za rad). Rad bez veze je
+  ograničen na **7 dana** od poslednje prijave ili sinhronizacije uz vezu – posle toga je pregled kopije
+  zaključan do povezivanja. **Opoziv računara** važi pri sledećem povezivanju: program briše sve lokalne
+  kopije sa tog računara (i njihove ključeve), token računara i podešavanje servera. Server tokom
+  prelaska drži izvoz u privremenom folderu (dozvole 700) i briše ga posle uvoza ili greške.
 
 ## ADR-029 Šifrovani prilozi i praznici na serveru – P (10.12.2026, odobrio vlasnik)
 Otvorena pitanja iz izveštaja podfaze 7.3; vlasnik je odobrio preporuke („Da, odobravam“).

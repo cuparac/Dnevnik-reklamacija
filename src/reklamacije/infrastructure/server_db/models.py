@@ -40,11 +40,12 @@ class ServerDevice(ServerBase):
 
 
 class OneTimeCode(ServerBase):
-    """Jednokratni kod: ``device`` – registracija uređaja; ``invite`` – prvi administrator firme."""
+    """Jednokratni kod: ``device`` – registracija uređaja; ``invite`` – prvi administrator firme;
+    ``prelazak`` – prelazak firme sa lokalnog rada na server (firma se upisuje kad se kod iskoristi)."""
 
     __tablename__ = "one_time_codes"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(10))
     code_hash: Mapped[str] = mapped_column(String(64), unique=True)
     role_code: Mapped[str | None] = mapped_column(String(40))

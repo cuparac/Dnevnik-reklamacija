@@ -185,9 +185,68 @@ Plan i odluke: `FAZA-7-PLAN-SERVER.md`, ADR-028.
 - Dnevnik izmena na serveru raste bez sažimanja (biće potrebno čišćenje posle dužeg rada).
 - Šifarnici (artikli) i poslovni partneri idu u kopiju cele firme, bez filtera po opsegu.
 - Istekla sesija (12 h) usred rada daje poruku o prijavi – treba ponovo se prijaviti (Odjava).
+  *(rešeno u 7.5: program sam nudi ponovnu prijavu)*
 - Bez veze nema izvoza izveštaja (izvoz se beleži u evidenciju na serveru) ni pregleda evidencije.
 - Opoziv računara: server ga odmah odbija, ali lokalna kopija na tom računaru ostaje do 7.5 (ograničeno
-  trajanje rada bez veze i brisanje kopije posle opoziva).
+  trajanje rada bez veze i brisanje kopije posle opoziva). *(rešeno u 7.5)*
 - Verzija programa u spisku računara u paketu (PyInstaller) može da piše „razvoj“ – proveriti pri buildu.
 - Brzina poziva jedan po jedan nije merena na pravoj mreži (biće u 7.6).
+
+## Podfaza 7.5 – prelazak firme na server, ograničen rad bez veze, opoziv računara (10.12.2026)
+
+### Urađeno
+- **Prelazak firme sa lokalnog rada na server**: Podešavanja → Rezervne kopije → „Prebaci firmu na
+  server…“ (administrator firme bez ograničenja opsega). Unosi se adresa servera, **kod za prelazak**
+  (izdaje vlasnik platforme komandom `dnevnik-server kod-prelaska`, važi 7 dana, jednokratan), naziv
+  računara i svoja lozinka. Program napravi rezervnu kopiju („pre prelaska na server“), izvoz firme,
+  pošalje ga u delovima od 32 MB (sa prikazom napretka) i obriše izvoz sa diska.
+  - Server proverava izvoz (format, verzija baze, kontrolni zbirovi), lozinku administratora prema hešu
+    iz izvoza, da firma i korisnička imena već ne postoje, i odbija izvoz sa nalogom vlasnika platforme.
+    Uvoz je **sve ili ništa**; firma zadržava ID-jeve, korisnike i lozinke; brojevi reklamacija se
+    nastavljaju; prilozi se šifruju ključem servera. Ovaj računar postaje prvi računar firme.
+  - Program se zatim zatvara (u paketu se ponovo pokreće) i radi sa serverom. Lokalna baza ostaje kao
+    arhiva: ako računar kasnije nije povezan (npr. opoziv), pri pokretanju piše da su podaci na serveru i
+    nudi povezivanje kodom računara – lokalna baza se više ne koristi za rad.
+- **Ograničen rad bez veze**: 7 dana od poslednje prijave ili sinhronizacije uz vezu. Posle toga je
+  pregled kopije zaključan (i prijava bez veze), statusna linija: „Bez veze duže od 7 dana – pregled
+  zaključan“; nova prijava uz vezu otključava.
+- **Opoziv računara**: server odgovara posebnom vrstom greške (`DeviceRevoked`), i za prijavu i za
+  prijavljene korisnike. Program tada briše **sve lokalne kopije** sa tog računara (sa ključevima),
+  token računara i podešavanje servera, prikaže poruku i zatvori se. Računar koji se više ne poveže
+  ostaje sa zaključanom kopijom (pravilo od 7 dana).
+- **Ponovna prijava** (popravka iz 7.4): posle prijave bez veze, kada se veza vrati, i kada istekne
+  prijava od 12 h, program to prepozna („Server je dostupan – prijavite se ponovo“) i ponudi prijavu.
+- Server: migracija `s0004` (kod za prelazak nema firmu dok se ne iskoristi), `POST
+  /api/v1/platforma/prelazak/kod`, `POST /api/v1/prelazak/pocetak`, `PUT …/{id}/deo`, `POST
+  …/{id}/kraj`.
+
+### Provereno
+- `tests/server/test_server_migration.py` (pravi HTTP + prava lokalna SQLCipher baza): prelazak u više
+  delova; pogrešna lozinka i prodavac umesto administratora odbijeni bez upisa (kod ostaje važeći);
+  isti kod drugi put i ista firma drugi put odbijeni; na serveru iste reklamacije, prilog, sledeći broj 4;
+  drugi korisnik se prijavljuje svojom starom lozinkom; zauzeto korisničko ime i nalog vlasnika
+  platforme u izvozu odbijeni; oštećen prenos i tuđa tajna slanja odbijeni; kod izdaje samo vlasnik
+  platforme; opoziv → greška opoziva i za čitanje iz kopije, brisanje kopija, ključeva, tokena i
+  podešavanja; posle 8 dana bez veze pregled i prijava bez veze zaključani; „prijavite se ponovo“.
+- Ceo skup sa serverskim grupama **215 prošlo**; bez njih (kao CI) **186**; Pyright 0 u oba slučaja;
+  `--api` i `--pg` po 87; `--smoke-test` i `--gui-smoke` OK.
+- **Proba sa probnim podacima** (šifarnici iz `Gumapromet doc/za-uvoz`: 12.266 artikala, 6.276 partnera,
+  plus 300 izmišljenih reklamacija i 30 priloga po 400 KB; sve u privremenim folderima, obrisano):
+  izvoz 12,3 MB za 0,4 s; prelazak (slanje + uvoz na serveru) **5,7 s**; na serveru isti brojevi
+  zapisa; nova reklamacija u prodavnici dobija broj 101 (lokalno ih je bilo 100); prva sinhronizacija
+  lokalne kopije 20.396 izmena i 30 priloga za 3,8 s. Server na istom računaru (bez prave mreže).
+- Ekran (macOS ARM64): dugme „Prebaci firmu na server…“, dijalog, prelazak iz dijaloga do kraja
+  (podešavanje servera i token sačuvani, lokalna baza označena).
+
+### Nije probano (ručno)
+- Poruka pri pokretanju posle opoziva/prelaska i zatvaranje programa posle opoziva tokom rada – kod je
+  proveren testovima servisa, ekrani nisu prođeni klikom. Windows nije probao niko.
+- Ponovno pokretanje posle prelaska radi samo u paketu (PyInstaller); u razvoju program kaže da se
+  zatvara, pa se pokreće ručno.
+
+### Ograničenja (za kasnije)
+- Izvoz firme na serveru stoji nešifrovan u privremenom folderu dok traje prelazak (briše se posle
+  uvoza ili greške; posle 6 h nedovršeno slanje). Šifrovan disk servera – 7.6.
+- Prekinuto slanje se ponavlja od početka (kod se ne troši dok uvoz ne uspe).
+- Rok od 7 dana bez veze je u kodu (nije podešavanje firme).
 

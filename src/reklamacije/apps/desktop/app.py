@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import wx
@@ -233,6 +234,14 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
     temp = temp_dir_for(ctx)
     shutil.rmtree(temp, ignore_errors=True)
     state = AppState(ctx.store)
+    moved = state.transfer.moved_to_server()
+    if moved is not None:  # podaci su prebačeni na server, a računar nije (više) povezan (7.5)
+        cfg = _reconnect_after_move(ctx, moved)
+        if cfg is None:
+            ctx.store.close()
+            return 0
+        ctx.store.close()
+        return run_server_mode(app, ctx, cfg)
     try:
         if not state.setup.is_initialized():
             first = FirstRunDialog(state)
@@ -265,6 +274,29 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
             wx.MessageBox(str(exc), _("Greška"), wx.OK | wx.ICON_ERROR)
             return 1
     return 0
+
+
+def _reconnect_after_move(ctx: AppContext, moved: tuple[str, datetime]) -> ServerConfig | None:
+    """Lokalna baza je arhiva posle prelaska na server: rad je moguć samo preko servera."""
+    from reklamacije.apps.desktop.presenters import fmt_datetime
+    from reklamacije.apps.desktop.server_ui import ServerSetupDialog
+
+    address, when = moved
+    dlg = wx.MessageDialog(None, _(
+        f"Podaci firme sa ovog računara prebačeni su na server {address} ({fmt_datetime(when)}).\n\n"
+        "Lokalna baza se čuva kao arhiva i više se ne koristi za rad. Ovaj računar sada nije povezan sa "
+        "serverom (npr. pristup mu je opozvan) – za rad je potreban kod računara od administratora firme."),
+        _("Rad sa serverom"), wx.YES_NO | wx.ICON_INFORMATION)
+    dlg.SetYesNoLabels(_("Poveži sa serverom…"), _("Izlaz"))
+    answer = dlg.ShowModal()
+    dlg.Destroy()
+    if answer != wx.ID_YES:
+        return None
+    setup = ServerSetupDialog(ctx.paths, ctx.store.keystore, url=address)
+    setup.ShowModal()
+    cfg = setup.config
+    setup.Destroy()
+    return cfg
 
 
 def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:

@@ -33,9 +33,9 @@ def _error_types() -> dict[str, type[errors.DomainError]]:
 
 def raise_for(status: int, payload: dict[str, Any]) -> None:
     message = str(payload.get("greska") or "Server nije prihvatio zahtev.")
-    if status == 401:
-        raise errors.AuthenticationError(message)
     cls = _error_types().get(str(payload.get("vrsta")), errors.DomainError if status < 500 else RuntimeError)
+    if status == 401 and not issubclass(cls, errors.AuthenticationError):
+        cls = errors.AuthenticationError  # npr. opoziv računara → DeviceRevoked (podvrsta)
     raise cls(message)
 
 

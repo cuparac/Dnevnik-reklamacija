@@ -25,3 +25,11 @@ class ConflictError(DomainError):
 
 class AuthenticationError(DomainError):
     pass
+
+
+class DeviceRevoked(AuthenticationError):
+    """Računar nije (više) registrovan na serveru – pristup mu je opozvan (ADR-028, 7.5)."""
+
+
+class SessionExpired(AuthenticationError):
+    """Prijava na server je istekla, opozvana ili je nema – potrebna je nova prijava (ADR-028)."""

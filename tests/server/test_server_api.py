@@ -100,10 +100,11 @@ def test_device_code_registration_and_revocation(api):
     assert names == {"Kancelarija": "active", "Prodavnica 1 – kasa": "active"}
     assert api.post(f"{API}/uredjaji/{pc2['uredjaj_id']}/opoziv", headers=bearer(admin)).status_code == 200
     r = api.get(f"{API}/ja", headers=bearer(on_pc2))  # sesija opozvanog računara odmah prestaje
-    assert r.status_code == 401 and "opozvana" in r.json()["greska"]
+    # vrsta greške kaže programu da je računar opozvan (briše lokalnu kopiju, 7.5)
+    assert r.status_code == 401 and r.json()["vrsta"] == "DeviceRevoked" and "opozvan" in r.json()["greska"]
     r = api.post(f"{API}/prijava", json={"korisnicko_ime": "admin", "lozinka": PASSWORD,
                                          "token_uredjaja": pc2["token_uredjaja"]})
-    assert r.status_code == 401
+    assert r.status_code == 401 and r.json()["vrsta"] == "DeviceRevoked"
     assert api.get(f"{API}/ja", headers=bearer(admin)).status_code == 200  # ostali rade
 
 

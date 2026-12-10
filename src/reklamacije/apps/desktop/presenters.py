@@ -36,7 +36,7 @@ STATUS_COLORS: dict[Status, tuple[str, str]] = {
 }
 
 BACKUP_LABELS = {"rucno": "ručna", "auto": "automatska", "pre-nadogradnje": "pre nadogradnje", "pre-uvoza": "pre uvoza",
-                 "pre-reseta": "pre reseta"}
+                 "pre-reseta": "pre reseta", "pre-prelaska": "pre prelaska na server"}
 
 
 def status_label(value: str) -> str:
