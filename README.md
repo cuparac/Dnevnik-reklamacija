@@ -90,4 +90,5 @@ pokreće se samo ručno). macOS Intel na Apple Silicon računaru: posebno x86_64
 * `docs/architecture/FAZA-1…6-IZVESTAJ.md` – izveštaji po fazama
 * `docs/database/IZVOZ-FORMAT.md` – format izvoza podataka firme
 * `docs/legal/ZAKONSKI-ROKOVI.md` – zakonski rokovi i pitanja za pravnu proveru
+* `docs/legal/ZASTITA-PODATAKA-O-LICNOSTI.md` – podaci o ličnosti u programu, pitanja za pravnika
 * `docs/legal/LICENCE-ZAVISNOSTI.md` – licence biblioteka
