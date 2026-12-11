@@ -414,3 +414,42 @@ veličina, SHA-256).
 ### Provereno
 Svi testovi 245 (server), servisi preko API-ja 224, CI-način 199; pyright 0 grešaka u oba načina.
 Migracija `s0005` na postojećem serveru radi se sama pri nadogradnji servera (`migriraj`).
+
+## Proba opterećenja – server sa 50.000 reklamacija i dva računara (11.12.2026)
+
+Skripta `tests/performance/server_load.py` (nije deo `pytest`-a): pravi PostgreSQL (pgembed), pravi
+HTTP (uvicorn na ovom računaru, **bez TLS-a**), pravi program (lokalne kopije sa SQLCipher-om);
+izmišljeni podaci se posle probe brišu. macOS ARM64 (M-serija), server i oba računara na istom Mac-u.
+
+Podaci: 50.000 B2C reklamacija u 6 prodavnica, 1–3 artikla, 30 % u obradi, 1.000 priloga od 150 KB,
+prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
+
+### Nađeno i ispravljeno
+- **Prva sinhronizacija je rasla kvadratno** (3.000 reklamacija 13,5 s; 6.000 – 44 s; 50.000 – posle
+  17 min prekinuto). Uzrok: u delu izmena zavisni zapis je ponekad stizao pre nadređenog (npr.
+  reklamacija pre kupca); dok postoji makar jedna odložena povreda stranog ključa, SQLite pri svakom
+  upisu nadređenog zapisa pretražuje cele zavisne tabele. Ispravka: u svakom delu nadređeni zapisi
+  pre zavisnih, brisanja obrnuto (`replica._parents_first`); upis reklamacije 2 ms → 0,05 ms. Test
+  `test_sync_writes_parents_before_children`.
+
+### Rezultati (50.000 reklamacija)
+| Merenje | Vreme |
+|---|---|
+| Prva sinhronizacija – administrator (528.000 izmena, 1.000 priloga; kopija 391 MB) | 113 s |
+| Prva sinhronizacija – prodavac jedne prodavnice (8.355 reklamacija, 188 priloga) | 40 s |
+| Sinhronizacija posle jedne izmene | 0,01 s |
+| Lista (prva strana / strana 500), filter prodavnica + status, istekli rokovi | 0,01–0,03 s |
+| Pretraga po imenu kupca – server / lokalna kopija | 0,19 s / 0,28 s |
+| Otvaranje reklamacije, nova reklamacija | 0,01 s |
+| Kontrolna tabla | 0,08 s |
+| Obaveštenja (200 prikazanih) | 0,81 s |
+| Izveštaji za godinu (period, prodavnica, artikal, status, rokovi, vreme, kupac – 50.000 redova) | 0,12–0,54 s |
+| 40 zahteva (liste i pretrage) sa dva računara istovremeno | 1,75 s ukupno |
+
+### Napomene
+- Prva sinhronizacija je jednom po računaru (i posle opoziva/ponovnog povezivanja); program za to
+  vreme prikazuje samo „Preuzimanje podataka sa servera…“ bez napretka – na 50.000 reklamacija oko
+  2 minuta. Moguće poboljšanje: prikaz napretka.
+- Prodavac dobija samo svoju prodavnicu, ali server pri tome prolazi kroz ceo dnevnik izmena firme
+  (zato 40 s za šestinu podataka).
+- Nije mereno: pravi HTTPS i mreža između računara, server na Windows-u/Linux-u, sporiji disk.

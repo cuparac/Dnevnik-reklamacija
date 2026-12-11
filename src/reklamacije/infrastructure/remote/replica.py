@@ -56,6 +56,21 @@ def rights_fingerprint(ctx: AuthContext) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _parents_first(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Upis: nadređeni zapisi pre zavisnih (redosled tabela u ``MODELS``), brisanje obrnuto.
+
+    Provera stranih ključeva je odložena do kraja dela, ali dok postoji ijedna privremena povreda,
+    SQLite pri svakom upisu nadređenog zapisa pretražuje zavisne tabele – na 50.000 reklamacija to je
+    sinhronizaciju činilo satima dugom (proba opterećenja, 11.12.2026)."""
+    rank = {name: i for i, name in enumerate(MODELS)}
+
+    def key(ch: dict[str, Any]) -> tuple[int, int]:
+        r = rank.get(ch.get("tabela", ""), len(rank))
+        return (1, -r) if ch.get("obrisano") else (0, r)
+
+    return sorted(changes, key=key)  # stabilno: unutar tabele redosled sa servera
+
+
 class Replica:
     def __init__(self, paths: AppPaths, keystore: KeyStore) -> None:
         self.paths, self.keystore = paths, keystore
@@ -140,8 +155,11 @@ class Replica:
         n = 0
         with self.store.session() as s, s.begin():
             s.execute(text("PRAGMA defer_foreign_keys = ON"))
-            for ch in page.get("izmene", []):
-                model = MODELS.get(ch.get("tabela"))
+            # firma i korisnici pre izmena – izmene upućuju na njih (vidi _parents_first)
+            if page.get("zajednicko"):
+                self._shared(s, page["zajednicko"])
+            for ch in _parents_first(page.get("izmene", [])):
+                model = MODELS.get(str(ch.get("tabela", "")))
                 if model is None:
                     continue
                 row_id = codec.decode(ch["id"], allow_orm=False)
@@ -153,8 +171,6 @@ class Replica:
                         raise ValueError("Neispravna izmena sa servera.")
                     s.merge(obj)
                 n += 1
-            if page.get("zajednicko"):
-                self._shared(s, page["zajednicko"])
             row = s.get(AppMeta, CURSOR)
             cursor = str(int(page["do"]))
             if row is None:

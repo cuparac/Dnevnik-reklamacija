@@ -201,3 +201,14 @@ def test_sync_resumes_after_interruption_and_offline_login(live, tmp_path):
     ctx = a.replica.offline_context(PASSWORD)
     assert ctx is not None and ctx.user_id == a.ctx.user_id
     assert PASSWORD not in (a.replica.meta("server_provera_lozinke") or "")
+
+
+def test_sync_writes_parents_before_children():
+    """Proba opterećenja (11.12.2026): nadređeni zapisi se upisuju pre zavisnih, brisanja obrnuto – inače
+    SQLite pri svakom upisu pretražuje zavisne tabele i prva sinhronizacija mnogo podataka traje satima."""
+    from reklamacije.infrastructure.remote.replica import _parents_first
+
+    page = [{"tabela": "complaint_items", "id": 1}, {"tabela": "complaints", "id": 2},
+            {"tabela": "customers", "id": 3}, {"tabela": "complaints", "id": 4, "obrisano": True},
+            {"tabela": "complaint_items", "id": 5, "obrisano": True}, {"tabela": "complaints", "id": 6}]
+    assert [c["id"] for c in _parents_first(page)] == [3, 2, 6, 1, 5, 4]
