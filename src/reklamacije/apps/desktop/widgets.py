@@ -11,6 +11,7 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
+from reklamacije.core.contact import sort_contact
 from reklamacije.core.errors import DomainError
 from reklamacije.infrastructure.remote.http import ConnectionLost
 
@@ -322,6 +323,25 @@ class Form:
             box.Add(ctrl, 0, wx.EXPAND)
             self.grid.Add(box, 1, wx.EXPAND)
         self.fields[key] = ctrl
+        if key in ("phone", "email") and "phone" in self.fields and "email" in self.fields:
+            self._link_contact()
+
+    def _link_contact(self) -> None:
+        """Telefon i e-mail: vrednost upisana u pogrešno polje prelazi u svoje čim korisnik izađe iz polja
+        (isto pravilo se primenjuje i pri čuvanju – ``core.contact``)."""
+        phone, email = self.fields["phone"], self.fields["email"]
+        if not (isinstance(phone, wx.TextCtrl) and isinstance(email, wx.TextCtrl)):
+            return
+
+        def fix(evt: wx.FocusEvent) -> None:
+            evt.Skip()
+            new_phone, new_email = sort_contact(phone.GetValue(), email.GetValue())
+            if (new_phone, new_email) != (phone.GetValue(), email.GetValue()):
+                phone.ChangeValue(new_phone)
+                email.ChangeValue(new_email)
+
+        phone.Bind(wx.EVT_KILL_FOCUS, fix)
+        email.Bind(wx.EVT_KILL_FOCUS, fix)
 
     def get(self, key: str) -> str:
         ctrl = self.fields[key]

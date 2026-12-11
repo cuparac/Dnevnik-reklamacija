@@ -54,6 +54,12 @@ dnevnik-server kod-prelaska`) – zapišite kod i **otisak sertifikata** koji je
 | S11 | Na serveru: `dnevnik-server kopija`, pa vraćanje te kopije po uputstvu (odeljak 6) | Kopija napravljena i proverena; posle vraćanja računari vide stanje iz kopije |
 | S12 | Restart računara sa serverom | Server se sam pokreće; računari se same povežu |
 
+### Telefon i e-mail – stavka K3
+
+| # | Šta | Očekivano |
+|---|---|---|
+| K3 | Nova reklamacija (B2C): u polje „Telefon“ upišite e-mail adresu, pa pređite na drugo polje (Tab ili klik); zatim u prazno polje „E-mail“ upišite broj telefona. Isto u podacima partnera, pravnog lica i prodavnice | E-mail sam pređe u polje „E-mail“, telefon u polje „Telefon“; ako su oba zamenjena – zamene mesta |
+
 ### Online nadogradnja (ADR-031) – stavke O
 
 Do prvog potpisanog izdanja (ključ za potpis pravi vlasnik na kraju pripreme) moguće je samo:

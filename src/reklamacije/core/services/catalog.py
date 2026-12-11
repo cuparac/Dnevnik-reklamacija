@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import func, or_, select
 
+from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.errors import NotFound, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
@@ -32,6 +33,9 @@ class PartnerData:
     agreed_response_days: int | None = None
     agreed_resolution_days: int | None = None
     agreed_day_type: str = "calendar"
+
+    def __post_init__(self) -> None:  # e-mail upisan u polje za telefon (ili obrnuto) – na svoje mesto
+        self.phone, self.email = sort_contact(self.phone, self.email)
 
 
 MAX_IMPORT_PRODUCTS = 100_000

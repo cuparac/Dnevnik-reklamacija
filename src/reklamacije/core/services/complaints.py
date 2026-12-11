@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
@@ -69,6 +70,9 @@ class ConsumerData:
     postal_code: str = ""
     phone: str = ""
     email: str = ""
+
+    def __post_init__(self) -> None:  # e-mail upisan u polje za telefon (ili obrnuto) – na svoje mesto
+        self.phone, self.email = sort_contact(self.phone, self.email)
 
 
 @dataclass

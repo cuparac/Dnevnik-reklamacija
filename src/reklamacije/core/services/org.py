@@ -8,6 +8,7 @@ from datetime import date
 
 from sqlalchemy import select
 
+from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.enums import DocumentScript
 from reklamacije.core.documents.style import DEFAULT_STYLE, DocumentStyle, parse_style, stored_style, style_to_json
 from reklamacije.core.errors import NotFound, ValidationError
@@ -33,6 +34,9 @@ class EntityData:
     responsible_person: str = ""
     document_script: str = "latinica"  # pismo PDF dokumenata (DocumentScript)
 
+    def __post_init__(self) -> None:  # e-mail upisan u polje za telefon (ili obrnuto) – na svoje mesto
+        self.phone, self.email = sort_contact(self.phone, self.email)
+
 
 @dataclass
 class StoreData:
@@ -44,6 +48,9 @@ class StoreData:
     phone: str = ""
     email: str = ""
     responsible_person: str = ""
+
+    def __post_init__(self) -> None:  # e-mail upisan u polje za telefon (ili obrnuto) – na svoje mesto
+        self.phone, self.email = sort_contact(self.phone, self.email)
 
 
 @dataclass
