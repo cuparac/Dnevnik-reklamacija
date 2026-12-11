@@ -375,6 +375,10 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
   autora (i sa potpisom), fajla sa druge adrese, izdanja bez opisa paketa; sa ugrađenim ključem
   nepotpisano izdanje odbijeno; alat „proveri“ bez potpisa. Sam CI posao i okruženje sa odobrenjem –
   nisu probani (nema još oznake).
+- Paketi servera u izdanju (zahtev vlasnika 11.12.2026): `server.yml` se poziva i iz `portable.yml` za
+  oznaku `v*` (`workflow_call`; isti testovi i probna instalacija); posao `izdanje` čeka i njega i u
+  izdanje dodaje `DnevnikServer-Linux.tar.gz`, `DnevnikServer-Windows-x64.zip` i
+  `KONTROLNI-ZBIROVI.txt`. Program ih ne preuzima (test). Nije probano u CI-ju (nema još oznake).
 - Uputstva: `docs/installation/IZDANJE-PROGRAMA.md`, korisničko uputstvo odeljak 9.
 
 ### Provereno (macOS ARM64)

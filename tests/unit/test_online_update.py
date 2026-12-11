@@ -204,8 +204,14 @@ def test_without_keys_only_releases_made_by_ci(tmp_path):
     rel = json.loads(gh.files[API])
     rel["assets"] = [a for a in rel["assets"] if a["name"] != release.SIGNATURE_NAME]
     gh.files[API] = json.dumps(rel).encode()
+    # u izdanju su i paketi servera i kontrolni zbirovi – program ih ne preuzima
+    base = "https://github.com/x/y/releases/download/v0.2.0/"
+    rel["assets"] += [{"name": n, "browser_download_url": base + n, "size": 10}
+                      for n in ("DnevnikServer-Linux.tar.gz", "DnevnikServer-Windows-x64.zip", "KONTROLNI-ZBIROVI.txt")]
+    gh.files[API] = json.dumps(rel).encode()
     offer = _check(gh, keys=())
     assert offer is not None and offer.version == "0.2.0"
+    assert not any("DnevnikServer" in u or "KONTROLNI" in u for u in gh.requests)
     assert online_update.download(offer, tmp_path / "p", opener=gh).read_bytes() == payload
     assert not any(u.endswith(release.SIGNATURE_NAME) for u in gh.requests)
     with pytest.raises(UpdateError, match="nije potpisano"):  # ugrađen ključ → potpis obavezan

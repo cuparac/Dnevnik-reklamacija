@@ -13,6 +13,11 @@ Server čuva podatke firmi; računari sa programom „Dnevnik reklamacija“ rad
 | Paket | `DnevnikServer-Linux.tar.gz` | `DnevnikServer-Windows-x64.zip` |
 | Mreža | port 8443 (TCP) dostupan računarima u firmi | isto (pravilo zaštitnog zida pravi instalacija) |
 
+**Gde je paket:** GitHub repozitorijum → **Releases** → izdanje verzije (npr. `v1.0.0`) → Assets.
+Paket servera i program za računare iz istog izdanja su iste verzije. Kontrolni zbir paketa je u
+`KONTROLNI-ZBIROVI.txt` istog izdanja (Windows: `Get-FileHash <paket>`; Linux: `sha256sum <paket>`).
+Probni paketi pre izdanja: Actions → server → pokretanje → Artifacts (čuvaju se 14 dana).
+
 Računar treba da ima **stalnu adresu** u mreži (rezervisana IP adresa u ruteru ili ime u DNS-u) –
 računari pamte adresu servera.
 
@@ -122,6 +127,9 @@ ključa priloga i folder `sertifikati` iz sačuvane kopije na isto mesto, pa vra
 iznad. Ako je ključ priloga izgubljen, podaci se vraćaju, ali prilozi ostaju nečitljivi.
 
 ## 7. Nadogradnja servera
+
+Novi paket je u novom izdanju na GitHub-u (Releases). Prvo nadogradite server, pa računare (ako
+server traži noviju verziju programa, računari to kažu i nude nadogradnju).
 
 * Linux: raspakujte novi paket preko postojećeg foldera (`.env` i `podaci` ostaju), pa
   `sudo docker compose up -d --build`. Šema baze se nadograđuje pri pokretanju, sa kopijom pre toga.

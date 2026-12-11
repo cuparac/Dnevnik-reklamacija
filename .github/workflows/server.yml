@@ -1,9 +1,11 @@
 # Paketi servera za instalaciju u firmi (ADR-030) i provera instalacije na čistom računaru.
-# Pokreće se samo ručno (ne na svaki push), da ne troši minute.
+# Pokreće se samo ručno (ne na svaki push), da ne troši minute – i iz posla „portable“ za oznaku
+# verzije v*, da paketi servera (provereni instalacijom) uđu u isto izdanje na GitHub-u.
 name: server
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   linux:

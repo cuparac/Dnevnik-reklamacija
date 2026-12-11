@@ -32,11 +32,14 @@ Zaštita zato zavisi od vašeg GitHub naloga: ko ga preuzme, mogao bi da napravi
    git tag -a v1.1.0 -m "Novo u verziji 1.1.0: …"
    git push origin v1.1.0
    ```
-4. CI (`portable`) gradi svih 5 platformi (oko 15–20 minuta), pa posao **izdanje** čeka vaše
+4. CI (`portable`) gradi svih 5 platformi i pakete servera (Linux, Windows x64 – sa testovima i
+   probnom instalacijom, kao ručno pokretanje `server`), oko 20–30 minuta, pa posao **izdanje** čeka vaše
    odobrenje: GitHub šalje obaveštenje; Actions → pokretanje → **Review deployments** → štiklirajte
    `izdanje` → **Approve and deploy**.
 5. Posao potom proveri da oznaka odgovara verziji programa, napravi `IZDANJE.json` (veličina i
-   SHA-256 svakog paketa), proveri ga sa paketima i **objavi** izdanje (pet ZIP-ova i `IZDANJE.json`).
+   SHA-256 svakog paketa programa), proveri ga sa paketima i **objavi** izdanje: pet ZIP-ova programa,
+   dva paketa servera, `IZDANJE.json` i `KONTROLNI-ZBIROVI.txt` (SHA-256 svih paketa, za ručnu proveru).
+   Program za online nadogradnju koristi samo svoj ZIP; server se nadograđuje ručno (UPUTSTVO-SERVER §7).
    Ako bilo šta ne uspe – ništa se ne objavljuje.
 
 Od tog trenutka „Proveri nadogradnju“ na računarima nudi novu verziju. Ako izdanje odbijete
