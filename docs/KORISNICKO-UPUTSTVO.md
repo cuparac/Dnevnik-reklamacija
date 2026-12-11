@@ -240,9 +240,10 @@ dira. Ako nova verzija menja strukturu baze, pri prvom pokretanju sama napravi k
 **Preko interneta (preporučeno)** – Podešavanja → **Program** → **Proveri nadogradnju…** (samo
 administrator firme):
 1. Program pita GitHub za poslednje objavljeno izdanje (šalje se samo zahtev; podaci firme se ne
-   šalju) i prihvata ga samo ako je potpisano ključem vlasnika programa.
+   šalju) i prihvata ga samo ako ga je napravio postupak izdanja programa na GitHub-u (posle
+   odobrenja vlasnika programa).
 2. Ako postoji novija verzija, prikaže šta je novo i veličinu paketa; posle potvrde ga preuzme (može
-   se prekinuti) i proveri da se poklapa sa potpisanim opisom.
+   se prekinuti) i proveri da se veličina i kontrolni zbir poklapaju sa opisom izdanja.
 3. Dalje je isto kao nadogradnja iz ZIP-a (ispod): kopija „pre nadogradnje“, zatvaranje, zamena,
    ponovno pokretanje.
 

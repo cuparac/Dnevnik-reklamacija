@@ -513,14 +513,18 @@ Druga tačka redosleda Faze 7 (ADR-028); dopunjuje ADR-027. Predlog odobren („
 - **Server**: `/zdravlje` javlja `min_verzija_programa`; stariji program kaže da je potrebna
   nadogradnja (i nudi je). Server se i dalje nadograđuje paketom (ADR-030).
 - Proces izdanja i čuvanje ključa: `docs/installation/IZDANJE-PROGRAMA.md`.
-- **Izmena 11.12.2026 (odobrio vlasnik: „Da, odobravam“) – potpis u CI-ju posle odobrenja vlasnika.**
-  Razlog: potpis na računaru vlasnika za svako izdanje je za vlasnika previše posla. Ključ (Ed25519,
-  `izdanje.py ci-kljuc` – pravi se bez paketa `cryptography`, ništa ne upisuje na disk) je tajna
-  `IZDANJE_KLJUC` GitHub okruženja `izdanje` sa obaveznim odobrenjem vlasnika i dozvolom samo za
-  oznake `v*`. Posao `izdanje` u `portable.yml` čeka odobrenje, tek tada dobija tajnu, potpisuje
-  (`potpisi-ci`, odbija ključ koji nije u `RELEASE_KEYS`), proverava potpis i pakete i **objavljuje**
-  izdanje; opis izmena je tekst anotirane oznake. Posledica: zaštita zavisi od GitHub naloga vlasnika
-  (ko ga preuzme, može da odobri izdanje) – zato je dvostepena prijava obavezna; potpis i dalje
-  štiti od izmene paketa posle objave i od lažnog izvora izdanja. Program se ne menja. Ključ samo kod
-  vlasnika (`novi-kljuc`/`potpisi`) ostaje za kasnije; prelazak na njega ide izdanjem potpisanim CI
-  ključem, bez ručne nadogradnje.
+- **Izmena 11.12.2026 (odobrio vlasnik: „Da, odobravam“) – izdanje bez ključa, objavljuje ga CI posle
+  odobrenja vlasnika.** Razlog: vlasnik ne želi da pravi, čuva ni prenosi ključ (ni ključ za CI –
+  kratko probana varijanta sa tajnom `IZDANJE_KLJUC`, commit b6c034d, zamenjena ovom). Posao `izdanje`
+  u `portable.yml` ima `environment: izdanje` (obavezno odobrenje vlasnika, samo oznake `v*`), pravi
+  `IZDANJE.json` (veličina, SHA-256), proverava ga sa paketima i **objavljuje** izdanje kao
+  `github-actions[bot]`; opis izmena je tekst anotirane oznake. Program (`online_update.check`)
+  prihvata samo izdanje čiji je autor taj nalog (ime i id), sa svim fajlovima sa adrese tog izdanja
+  ovog repozitorijuma, preko HTTPS-a sa proverenim sertifikatom; veličina i SHA-256 paketa i dalje
+  obavezni. Ako je u program ugrađen javni ključ (`RELEASE_KEYS`), potpis vlasnika je dodatno
+  obavezan (put ka jačoj zaštiti bez ručne nadogradnje). Posledica: zaštita zavisi od GitHub naloga
+  vlasnika i od GitHub-a – ko preuzme nalog (ili token sa pravom izmene CI-ja), može da napravi
+  izdanje koje program prihvata; ručno postavljeno izdanje (npr. ukradenim tokenom bez prava na CI)
+  program odbija. Dvostepena prijava na GitHub obavezna. Odbačeno: GitHub potpis (Sigstore) – traži
+  `cryptography` (nema Win x86 / macOS Intel) ili sopstvenu proveru X.509 lanca, za praktično istu
+  zaštitu.

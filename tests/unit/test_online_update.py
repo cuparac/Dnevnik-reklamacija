@@ -18,6 +18,7 @@ from reklamacije.infrastructure.update import UpdateError
 SEED = bytes(range(32))
 KEY = (ed25519.public_key(SEED).hex(),)
 API = "https://api.github.com/repos/x/y/releases/latest"
+CI = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
 
 
 class FakeResponse(io.BytesIO):
@@ -41,7 +42,8 @@ class FakeGitHub:
         return FakeResponse(self.files[url])
 
     def publish(self, tmp: Path, version: str, *, sign_with: bytes = SEED, zip_bytes: bytes | None = None,
-                tamper: bool = False, tag: str | None = None) -> bytes:
+                tamper: bool = False, tag: str | None = None,
+                author: dict | None = None) -> bytes:
         zip_bytes = zip_bytes if zip_bytes is not None else os.urandom(300_000)
         folder = tmp / f"izdanje-{version}-{len(self.files)}-{os.urandom(4).hex()}"
         folder.mkdir()
@@ -51,7 +53,7 @@ class FakeGitHub:
         sig = release.sign_manifest(sign_with, manifest)
         if tamper:
             manifest = manifest.replace(b"abc1234", b"abc9999")
-        base = f"https://github.com/x/y/releases/download/v{version}/"
+        base = f"https://github.com/x/y/releases/download/{tag or 'v' + version}/"
         assets = [{"name": n, "browser_download_url": base + n, "size": len(b)} for n, b in
                   [(release.MANIFEST_NAME, manifest), (release.SIGNATURE_NAME, sig.encode()),
                    ("DnevnikReklamacija-macOS-ARM64-Portable.zip", zip_bytes),
@@ -59,7 +61,8 @@ class FakeGitHub:
         for a, b in zip(assets, [manifest, sig.encode(), zip_bytes, b"w" * 1000], strict=True):
             self.files[a["browser_download_url"]] = b
         self.files[API] = json.dumps({"tag_name": tag or f"v{version}", "assets": assets, "body": "Novo: X",
-                                      "published_at": "2026-12-11T10:00:00Z"}).encode()
+                                      "published_at": "2026-12-11T10:00:00Z",
+                                      "author": author if author is not None else CI}).encode()
         return zip_bytes
 
 
@@ -98,8 +101,6 @@ def test_signature_rules(tmp_path):
     gh.publish(tmp_path, "0.2.0", tamper=True)
     with pytest.raises(UpdateError, match="NIJE ispravan"):
         _check(gh)
-    with pytest.raises(UpdateError, match="nije ugrađen ključ"):
-        _check(gh, keys=())
     gh = FakeGitHub()
     gh.publish(tmp_path, "0.2.0", tag="v0.3.0")
     with pytest.raises(UpdateError, match="ne odgovara izdanju"):
@@ -129,7 +130,7 @@ def test_download_rejects_changed_zip_and_cancel(tmp_path):
     with pytest.raises(UpdateError, match="ne poklapa"):
         online_update.download(offer, tmp_path / "p", opener=gh)
     gh.files[offer.url] = os.urandom(offer.file.size + 10)
-    with pytest.raises(UpdateError, match="veći od potpisanog"):
+    with pytest.raises(UpdateError, match="veći od opisanog"):
         online_update.download(offer, tmp_path / "p", opener=gh)
     with pytest.raises(online_update.UpdateCancelled):
         online_update.download(offer, tmp_path / "p", lambda d, t: False, opener=gh)
@@ -194,7 +195,47 @@ def test_owner_tool_key_sign_check(tmp_path, monkeypatch, capsys):
         tool.main(["potpisi", str(manifest), "--kljuc", str(key)])
 
 
-def _tool():
+
+def test_without_keys_only_releases_made_by_ci(tmp_path):
+    """Izmena ADR-031: bez ugrađenog ključa program prihvata samo izdanje koje je napravio CI ovog
+    repozitorijuma (posle odobrenja vlasnika), sa fajlovima iz tog izdanja; zbirovi i dalje važe."""
+    gh = FakeGitHub()
+    payload = gh.publish(tmp_path, "0.2.0")
+    rel = json.loads(gh.files[API])
+    rel["assets"] = [a for a in rel["assets"] if a["name"] != release.SIGNATURE_NAME]
+    gh.files[API] = json.dumps(rel).encode()
+    offer = _check(gh, keys=())
+    assert offer is not None and offer.version == "0.2.0"
+    assert online_update.download(offer, tmp_path / "p", opener=gh).read_bytes() == payload
+    assert not any(u.endswith(release.SIGNATURE_NAME) for u in gh.requests)
+    with pytest.raises(UpdateError, match="nije potpisano"):  # ugrađen ključ → potpis obavezan
+        _check(gh, keys=KEY)
+
+    for author in ({"login": "cuparac", "id": 123, "type": "User"},          # ručno postavljeno izdanje
+                   {"login": "github-actions[bot]", "id": 999, "type": "Bot"},  # lažno ime
+                   {}):
+        gh = FakeGitHub()
+        gh.publish(tmp_path, "0.2.0", author=author)
+        with pytest.raises(UpdateError, match="nije napravio postupak izdanja"):
+            _check(gh, keys=())
+        with pytest.raises(UpdateError, match="nije napravio postupak izdanja"):
+            _check(gh)  # ni sa potpisom
+
+    gh = FakeGitHub()
+    gh.publish(tmp_path, "0.2.0")
+    rel = json.loads(gh.files[API])
+    rel["assets"][2]["browser_download_url"] = "https://zlo.example/DnevnikReklamacija-macOS-ARM64-Portable.zip"
+    gh.files[API] = json.dumps(rel).encode()
+    with pytest.raises(UpdateError, match="sa druge adrese"):
+        _check(gh, keys=())
+    rel["assets"] = [a for a in rel["assets"] if a["name"] == "DnevnikReklamacija-Windows-x64-Portable.zip"]
+    gh.files[API] = json.dumps(rel).encode()
+    with pytest.raises(UpdateError, match="nema opis paketa"):
+        _check(gh, keys=())
+
+
+def test_ci_tool_check_without_signature(tmp_path, monkeypatch, capsys):
+    """CI: „opis“ + „proveri“ bez potpisa (dok u programu nema ključa); sa ključem potpis je obavezan."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
@@ -202,37 +243,15 @@ def _tool():
     assert spec is not None and spec.loader is not None
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
-    return tool
-
-
-def test_ci_key_and_ci_signing(tmp_path, monkeypatch, capsys):
-    """Izmena ADR-031: ključ za CI (bez paketa cryptography), potpis u CI-ju posle odobrenja vlasnika."""
-    tool = _tool()
-    monkeypatch.chdir(tmp_path)
-    assert tool.main(["ci-kljuc"]) == 0
-    lines = [x for x in capsys.readouterr().out.splitlines() if len(x) == 64]
-    secret, pub = lines
-    assert ed25519.public_key(bytes.fromhex(secret)).hex() == pub
-    assert not list(tmp_path.iterdir())  # ništa se ne upisuje na disk
-
     zips = tmp_path / "dist"
     zips.mkdir()
     (zips / "DnevnikReklamacija-Windows-x64-Portable.zip").write_bytes(b"paket")
     manifest = tmp_path / "IZDANJE.json"
     assert tool.main(["opis", "--verzija", "v1.0.0", "--folder", str(zips), "--izlaz", str(manifest)]) == 0
-    sig = manifest.with_name(release.SIGNATURE_NAME)
-
-    monkeypatch.delenv(tool.ENV_CI_KEY, raising=False)
-    assert tool.main(["potpisi-ci", str(manifest)]) == 1           # tajna nije postavljena
-    monkeypatch.setenv(tool.ENV_CI_KEY, "nije-heks")
-    assert tool.main(["potpisi-ci", str(manifest)]) == 1
-    monkeypatch.setenv(tool.ENV_CI_KEY, secret)
-    monkeypatch.setattr(release, "RELEASE_KEYS", ("00" * 32,))
-    assert tool.main(["potpisi-ci", str(manifest)]) == 1           # ključ nije ugrađen u program
-    assert not sig.exists()
-    monkeypatch.setattr(release, "RELEASE_KEYS", (pub,))
-    assert tool.main(["potpisi-ci", str(manifest)]) == 0
-    out = capsys.readouterr().out
-    assert secret not in out                                       # tajna se ne ispisuje u CI-ju
+    monkeypatch.setattr(release, "RELEASE_KEYS", ())
     assert tool.main(["proveri", str(manifest), "--zipovi", str(zips)]) == 0
-    release.verify_manifest(manifest.read_bytes(), sig.read_text(encoding="ascii"))
+    assert "bez potpisa" in capsys.readouterr().out
+    (zips / "DnevnikReklamacija-Windows-x64-Portable.zip").write_bytes(b"izmenjen")
+    assert tool.main(["proveri", str(manifest), "--zipovi", str(zips)]) == 1
+    monkeypatch.setattr(release, "RELEASE_KEYS", KEY)
+    assert tool.main(["proveri", str(manifest)]) == 1  # ključ u programu → bez potpisa ne prolazi

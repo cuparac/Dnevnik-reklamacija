@@ -2,7 +2,7 @@
 
 Isti tok na dva mesta: Podešavanja → Program (administrator firme; zapis u evidenciji i kopija
 ``pre-nadogradnje``) i prijava na server kada server traži noviju verziju programa (bez prijave nema
-evidencije ni kopije – podaci su na serveru; prihvata se samo izdanje sa potpisom vlasnika).
+evidencije ni kopije – podaci su na serveru; prihvata se samo izdanje koje je CI napravio posle odobrenja vlasnika).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def install(parent: wx.Window | None, cand: update.Candidate, info: update.Packa
 
 def check_online(parent: wx.Window | None, config_dir: Path, temp_folder: Path, prepare: Prepare, launch: Launch,
                  intro: str = "") -> bool:
-    """Provera poslednjeg potpisanog izdanja, preuzimanje i nadogradnja. True – zamena je pokrenuta."""
+    """Provera poslednjeg objavljenog izdanja, preuzimanje i nadogradnja. True – zamena je pokrenuta."""
     current = update.current_package()
     version = current[1].version if current else __version__
     target = current[1].target if current else update.target_name()
@@ -70,7 +70,7 @@ def check_online(parent: wx.Window | None, config_dir: Path, temp_folder: Path, 
                             "Ovo je razvojno pokretanje – nadogradnja iz programa radi samo u Portable verziji."))
         return False
     if not confirm(parent, intro + _(f"Dostupna je nova verzija {offer.version} (objavljena {offer.published}), "
-                                     f"potpisana od vlasnika programa.{notes}\n\n"
+                                     f"objavljena od vlasnika programa.{notes}\n\n"
                                      f"Preuzeti je ({offer.file.size / 1048576:.0f} MB) i instalirati?")):
         return False
     install_root, info = current

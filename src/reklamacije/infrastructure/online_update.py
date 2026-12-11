@@ -1,8 +1,11 @@
-"""Online nadogradnja: provera i preuzimanje potpisanog izdanja sa GitHub-a (ADR-031).
+"""Online nadogradnja: provera i preuzimanje izdanja sa GitHub-a (ADR-031, izmena 11.12.2026).
 
 * ``check`` – samo kada administrator klikne „Proveri nadogradnju“ ili uz uključenu dnevnu proveru:
-  čita poslednje **objavljeno** izdanje (GitHub ne vraća nacrte ni „pre-release“), preuzima
-  ``IZDANJE.json`` i potpis, proverava potpis vlasnika i vraća ponudu ako je verzija novija;
+  čita poslednje **objavljeno** izdanje (GitHub ne vraća nacrte ni „pre-release“) preko HTTPS-a sa
+  proverenim sertifikatom; prihvata samo izdanje koje je napravio CI ovog repozitorijuma
+  (``github-actions[bot]`` – posao „izdanje“ posle odobrenja vlasnika) sa fajlovima iz tog izdanja,
+  preuzima ``IZDANJE.json`` (veličine i SHA-256 paketa) i vraća ponudu ako je verzija novija. Ako su u
+  program ugrađeni ključevi (``release.RELEASE_KEYS``), obavezan je i potpis vlasnika;
 * ``download`` – preuzima ZIP za ovu platformu (napredak, prekid), proverava veličinu i SHA-256.
 
 Dalje je sve kao nadogradnja iz ZIP-a (``update.inspect_zip`` / ``stage`` / ``start_finish``).
@@ -33,6 +36,8 @@ API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 TIMEOUT = 20.0
 MAX_API = 1024 * 1024
 CHUNK = 256 * 1024
+# Nalog kojim CI (GITHUB_TOKEN) pravi izdanje; korisnik ne može da registruje ime sa „[bot]“.
+CI_AUTHOR = ("github-actions[bot]", 41898282)
 OFFLINE = "Nema veze sa serverom izdanja (proverite internet vezu i pokušajte ponovo)."
 
 
@@ -91,6 +96,11 @@ def _get(opener: Opener, url: str, limit: int) -> bytes:
     return data
 
 
+def _repo(api_url: str) -> str:
+    """„vlasnik/repo“ iz adrese API-ja (…/repos/vlasnik/repo/releases/latest)."""
+    return api_url.split("/repos/", 1)[-1].split("/releases", 1)[0]
+
+
 def check(current_version: str, target: str, *, opener: Opener = https_open, api_url: str = API_LATEST,
           keys: tuple[str, ...] | None = None) -> Offer | None:
     """Ponuda novije verzije za ovu platformu ili None (nema novijeg izdanja)."""
@@ -100,22 +110,33 @@ def check(current_version: str, target: str, *, opener: Opener = https_open, api
         if exc.code == 404:  # još nema nijednog objavljenog izdanja
             return None
         raise UpdateError(f"Server izdanja je odgovorio greškom ({exc.code}). Pokušajte kasnije.") from exc
+    keys = release.RELEASE_KEYS if keys is None else keys
     try:
         rel: dict[str, Any] = json.loads(raw.decode("utf-8"))
         assets = {str(a["name"]): (str(a["browser_download_url"]), int(a["size"])) for a in rel["assets"]}
         tag = str(rel["tag_name"])
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        author = rel.get("author") or {}
+        made_by = (str(author.get("login", "")), int(author.get("id", 0)))
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, AttributeError):
         raise UpdateError("Odgovor servera izdanja nije ispravan.") from None
-    if release.MANIFEST_NAME not in assets or release.SIGNATURE_NAME not in assets:
+    if made_by != CI_AUTHOR:
+        raise UpdateError(f"Izdanje {tag} nije napravio postupak izdanja programa (GitHub CI) – ne "
+                          "nadograđujte; javite vlasniku programa.")
+    own = f"https://github.com/{_repo(api_url)}/releases/download/{tag}/"
+    if any(not url.lower().startswith(own.lower()) for url, _size in assets.values()):
+        raise UpdateError(f"Izdanje {tag} sadrži fajlove sa druge adrese – ne nadograđujte.")
+    if release.MANIFEST_NAME not in assets:
+        raise UpdateError(f"Izdanje {tag} nema opis paketa – ne može se instalirati preko interneta.")
+    if keys and release.SIGNATURE_NAME not in assets:
         raise UpdateError(f"Izdanje {tag} nije potpisano – ne može se instalirati preko interneta.")
     try:
         manifest_bytes = _get(opener, assets[release.MANIFEST_NAME][0], release.MAX_MANIFEST)
-        signature = _get(opener, assets[release.SIGNATURE_NAME][0], 1024)
+        signature = _get(opener, assets[release.SIGNATURE_NAME][0], 1024) if keys else b""
     except urllib.error.HTTPError as exc:
         raise UpdateError(f"Izdanje {tag} nije moguće preuzeti ({exc.code}).") from exc
-    m = release.verify_manifest(manifest_bytes, signature, keys)
+    m = release.verify_manifest(manifest_bytes, signature, keys) if keys else release.parse_manifest(manifest_bytes)
     if m.tag != tag:
-        raise UpdateError("Potpisan opis izdanja ne odgovara izdanju na GitHub-u – ne nadograđujte.")
+        raise UpdateError("Opis paketa ne odgovara izdanju na GitHub-u – ne nadograđujte.")
     if _version_tuple(m.version) <= _version_tuple(current_version):
         return None
     pf = m.packages.get(target)
@@ -123,7 +144,7 @@ def check(current_version: str, target: str, *, opener: Opener = https_open, api
         raise UpdateError(f"Izdanje {m.tag} nema paket za ovu platformu ({target}).")
     asset = assets.get(pf.name)
     if asset is None or asset[1] != pf.size:
-        raise UpdateError(f"Paket {pf.name} u izdanju {m.tag} ne odgovara potpisanom opisu – ne nadograđujte.")
+        raise UpdateError(f"Paket {pf.name} u izdanju {m.tag} ne odgovara opisu paketa – ne nadograđujte.")
     notes = str(rel.get("body") or "").strip()[:2000]
     return Offer(m.version, m.tag, notes, str(rel.get("published_at") or "")[:10], pf, asset[0])
 
@@ -132,7 +153,7 @@ def download(offer: Offer, folder: Path, progress: Callable[[int, int], bool] | 
              opener: Opener = https_open) -> Path:
     """Preuzima ZIP u ``folder``; ``progress(preuzeto, ukupno)`` vraća False za prekid.
 
-    Fajl dobija pravo ime tek kada se veličina i SHA-256 poklope sa potpisanim opisom."""
+    Fajl dobija pravo ime tek kada se veličina i SHA-256 poklope sa opisom paketa."""
     import hashlib
 
     folder.mkdir(parents=True, exist_ok=True)
@@ -156,7 +177,7 @@ def download(offer: Offer, folder: Path, progress: Callable[[int, int], bool] | 
                         break
                     done += len(block)
                     if done > offer.file.size:
-                        raise UpdateError("Preuzeti paket je veći od potpisanog – ne nadograđujte.")
+                        raise UpdateError("Preuzeti paket je veći od opisanog u izdanju – ne nadograđujte.")
                     h.update(block)
                     out.write(block)
                     if progress is not None and not progress(done, offer.file.size):
@@ -164,7 +185,7 @@ def download(offer: Offer, folder: Path, progress: Callable[[int, int], bool] | 
         finally:
             resp.close()
         if done != offer.file.size or h.hexdigest() != offer.file.sha256:
-            raise UpdateError("Preuzeti paket se ne poklapa sa potpisanim opisom izdanja (oštećen ili "
+            raise UpdateError("Preuzeti paket se ne poklapa sa opisom paketa u izdanju (oštećen ili "
                               "izmenjen) – ne nadograđujte. Pokušajte ponovo kasnije.")
         os.replace(tmp, final)
     except BaseException:

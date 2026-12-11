@@ -62,11 +62,11 @@ dnevnik-server kod-prelaska`) – zapišite kod i **otisak sertifikata** koji je
 
 ### Online nadogradnja (ADR-031) – stavke O
 
-Do prvog potpisanog izdanja (ključ za potpis pravi vlasnik na kraju pripreme) moguće je samo:
+Do prvog objavljenog izdanja (vlasnik ga odobrava na kraju pripreme) moguće je samo:
 
 | # | Šta | Očekivano |
 |---|---|---|
-| O1 | Podešavanja → Program → **Proveri nadogradnju…** | Jasna poruka da online nadogradnja još nije moguća (nema ugrađenog ključa) ili „Imate najnoviju objavljenu verziju“ – bez greške i bez pada |
+| O1 | Podešavanja → Program → **Proveri nadogradnju…** | „Imate najnoviju objavljenu verziju“ (dok nema izdanja) – bez greške i bez pada |
 | O2 | Isto bez interneta | Poruka „Nema veze sa serverom izdanja…“ |
 | O3 | Uključite „Proveravaj nadogradnju jednom dnevno“, zatvorite i otvorite program | Podešavanje ostaje uključeno; nema poruka dok nema novijeg izdanja |
 | O4 | Operater (ne administrator) | Dugme javlja da nadogradnju radi samo administrator; podešavanje je neaktivno |

@@ -367,12 +367,14 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
 - `installers/release/izdanje.py` (novi-kljuc – šifrovan PKCS#8 lozinkom; opis; potpisi – uz upis
   „POTPIŠI“; proveri – potpis i zbirovi ZIP-ova); `portable.yml`: posao `izdanje` za oznaku `v*`
   (oznaka = verzija, 5 ZIP-ova, `IZDANJE.json`, **nacrt** izdanja); verzija u macOS paketu iz koda.
-- **Izmena 11.12.2026 (ADR-031, odobrio vlasnik)**: izdanje potpisuje CI posle odobrenja vlasnika –
-  `izdanje.py ci-kljuc` (tajna za GitHub okruženje `izdanje` + javni ključ, ništa na disk) i
-  `potpisi-ci` (ključ iz `IZDANJE_KLJUC`, odbija ključ van `RELEASE_KEYS`); posao `izdanje` ima
-  `environment: izdanje`, potpisuje, proverava kao program i **objavljuje** (opis = tekst oznake).
-  Proba: alat (test bez/neispravne tajne, ključ van programa, tajna se ne ispisuje, potpis prolazi
-  proveru); sam CI posao i okruženje sa odobrenjem – nisu probani (nema još oznake).
+- **Izmena 11.12.2026 (ADR-031, odobrio vlasnik)**: izdanje bez ključa – posao `izdanje` u okruženju
+  `izdanje` čeka odobrenje vlasnika, pravi i proverava `IZDANJE.json` i objavljuje izdanje kao
+  `github-actions[bot]`; program prihvata samo izdanje tog autora (ime i id) sa fajlovima sa adrese
+  tog izdanja; potpis obavezan samo ako je u program ugrađen ključ. Proba (lažni GitHub): prihvatanje
+  izdanja iz CI-ja bez potpisa i preuzimanje; odbijanje ručnog izdanja, lažnog „bot“ id-a, izdanja bez
+  autora (i sa potpisom), fajla sa druge adrese, izdanja bez opisa paketa; sa ugrađenim ključem
+  nepotpisano izdanje odbijeno; alat „proveri“ bez potpisa. Sam CI posao i okruženje sa odobrenjem –
+  nisu probani (nema još oznake).
 - Uputstva: `docs/installation/IZDANJE-PROGRAMA.md`, korisničko uputstvo odeljak 9.
 
 ### Provereno (macOS ARM64)
@@ -385,7 +387,7 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
 - Server: 426 bez zaglavlja i sa starijom verzijom, prolaz sa novom; pravi HTTP klijent šalje verziju.
 
 ### Nije probano
-- Pravo GitHub izdanje (nema još nijednog): CI posao `izdanje` sa odobrenjem i potpisom u CI-ju, „Proveri nadogradnju“
+- Pravo GitHub izdanje (nema još nijednog): CI posao `izdanje` sa odobrenjem, „Proveri nadogradnju“
   protiv pravog GitHub-a i nadogradnja iz preuzetog paketa na Windows-u/macOS-u.
 - Ekrani (dugme, napredak, ponuda pri prijavi) – samo provera tipova i `--gui-smoke`.
 
