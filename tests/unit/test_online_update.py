@@ -192,3 +192,47 @@ def test_owner_tool_key_sign_check(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(getpass, "getpass", lambda prompt="": "pogresna-lozinka")
     with pytest.raises(SystemExit):
         tool.main(["potpisi", str(manifest), "--kljuc", str(key)])
+
+
+def _tool():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "izdanje", Path(__file__).resolve().parents[2] / "installers" / "release" / "izdanje.py")
+    assert spec is not None and spec.loader is not None
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    return tool
+
+
+def test_ci_key_and_ci_signing(tmp_path, monkeypatch, capsys):
+    """Izmena ADR-031: ključ za CI (bez paketa cryptography), potpis u CI-ju posle odobrenja vlasnika."""
+    tool = _tool()
+    monkeypatch.chdir(tmp_path)
+    assert tool.main(["ci-kljuc"]) == 0
+    lines = [x for x in capsys.readouterr().out.splitlines() if len(x) == 64]
+    secret, pub = lines
+    assert ed25519.public_key(bytes.fromhex(secret)).hex() == pub
+    assert not list(tmp_path.iterdir())  # ništa se ne upisuje na disk
+
+    zips = tmp_path / "dist"
+    zips.mkdir()
+    (zips / "DnevnikReklamacija-Windows-x64-Portable.zip").write_bytes(b"paket")
+    manifest = tmp_path / "IZDANJE.json"
+    assert tool.main(["opis", "--verzija", "v1.0.0", "--folder", str(zips), "--izlaz", str(manifest)]) == 0
+    sig = manifest.with_name(release.SIGNATURE_NAME)
+
+    monkeypatch.delenv(tool.ENV_CI_KEY, raising=False)
+    assert tool.main(["potpisi-ci", str(manifest)]) == 1           # tajna nije postavljena
+    monkeypatch.setenv(tool.ENV_CI_KEY, "nije-heks")
+    assert tool.main(["potpisi-ci", str(manifest)]) == 1
+    monkeypatch.setenv(tool.ENV_CI_KEY, secret)
+    monkeypatch.setattr(release, "RELEASE_KEYS", ("00" * 32,))
+    assert tool.main(["potpisi-ci", str(manifest)]) == 1           # ključ nije ugrađen u program
+    assert not sig.exists()
+    monkeypatch.setattr(release, "RELEASE_KEYS", (pub,))
+    assert tool.main(["potpisi-ci", str(manifest)]) == 0
+    out = capsys.readouterr().out
+    assert secret not in out                                       # tajna se ne ispisuje u CI-ju
+    assert tool.main(["proveri", str(manifest), "--zipovi", str(zips)]) == 0
+    release.verify_manifest(manifest.read_bytes(), sig.read_text(encoding="ascii"))

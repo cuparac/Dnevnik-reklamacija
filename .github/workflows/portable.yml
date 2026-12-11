@@ -87,9 +87,12 @@ jobs:
   # Oznaka verzije (vX.Y.Z): NACRT izdanja sa ZIP-ovima svih 5 platformi i opisom IZDANJE.json (ADR-031).
   # Program vidi izdanje tek kada ga vlasnik potpiše (IZDANJE.json.sig) i objavi – ključ nije na GitHub-u.
   izdanje:
+    # Izmena ADR-031 (11.12.2026): posao čeka odobrenje vlasnika (okruženje „izdanje“ sa „Required
+    # reviewers“), tek onda dobija tajnu IZDANJE_KLJUC, potpisuje opis izdanja i objavljuje izdanje.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
+    environment: izdanje
     permissions:
       contents: write
     steps:
@@ -112,10 +115,16 @@ jobs:
           ls -l dist
           test "$(ls dist/DnevnikReklamacija-*-Portable.zip | wc -l)" = "5"
           python installers/release/izdanje.py opis --verzija "${GITHUB_REF_NAME}" --commit "${GITHUB_SHA}" --folder dist --izlaz dist/IZDANJE.json
-      - name: Nacrt izdanja
+      - name: Potpis izdanja
+        env:
+          IZDANJE_KLJUC: ${{ secrets.IZDANJE_KLJUC }}
+        run: python installers/release/izdanje.py potpisi-ci dist/IZDANJE.json
+      - name: Provera potpisa i paketa (kao program)
+        run: python installers/release/izdanje.py proveri dist/IZDANJE.json --zipovi dist
+      - name: Objava izdanja
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag --title "Dnevnik reklamacija ${GITHUB_REF_NAME}" \
-            --notes "NACRT – vlasnik: preuzmite IZDANJE.json, potpišite ga (docs/installation/IZDANJE-PROGRAMA.md), dodajte IZDANJE.json.sig, zamenite ovaj tekst opisom izmena i objavite." \
-            dist/DnevnikReklamacija-*-Portable.zip dist/IZDANJE.json
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "Dnevnik reklamacija ${GITHUB_REF_NAME}" \
+            --notes-from-tag \
+            dist/DnevnikReklamacija-*-Portable.zip dist/IZDANJE.json dist/IZDANJE.json.sig

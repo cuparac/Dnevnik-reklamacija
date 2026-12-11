@@ -513,3 +513,14 @@ Druga tačka redosleda Faze 7 (ADR-028); dopunjuje ADR-027. Predlog odobren („
 - **Server**: `/zdravlje` javlja `min_verzija_programa`; stariji program kaže da je potrebna
   nadogradnja (i nudi je). Server se i dalje nadograđuje paketom (ADR-030).
 - Proces izdanja i čuvanje ključa: `docs/installation/IZDANJE-PROGRAMA.md`.
+- **Izmena 11.12.2026 (odobrio vlasnik: „Da, odobravam“) – potpis u CI-ju posle odobrenja vlasnika.**
+  Razlog: potpis na računaru vlasnika za svako izdanje je za vlasnika previše posla. Ključ (Ed25519,
+  `izdanje.py ci-kljuc` – pravi se bez paketa `cryptography`, ništa ne upisuje na disk) je tajna
+  `IZDANJE_KLJUC` GitHub okruženja `izdanje` sa obaveznim odobrenjem vlasnika i dozvolom samo za
+  oznake `v*`. Posao `izdanje` u `portable.yml` čeka odobrenje, tek tada dobija tajnu, potpisuje
+  (`potpisi-ci`, odbija ključ koji nije u `RELEASE_KEYS`), proverava potpis i pakete i **objavljuje**
+  izdanje; opis izmena je tekst anotirane oznake. Posledica: zaštita zavisi od GitHub naloga vlasnika
+  (ko ga preuzme, može da odobri izdanje) – zato je dvostepena prijava obavezna; potpis i dalje
+  štiti od izmene paketa posle objave i od lažnog izvora izdanja. Program se ne menja. Ključ samo kod
+  vlasnika (`novi-kljuc`/`potpisi`) ostaje za kasnije; prelazak na njega ide izdanjem potpisanim CI
+  ključem, bez ručne nadogradnje.
