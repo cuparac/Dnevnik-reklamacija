@@ -75,7 +75,7 @@ Komande (u novom PowerShell-u kao administrator): `dnevnik-server kod-prelaska`,
    Ako se **ne poklapa**, ne povezujte se (neko se možda predstavlja kao server) i proverite adresu.
 4. Dalje kao i ranije: kod za povezivanje računara (pozivni kod iz programa vlasnika/administratora firme)
    ili **prelazak firme** sa lokalnog rada (kod `dnevnik-server kod-prelaska`, pa u programu
-   Podešavanja → Server → Prebaci firmu na server…).
+   Podešavanja → Rezervne kopije → Prebaci firmu na server…).
 
 Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne menjaju otisak.
 
@@ -149,3 +149,12 @@ Ako firma ima domen i sertifikat izdat za njega (npr. od komercijalnog izdavaoca
   fajlove pri prelasku firme ako računar ili disk bude ukraden.
 * Opoziv računara (izgubljen laptop): u programu Podešavanja → Server → Računari → Opozovi; računar
   gubi pristup pri sledećem povezivanju, a bez veze najviše 7 dana (ADR-028).
+* **Nalog vlasnika platforme** se preko mreže prijavljuje samo sa samog servera; spolja ga server
+  odbija kao pogrešnu lozinku (bez provere lozinke – nalog se ne može ni pogađati ni zaključati), a
+  pokušaj upisuje u evidenciju. Komande `dnevnik-server …` rade kao i do sada. Ako vlasniku treba
+  prijava sa drugog računara, navedite njegove adrese (zarezom; može i mreža, npr. `10.0.0.0/24`):
+  - Linux: u `.env` red `VLASNIK_ADRESE=192.168.1.10`, pa `sudo docker compose up -d`;
+  - Windows: u fajl podešavanja servera red `DNEVNIK_SERVER_VLASNIK_ADRESE=192.168.1.10`, pa
+    ponovo pokrenite servis.
+  Navodite samo adrese u mreži firme ili VPN-u (adresa se ne može lažirati preko TCP-a, ali računar sa
+  tom adresom mora biti pouzdan). Neispravna adresa – server se ne pokreće i kaže koja je.

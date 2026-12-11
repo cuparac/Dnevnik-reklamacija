@@ -20,6 +20,8 @@ x-server: &server
     DNEVNIK_SERVER_KOPIJE: /podaci/kopije
     DNEVNIK_SERVER_ADRESA: 0.0.0.0
     DNEVNIK_SERVER_PORT: "8443"
+    # odobrene adrese za prijavu vlasnika platforme preko mreže (u .env: VLASNIK_ADRESE=192.168.1.10)
+    DNEVNIK_SERVER_VLASNIK_ADRESE: ${VLASNIK_ADRESE:-}
 
 services:
   baza:

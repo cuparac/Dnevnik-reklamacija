@@ -11,6 +11,7 @@ Token prijave stiže u zaglavlju ``Authorization: Bearer <token>``.
 import hashlib
 import hmac
 import inspect
+import ipaddress
 import logging
 import os
 import secrets
@@ -47,6 +48,7 @@ STATUS = {ValidationError: 400, AuthenticationError: 401, PermissionDenied: 403,
 # ne radi sa starijim programima; stariji program dobija UpdateRequired i nudi nadogradnju.
 MIN_CLIENT_VERSION = "0.1.0"
 CLIENT_VERSION_HEADER = "X-Dnevnik-Verzija"
+LOCAL_HOSTS = ("127.0.0.1", "::1")
 # programi pre ADR-031 ne šalju verziju – svi su 0.1.0
 UNKNOWN_CLIENT_VERSION = "0.1.0"
 
@@ -90,6 +92,10 @@ class Uploads:
         self.folder, self.clock = folder, clock
         self._items: dict[str, Upload] = {}
         self._lock = threading.Lock()
+        # slanja iz ranijeg rada servera ne mogu da se nastave (spisak je samo u memoriji) – brišu se
+        for old in folder.glob("*-*.zip") if folder.is_dir() else ():
+            if len(old.name.split("-", 1)[0]) == 32:
+                old.unlink(missing_ok=True)
 
     def _expire(self) -> None:
         now = self.clock()
@@ -255,10 +261,24 @@ class JaOdgovor(BaseModel):
 
 
 # ---------------------------------------------------------------------- aplikacija
+def owner_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """Odobrene adrese za prijavu vlasnika platforme: ``192.168.1.10, 10.0.0.0/24`` (prazno – nijedna)."""
+    out = []
+    for part in raw.replace(";", ",").split(","):
+        if part.strip():
+            try:
+                out.append(ipaddress.ip_network(part.strip(), strict=False))
+            except ValueError as exc:
+                raise ValueError(f"Neispravna adresa za prijavu vlasnika: {part.strip()}") from exc
+    return tuple(out)
+
+
 def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
-               upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION) -> FastAPI:
+               upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION,
+               owner_from: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()) -> FastAPI:
     """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
-    ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5)."""
+    ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5); ``owner_from`` –
+    adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)
@@ -308,6 +328,16 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         # "vrsta" – da program podigne istu vrstu greške kao lokalno (npr. sukob izmena)
         return JSONResponse({"greska": str(exc), "vrsta": type(exc).__name__}, status_code=code)
 
+    def _owner_may(request: Request) -> bool:
+        host = request.client.host if request.client is not None else ""
+        if host in LOCAL_HOSTS:
+            return True
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return any(ip in net for net in owner_from if net.version == ip.version)
+
     def token_of(authorization: Annotated[str | None, Header()] = None) -> str:
         if not authorization or not authorization.lower().startswith("bearer "):
             raise SessionExpired("Niste prijavljeni.")
@@ -326,8 +356,9 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
                 "min_verzija_programa": min_client_version}
 
     @app.post(f"{API}/prijava")
-    def prijava(z: PrijavaZahtev) -> PrijavaOdgovor:
-        r = access.login(z.korisnicko_ime, z.lozinka, z.token_uredjaja)
+    def prijava(z: PrijavaZahtev, request: Request) -> PrijavaOdgovor:
+        # vlasnik platforme samo sa samog servera ili odobrenih adresa (bezbednosni pregled Faze 7)
+        r = access.login(z.korisnicko_ime, z.lozinka, z.token_uredjaja, owner_allowed=_owner_may(request))
         return PrijavaOdgovor(token=r.token, istice=r.expires_at, korisnik_id=r.user_id, firma_id=r.tenant_id)
 
     @app.post(f"{API}/odjava")

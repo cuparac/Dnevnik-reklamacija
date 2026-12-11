@@ -200,7 +200,7 @@ def _remote_services(store, clock, local: dict, signed_in) -> dict:
     from reklamacije.infrastructure.server_db.store import PostgresStore, app_url
 
     data = PostgresStore(app_url(store.engine.url.render_as_string(hide_password=False)), rls=True)
-    client = TestClient(create_app(store, data, clock), raise_server_exceptions=False)
+    client = TestClient(create_app(store, data, clock), client=("127.0.0.1", 50000), raise_server_exceptions=False)
     tokens: dict[tuple, str] = {}
 
     def token_for(ctx) -> str:

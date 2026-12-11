@@ -47,6 +47,8 @@ ENV_ATTACHMENT_KEY = "DNEVNIK_SERVER_KLJUC_PRILOGA"
 ENV_CERTS = "DNEVNIK_SERVER_SERTIFIKATI"
 ENV_SETTINGS = "DNEVNIK_SERVER_PODESAVANJA"
 ENV_HOST, ENV_PORT = "DNEVNIK_SERVER_ADRESA", "DNEVNIK_SERVER_PORT"
+# adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti preko mreže; prazno – nijedna
+ENV_OWNER_FROM = "DNEVNIK_SERVER_VLASNIK_ADRESE"
 SETTINGS_FILE = "dnevnik-server.env"
 
 
@@ -280,9 +282,11 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
     import uvicorn
 
-    from reklamacije.apps.server.app import create_app
+    from reklamacije.apps.server.app import create_app, owner_networks
     from reklamacije.infrastructure.server_db.migrate import current_revision, head_revision
     from reklamacije.infrastructure.server_db.store import PostgresStore, app_url
 
@@ -307,8 +311,16 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if not tls and args.adresa not in ("127.0.0.1", "localhost", "::1"):
         print("Bez HTTPS sertifikata (--sertifikat, --kljuc) server sme da sluša samo na ovom računaru.")
         return 1
+    # izvoz firme pri prelasku (lični podaci) – u folderu podataka servera, ne u sistemskom privremenom
+    backups = os.environ.get("DNEVNIK_SERVER_KOPIJE", "").strip()
+    upload_dir = Path(backups).parent / "prelazak" if backups else None
     try:
-        app = create_app(system, data)
+        owner_from = owner_networks(os.environ.get(ENV_OWNER_FROM, ""))
+    except ValueError as exc:
+        print(f"{exc} (promenljiva {ENV_OWNER_FROM}; npr. 192.168.1.10, 10.0.0.0/24)")
+        return 1
+    try:
+        app = create_app(system, data, upload_dir=upload_dir, owner_from=owner_from)
     except AttachmentKeyError as exc:
         print(exc)
         return 1

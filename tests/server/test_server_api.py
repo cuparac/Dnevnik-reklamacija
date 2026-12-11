@@ -35,7 +35,7 @@ def clock() -> Clock:
 @pytest.fixture
 def api(server_db, clock) -> TestClient:
     PlatformService(server_db.system, clock).create_owner("vlasnik", "Vlasnik Platforme", PASSWORD)
-    return TestClient(create_app(server_db.system, server_db.data, clock))
+    return TestClient(create_app(server_db.system, server_db.data, clock), client=("127.0.0.1", 50000))
 
 
 def login(api: TestClient, user: str, device_token: str | None = None, password: str = PASSWORD) -> dict:
@@ -163,3 +163,43 @@ def test_concurrent_writes_keep_single_audit_chain(api, server_db):
         t.join()
     assert errors == []
     assert AuditService(server_db.system).verify_chain() == []
+
+
+def test_platform_owner_signs_in_only_on_the_server(api, server_db, clock):
+    """Bezbednosni pregled Faze 7: vlasnik platforme se prijavljuje samo sa samog servera. Spolja –
+    ista poruka kao pogrešna lozinka, bez provere lozinke i bez brojača (nalog se ne može zaključati)."""
+    from sqlalchemy import select
+
+    from reklamacije.infrastructure.database.models import User
+
+    _owner, _firm, reg = firm_with_admin(api)
+    remote = TestClient(create_app(server_db.system, server_db.data, clock), client=("192.168.1.50", 50000))
+    for password in [PASSWORD] + ["pogresna"] * 6:
+        r = remote.post(f"{API}/prijava", json={"korisnicko_ime": "vlasnik", "lozinka": password})
+        assert r.status_code == 401 and r.json()["greska"] == "Pogrešno korisničko ime ili lozinka."
+    with server_db.system.session() as s:
+        owner = s.scalar(select(User).where(User.username == "vlasnik"))
+        assert owner is not None and owner.failed_logins == 0 and owner.locked_until is None
+    assert login(api, "vlasnik")["token"]  # sa servera i dalje radi (nije zaključan)
+    # korisnik firme sa svog računara i dalje može spolja
+    r = remote.post(f"{API}/prijava", json={"korisnicko_ime": "admin", "lozinka": PASSWORD,
+                                           "token_uredjaja": reg["token_uredjaja"]})
+    assert r.status_code == 200
+    from reklamacije.infrastructure.database.models import AuditLog
+
+    with server_db.system.session() as s:  # odbijeni pokušaji su u evidenciji
+        assert len(s.scalars(select(AuditLog).where(AuditLog.action == "prijava.vlasnik_spolja_odbijena")).all()) == 7
+
+
+def test_platform_owner_from_approved_addresses(server_db, clock):
+    from reklamacije.apps.server.app import owner_networks
+
+    PlatformService(server_db.system, clock).create_owner("vlasnik", "Vlasnik Platforme", PASSWORD)
+    nets = owner_networks("192.168.1.10; 10.0.0.0/24, ")
+    with pytest.raises(ValueError, match="10.0.0.300"):
+        owner_networks("10.0.0.300")
+    body = {"korisnicko_ime": "vlasnik", "lozinka": PASSWORD}
+    for host, ok in (("192.168.1.10", True), ("10.0.0.77", True), ("192.168.1.11", False), ("10.0.1.1", False),
+                     ("::1", True), ("fe80::1", False), ("testclient", False)):
+        c = TestClient(create_app(server_db.system, server_db.data, clock, owner_from=nets), client=(host, 50000))
+        assert (c.post(f"{API}/prijava", json=body).status_code == 200) is ok, host

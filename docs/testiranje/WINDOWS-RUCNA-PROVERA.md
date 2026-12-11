@@ -22,8 +22,52 @@ pa se novi paket **ne instalira ručno**:
 
 ## Za probu
 
-Na računaru vlasnika (Windows 11 ARM64) trenutno **nema neprobanih stavki** – sve je prošlo
-(poslednja provera 10.12.2026, vidi „Već probano“). Nove stavke se dodaju ovde uz sledeće izmene.
+### Rad sa serverom (ADR-028, ADR-030) – stavke S
+
+Potrebna su **2 računara sa programom** i **server**. Program radi i na Windows-u ARM64, ali server na
+Windows-u radi samo na **x64** (ADR-030). Mogućnosti:
+- **server u firmi** (Windows x64 ili Linux) po `UPUTSTVO-SERVER.txt` – pravi raspored, preporučeno;
+- **server za probu na Mac-u**: Docker Desktop (besplatan za malu firmu) + paket
+  `DnevnikServer-Linux.tar.gz` – kao u uputstvu za Linux (`sudo ./instaliraj.sh` u Terminalu). Pri
+  pitanju za adrese navedite i adresu Mac-a koju vidi Windows (u UTM-u obično `192.168.64.1`).
+  Ovaj način **nije proban** (CI proba Linux x64 i Windows x64) – ako zapne, pošaljite ispis.
+
+Programi: Windows 11 ARM64 (paket `…-Windows-ARM64-Portable`, najnoviji CI) i drugi računar (npr.
+Mac sa paketom `…-macOS-ARM64-Portable` ili drugi Windows). Paket servera: GitHub → Actions →
+**server** → poslednje zeleno pokretanje → Artifacts.
+
+Pre probe: na serveru `dnevnik-server kod-prelaska` (Linux: `sudo docker compose exec server
+dnevnik-server kod-prelaska`) – zapišite kod i **otisak sertifikata** koji je ispisala instalacija.
+
+| # | Šta | Očekivano |
+|---|---|---|
+| S1 | Računar 1 (Windows, postojeći podaci firme): Podešavanja → **Rezervne kopije** → okvir „Podaci firme“ → **Prebaci firmu na server…**; adresa `https://<adresa>:8443`, kod za prelazak, naziv računara, vaša lozinka | Program prikaže **otisak** – uporedite ga sa zapisanim i potvrdite „Poklapa se“; napredak slanja; poruka o uspehu; program se zatvori i ponovo pokrene u radu sa serverom; vidi sve reklamacije, priloge i korisnike kao pre |
+| S2 | Isto kao S1, ali na otisku izaberite **„Ne poklapa se“** (može pre S1) | „Povezivanje je otkazano“, ništa se ne šalje |
+| S3 | Računar 1: Podešavanja → Server → **Kod za novi računar…** | Prikaže kod |
+| S4 | Računar 2 (novi): prvo pokretanje → **Sa serverom firme…** → adresa, naziv računara, „kod računara“, kod iz S3 → otisak → prijava postojećim korisnikom | Prva sinhronizacija, iste reklamacije kao na računaru 1 |
+| S5 | Računar 1: nova reklamacija sa prilogom; računar 2: sačekajte do 1 minut ili **Sinhronizuj sada** | Reklamacija i prilog se vide na računaru 2; isti broj reklamacije se ne dodeljuje dva puta |
+| S6 | Oba računara menjaju **istu** reklamaciju skoro istovremeno | Drugi dobija poruku o sukobu izmena; ništa se ne gubi bez upozorenja |
+| S7 | Zaustavite server (ili isključite mrežu na računaru 2) | Za do 1 minut (ili pri prvoj izmeni) statusna traka „Bez veze – samo pregled“; pregled radi; izmena kaže da NIJE sačuvana |
+| S8 | Ponovo pokrenite server / vratite mrežu | Status se vraća na „Na vezi sa serverom“ za do 30 s |
+| S9 | Bez veze: zatvorite i ponovo otvorite program na računaru 2, prijava | Prijava bez veze uspeva (samo pregled) |
+| S10 | Računar 1: Podešavanja → Server → **Računari firme…** → izaberite računar 2 → **Opozovi izabrani računar** | Računar 2 pri sledećoj vezi javi da je pristup opozvan, obriše lokalnu kopiju i zatvori se; ponovno povezivanje traži novi kod |
+| S11 | Na serveru: `dnevnik-server kopija`, pa vraćanje te kopije po uputstvu (odeljak 6) | Kopija napravljena i proverena; posle vraćanja računari vide stanje iz kopije |
+| S12 | Restart računara sa serverom | Server se sam pokreće; računari se same povežu |
+
+### Online nadogradnja (ADR-031) – stavke O
+
+Do prvog potpisanog izdanja (ključ za potpis pravi vlasnik na kraju pripreme) moguće je samo:
+
+| # | Šta | Očekivano |
+|---|---|---|
+| O1 | Podešavanja → Program → **Proveri nadogradnju…** | Jasna poruka da online nadogradnja još nije moguća (nema ugrađenog ključa) ili „Imate najnoviju objavljenu verziju“ – bez greške i bez pada |
+| O2 | Isto bez interneta | Poruka „Nema veze sa serverom izdanja…“ |
+| O3 | Uključite „Proveravaj nadogradnju jednom dnevno“, zatvorite i otvorite program | Podešavanje ostaje uključeno; nema poruka dok nema novijeg izdanja |
+| O4 | Operater (ne administrator) | Dugme javlja da nadogradnju radi samo administrator; podešavanje je neaktivno |
+
+Posle prvog izdanja (kasnije): O5 – ponuda nove verzije, preuzimanje uz napredak, prekid, nadogradnja
+i ponovno pokretanje; O6 – server sa većom najstarijom verzijom programa: pri prijavi poruka i ponuda
+nadogradnje.
 
 Po želji, ako imate drugi računar: isti paket za **Windows x64** (`…-Windows-x64-Portable`) ili
 32-bitni Windows (`…-Windows-x86-Portable`) – pokretanje, jedna reklamacija, dokument, zatvaranje i

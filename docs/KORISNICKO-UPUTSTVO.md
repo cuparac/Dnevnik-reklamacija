@@ -283,12 +283,12 @@ ključa za oporavak. Ova mogućnost služi samo za probu i biće uklonjena iz za
 Kada firma radi sa serverom (instalira ga vlasnik platforme po `UPUTSTVO-SERVER`), svi računari
 rade sa istim podacima.
 
-- **Povezivanje računara:** pri prvom pokretanju „Sa serverom firme…“, ili Podešavanja → Server.
+- **Povezivanje računara:** pri prvom pokretanju „Sa serverom firme…“.
   Upišite adresu servera (npr. `https://server.firma.rs:8443`) i kod koji ste dobili.
 - **Otisak sertifikata:** ako server koristi sertifikat firme, program prikaže njegov otisak (niz od
   32 para znakova). Uporedite ga sa otiskom koji vam je dao administrator servera i potvrdite samo
   ako se **potpuno** poklapa. Pita se samo jednom po računaru.
-- **Prelazak firme na server:** Podešavanja → Server → „Prebaci firmu na server…“ (kod prelaska daje
+- **Prelazak firme na server:** Podešavanja → Rezervne kopije → „Prebaci firmu na server…“ (kod prelaska daje
   vlasnik platforme); svi podaci, korisnici i prilozi prelaze na server, a pre toga se pravi
   rezervna kopija.
 - **Bez veze sa serverom** program prikazuje podatke samo za pregled, najviše 7 dana od poslednje

@@ -33,7 +33,7 @@ PC = {"naziv": "Kancelarija", "os": "Windows 11", "verzija": "0.1.0"}
 def api(server_db) -> TestClient:
     clock = lambda: datetime(2026, 12, 10, 9, 0, tzinfo=UTC)  # noqa: E731
     PlatformService(server_db.system, clock).create_owner("vlasnik", "Vlasnik Platforme", PASSWORD)
-    return TestClient(create_app(server_db.system, server_db.data, clock), raise_server_exceptions=False)
+    return TestClient(create_app(server_db.system, server_db.data, clock), client=("127.0.0.1", 50000), raise_server_exceptions=False)
 
 
 def _post(api: TestClient, path: str, body: dict | None = None, token: str | None = None) -> dict:

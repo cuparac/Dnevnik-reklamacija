@@ -79,8 +79,14 @@ class ServerMigrationService(ServiceBase):
                 self._check_free(s, tid, data)
             existing = self.blobs.ids()
             for bid in m["blobs"]:  # prilozi pre upisa podataka; neiskorišćeni ostaju kao siročići
+                content = transfer._entry(z, f"blobs/{bid}")
                 if uuid.UUID(bid) not in existing:
-                    self.blobs.put_with_id(uuid.UUID(bid), transfer._entry(z, f"blobs/{bid}"))
+                    self.blobs.put_with_id(uuid.UUID(bid), content)
+                elif self.blobs.get(uuid.UUID(bid)) != content:
+                    # postoji od ranijeg neuspelog pokušaja (isti sadržaj) – inače bi zapis nove firme
+                    # pokazivao na tuđi prilog
+                    raise ConflictError("Izvoz sadrži prilog koji na serveru već postoji sa drugim sadržajem – "
+                                        "ništa nije upisano.")
             res = ImportResult(tenant_id=tid)
             access = ServerAccessService(self.store, self.clock)
             with self.store.session() as s, s.begin():

@@ -52,6 +52,61 @@ def test_app_role_cannot_touch_server_tables_or_bypass(server_db):
                               )).scalar_one() is False
 
 
+def test_app_role_cannot_change_shared_tables(server_db):
+    """s0005: zajedničke tabele (bez kolone firme) baza štiti i kada bi servis pogrešio."""
+    from datetime import date
+
+    from reklamacije.infrastructure.database.models import AppMeta, Holiday, TenantUser, User
+
+    def denied(tid, uid, sql, **params):  # noqa: ANN001, ANN202
+        with request_context(tid, uid), server_db.data.session() as s, \
+                pytest.raises(ProgrammingError, match="permission denied|row-level security"):
+            with s.begin():
+                s.execute(text(sql), params)
+
+    def affected(tid, uid, sql, **params) -> int:  # noqa: ANN001
+        with request_context(tid, uid), server_db.data.session() as s, s.begin():
+            return s.execute(text(sql), params).rowcount
+
+    with server_db.system.session() as s, s.begin():
+        a, b = _tenant_with_entity(s, "Firma A"), _tenant_with_entity(s, "Firma B")
+        owner = User(username="vlasnik", display_name="V", password_hash="x", is_platform_owner=True)
+        ua = User(username="ana", display_name="A", password_hash="x")
+        ub = User(username="boris", display_name="B", password_hash="x")
+        s.add_all([owner, ua, ub])
+        s.flush()
+        s.add_all([TenantUser(tenant_id=a, user_id=ua.id, role_code="tenant_admin"),
+                   TenantUser(tenant_id=b, user_id=ub.id, role_code="tenant_admin"),
+                   AppMeta(key=f"{b.hex}:tajna", value="b"), AppMeta(key="prilozi_provera", value="k"),
+                   Holiday(day=date(2026, 12, 25), name="Probni praznik")])
+        owner_id, ua_id, ub_id = owner.id, ua.id, ub.id
+
+    # korisnici: bez oznake vlasnika, bez tuđih naloga, bez brisanja
+    denied(a, ua_id, "UPDATE users SET is_platform_owner = true WHERE id = :u", u=ua_id)
+    denied(a, ua_id, "DELETE FROM users WHERE id = :u", u=ub_id)
+    denied(a, ua_id, "INSERT INTO users (id, username, display_name, password_hash, is_platform_owner, is_active, "
+                     "failed_logins, created_at, updated_at, version) VALUES (gen_random_uuid(), 'uljez', 'U', 'x', "
+                     "true, true, 0, now(), now(), 1)")
+    assert affected(a, ua_id, "UPDATE users SET password_hash = 'y' WHERE id = :u", u=ub_id) == 0  # druga firma
+    assert affected(a, ua_id, "UPDATE users SET password_hash = 'y' WHERE id = :u", u=owner_id) == 0
+    assert affected(a, ua_id, "UPDATE users SET password_hash = 'y' WHERE id = :u", u=ua_id) == 1  # svoj nalog
+    # firme, pravila, uloge – samo čitanje; firma vidi samo sebe
+    denied(a, ua_id, "UPDATE tenants SET status = 'active'")
+    denied(a, ua_id, "UPDATE legal_rules SET days = 1")
+    denied(a, ua_id, "INSERT INTO role_permissions (role_code, permission_code) VALUES ('read_only', 'manage_users')")
+    with request_context(a, ua_id), server_db.data.session() as s:
+        assert [t.name for t in s.scalars(select(Tenant))] == ["Firma A"]
+        # podešavanja: samo ključevi svoje firme
+        assert s.scalars(select(AppMeta.key)).all() == []
+    assert affected(a, ua_id, "UPDATE app_meta SET value = 'z'") == 0
+    denied(a, ua_id, "INSERT INTO app_meta (key, value) VALUES ('prilozi_provera2', 'z')")
+    denied(a, ua_id, "SELECT count(*) FROM sync_state")
+    # praznici: firma ih ne menja (vlasnik platforme – bez firme – može)
+    assert affected(a, ua_id, "DELETE FROM holidays") == 0
+    denied(a, ua_id, "INSERT INTO holidays (day, name) VALUES ('2026-12-31', 'x')")
+    assert affected(None, owner_id, "DELETE FROM holidays") == 1
+
+
 def test_audit_and_status_history_are_immutable(server_db):
     with server_db.system.session() as s, s.begin():
         record(s, s.execute(text("SELECT now()")).scalar_one(), user_id=None, tenant_id=None,

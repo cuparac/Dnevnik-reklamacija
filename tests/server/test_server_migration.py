@@ -230,3 +230,47 @@ def test_offline_view_is_limited_and_relogin_needed(live, tmp_path):
     a.replica.remember_login(PASSWORD, a.conn.context())
     assert not a.replica.offline_expired()
     assert uuid.UUID(int=0) != a.ctx.user_id
+
+
+def test_migration_blob_with_existing_id_must_match(server_db, live, tmp_path):
+    """Prilog čiji ID već postoji na serveru prihvata se samo sa istim sadržajem (ponovljen pokušaj) –
+    inače bi nova firma dobila zapis koji pokazuje na tuđi prilog."""
+    import json
+    import zipfile
+
+    _store, ctx, _shop, export = _local_firm(tmp_path)
+    with zipfile.ZipFile(export) as z:
+        bids = list(json.loads(z.read("manifest.json"))["blobs"])
+        content = {b: z.read(f"blobs/{b}") for b in bids}
+    attachments = server_db.system.attachments
+    assert attachments is not None and bids
+    first = uuid.UUID(bids[0])
+    attachments.put_with_id(first, b"tudji sadrzaj")
+    conn = ServerConnection(HttpTransport(live.url))
+    code = _migration_code(live.url)
+    with pytest.raises(ConflictError, match="drugim sadržajem"):
+        conn.migrate(export, code, "sef", PASSWORD, "Kancelarija")
+    with server_db.system.session() as s:  # ništa nije upisano
+        assert s.scalar(select(Complaint.id).where(Complaint.tenant_id == ctx.tenant_id)) is None
+    # isti sadržaj (npr. ostao od ranijeg neuspelog pokušaja) – prelazak uspeva
+    with server_db.system.engine.begin() as c:
+        from sqlalchemy import text
+
+        c.execute(text("DELETE FROM blob_chunks WHERE blob_id = :b"), {"b": first})
+        c.execute(text("DELETE FROM blobs WHERE id = :b"), {"b": first})
+    attachments.put_with_id(first, content[bids[0]])
+    assert conn.migrate(export, code, "sef", PASSWORD, "Kancelarija").tenant_id == ctx.tenant_id
+
+
+def test_stale_uploads_are_removed_on_start(tmp_path):
+    """Nedovršen izvoz firme iz ranijeg rada servera ne ostaje na disku (lični podaci)."""
+    folder = tmp_path / "prelazak"
+    folder.mkdir()
+    stale = folder / f"{uuid.uuid4().hex}-abc.zip"
+    stale.write_bytes(b"stari izvoz")
+    other = folder / "napomena.txt"
+    other.write_text("ostaje")
+    uploads = server_app.Uploads(folder, lambda: datetime.now(UTC))
+    assert not stale.exists() and other.exists()
+    upload_id, _secret = uploads.start("KOD", 10, "0" * 64)
+    assert len(list(folder.glob(f"{upload_id}-*.zip"))) == 1

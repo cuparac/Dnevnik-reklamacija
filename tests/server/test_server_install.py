@@ -274,7 +274,7 @@ def test_server_requires_newer_program(server_db):
     from reklamacije.infrastructure.remote.client import raise_for
 
     PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik", PASSWORD)
-    c = TestClient(create_app(server_db.system, server_db.data, min_client_version="0.2.0"))
+    c = TestClient(create_app(server_db.system, server_db.data, min_client_version="0.2.0"), client=("127.0.0.1", 50000))
     health = c.get("/api/v1/zdravlje").json()
     assert health["min_verzija_programa"] == "0.2.0"
     body = {"korisnicko_ime": "vlasnik", "lozinka": PASSWORD, "token_uredjaja": ""}
@@ -287,7 +287,7 @@ def test_server_requires_newer_program(server_db):
     r = c.post("/api/v1/prijava", json=body, headers={"X-Dnevnik-Verzija": "0.2.0"})
     assert r.status_code == 200 and r.json()["token"]
     # podrazumevano (0.1.0) i program bez zaglavlja radi
-    c2 = TestClient(create_app(server_db.system, server_db.data))
+    c2 = TestClient(create_app(server_db.system, server_db.data), client=("127.0.0.1", 50000))
     assert c2.post("/api/v1/prijava", json=body).status_code == 200
 
 

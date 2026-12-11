@@ -383,3 +383,34 @@ Vlasnik: server „na oba“ (Windows i Linux); predlog odobren → **ADR-030**.
   protiv pravog GitHub-a i nadogradnja iz preuzetog paketa na Windows-u/macOS-u.
 - Ekrani (dugme, napredak, ponuda pri prijavi) – samo provera tipova i `--gui-smoke`.
 
+
+## Bezbednosni pregled koda Faze 7 (11.12.2026)
+
+Ručni pregled (bez spoljnih alata): prijava, sesije i uređaji; izolacija firmi (RLS, poziv servisa,
+prenos podataka); prelazak firme; prilozi; sertifikat i HTTPS u programu; online nadogradnja; logovi.
+
+### Nađeno i ispravljeno
+| # | Ozbiljnost | Šta | Ispravka |
+|---|---|---|---|
+| 1 | srednja | Uloga aplikacije (podaci firmi, RLS) imala je puna prava nad tabelama bez kolone firme, koje RLS ne štiti: `users` (heš lozinke, oznaka vlasnika platforme), `tenants`, `app_meta`, praznici, zakonska pravila, uloge i ovlašćenja. Servisi to nisu zloupotrebljavali, ali greška u servisu ne bi bila zaustavljena u bazi. | Migracija servera `s0005`: pravila/uloge/firme samo čitanje (firma vidi samo svoj zapis); korisnici bez brisanja i bez oznake vlasnika, izmena samo lozinke i brojača neuspelih prijava, samo svog naloga ili člana svoje firme; `app_meta` samo ključevi svoje firme; praznike menja samo vlasnik platforme; `devices`/`sync_state` bez prava. Test `test_app_role_cannot_change_shared_tables`. |
+| 2 | niska | Prelazak firme: prilog iz izvoza čiji ID već postoji na serveru preskakao se bez provere, pa bi zapis nove firme mogao da pokazuje na tuđi prilog (potrebni kod vlasnika platforme, nasumičan ID i kontrolni zbir tuđeg priloga). | Postojeći prilog prihvata se samo sa istim sadržajem (ponovljen pokušaj); inače se ništa ne upisuje. Test `test_migration_blob_with_existing_id_must_match`. |
+| 3 | niska | Izvoz firme (lični podaci) tokom prelaska čuvao se u sistemskom privremenom folderu; nedovršen izvoz posle restarta servera ostajao je na disku. | Folder `prelazak` pored kopija, u folderu podataka servera; pri pokretanju se brišu ostaci. Test `test_stale_uploads_are_removed_on_start`. |
+| 4 | niska | Prijava sa nepostojećim imenom bila je brža (bez provere lozinke) – iz vremena odgovora moglo se zaključiti koja imena postoje. | Ista provera lozinke i za nepostojeće ime. Test `test_unknown_username_costs_a_password_check`. |
+| 5 | srednja | Nalog vlasnika platforme prijavljivao se preko mreže samo lozinkom, sa svakog mesta koje vidi server (program ga ne koristi); 5 pogrešnih pokušaja spolja zaključalo bi nalog. | Odluka vlasnika 11.12.2026: prijava vlasnika samo sa samog servera i sa odobrenih adresa (`DNEVNIK_SERVER_VLASNIK_ADRESE`, i mreže `10.0.0.0/24`). Spolja – ista poruka kao pogrešna lozinka, bez provere lozinke i bez brojača (nalog se ne može zaključati), pokušaj u evidenciji. Testovi `test_platform_owner_signs_in_only_on_the_server`, `test_platform_owner_from_approved_addresses`. |
+
+### Otvoreno (niska važnost, nije menjano)
+- Promena lozinke ne poništava ostale prijave tog korisnika (važe do 12 h); deaktivacija korisnika i
+  opoziv računara važe odmah.
+
+### Pregledano bez nalaza
+Tokeni i kodovi (u bazi samo SHA-256; 12 znakova iz 31 – nepogodivi), opoziv računara (odmah
+poništava sesije, `DeviceRevoked`), deaktivacija korisnika i firme (proverava se na svaki zahtev),
+poziv servisa (samo spisak metoda, `ctx` iz tokena, bez putanja fajlova na serveru, bez zapisa baze
+od programa), prilozi (provera firme pod RLS-om + kontrolni zbir), stranica sinhronizacije
+(ograničena), veličina zahteva, HTTPS u programu (samo CA firme posle potvrde otiska), ključevi
+(0600), logovi servera (bez pristupnog loga i bez poruka grešaka baze), online nadogradnja (potpis,
+veličina, SHA-256).
+
+### Provereno
+Svi testovi 245 (server), servisi preko API-ja 224, CI-način 199; pyright 0 grešaka u oba načina.
+Migracija `s0005` na postojećem serveru radi se sama pri nadogradnji servera (`migriraj`).

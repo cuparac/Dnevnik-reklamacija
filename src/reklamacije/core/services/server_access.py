@@ -204,8 +204,25 @@ class ServerAccessService(ServiceBase):
         return ctx.tenant_id
 
     # ------------------------------------------------------------------ prijava i sesije
-    def login(self, username: str, password: str, device_token: str | None) -> LoginResult:
+    def login(self, username: str, password: str, device_token: str | None,
+              owner_allowed: bool = True) -> LoginResult:
+        """``owner_allowed`` – vlasnik platforme sme da se prijavi (server ga dozvoljava samo sa samog
+        servera). Inače se njegova prijava odbija kao pogrešna lozinka, BEZ provere lozinke i brojača
+        neuspeha – spolja se nalog vlasnika ne može ni pogađati ni zaključati."""
         auth = AuthService(self.store, self.clock)
+        if not owner_allowed:
+            with self.store.session() as s, s.begin():
+                owner = s.scalar(select(User).where(User.username == username.strip().lower(),
+                                                    User.is_platform_owner.is_(True)))
+                if owner is not None:
+                    audit.record(s, self.clock(), user_id=owner.id, tenant_id=None,
+                                 action="prijava.vlasnik_spolja_odbijena", object_type="user", object_id=owner.id)
+            if owner is not None:
+                from reklamacije.core.services.auth import _dummy_hash
+                from reklamacije.infrastructure.security.passwords import verify_password
+
+                verify_password(password, _dummy_hash())  # isto trajanje kao prava provera
+                raise AuthenticationError("Pogrešno korisničko ime ili lozinka.")
         user_id = auth.login(username, password)  # brojač neuspeha, zaključavanje naloga, evidencija
         now = self.clock()
         with self.store.session() as s, s.begin():

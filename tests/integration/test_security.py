@@ -217,3 +217,16 @@ def test_windows_dpapi_roundtrip_and_datastore(app_paths):
     ds2.open()
     assert ds2.engine is not None
     ds2.close()
+
+
+def test_unknown_username_costs_a_password_check(world, monkeypatch):
+    """Nepoznato korisničko ime prolazi istu (sporu) proveru lozinke kao postojeće – iz vremena
+    odgovora servera se ne vidi koja imena postoje (bezbednosni pregled Faze 7)."""
+    from reklamacije.core.services import auth as auth_module
+
+    calls = []
+    real = auth_module.verify_password
+    monkeypatch.setattr(auth_module, "verify_password", lambda p, h: calls.append(h) or real(p, h))
+    with pytest.raises(AuthenticationError, match="Pogrešno"):
+        world.svc["auth"].login("nepostoji", "nesto")
+    assert len(calls) == 1 and calls[0].startswith("scrypt$")

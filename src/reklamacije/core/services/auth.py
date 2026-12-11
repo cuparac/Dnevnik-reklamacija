@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from dataclasses import dataclass
+from functools import cache
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -16,7 +18,7 @@ from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.models import (
     SupportAccessGrant, Tenant, TenantUser, User, UserPermission,
 )
-from reklamacije.infrastructure.security.passwords import verify_password
+from reklamacije.infrastructure.security.passwords import hash_password, verify_password
 
 MAX_FAILED = 5
 LOCKOUT = timedelta(minutes=15)
@@ -24,6 +26,11 @@ LOCKOUT = timedelta(minutes=15)
 
 def _aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+@cache
+def _dummy_hash() -> str:
+    return hash_password(secrets.token_urlsafe(16))
 
 
 class AuthService(ServiceBase):
@@ -37,6 +44,8 @@ class AuthService(ServiceBase):
         with self.store.session() as s, s.begin():
             u = s.scalar(select(User).where(User.username == username.strip().lower()))
             if u is None:
+                # isto trajanje kao provera prave lozinke – iz brzine odgovora se ne vidi da li ime postoji
+                verify_password(password, _dummy_hash())
                 audit.record(s, now, user_id=None, tenant_id=None, action="prijava.neuspesna",
                              object_type="user", details={"razlog": "nepoznat_korisnik"})
                 error = msg
