@@ -513,3 +513,29 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   Planeru zadataka na Windows-u sa novim folderom `prilozi` (komande su iste); prave fotografije sa
   telefona (provereno na napravljenim JPEG-ovima sa EXIF položajem).
 
+## Izbor godine i procena do punog diska (12.12.2026)
+
+- Kontrolna tabla: izbor **Godina** (godina broja reklamacije; tekuća, godine sa reklamacijama, „Sve
+  godine“); kartice i tabela po izabranoj godini; upozorenje ako u drugim godinama ima otvorenih
+  reklamacija (nisu zatvorene ni stornirane). Servis: `SearchFilter.year`, `years`, `open_in_other_years`,
+  `dashboard(year=…)`; rade i bez veze sa serverom (lokalna kopija).
+- Zauzeće: procena do punog diska iz rasta u poslednjih 90 dana (nove reklamacije × prosečna veličina u
+  bazi + novi prilozi, puta kopije); bar 14 dana istorije. Server (`dnevnik-server zauzece`): baza +
+  14 kopija baze + prilozi dvaput (baza i folder kopija), pretpostavka – isti disk.
+- Provereno: lokalno 280, `--pg` 259, `--api` 259, CI-način 224; pyright 0; `--gui-smoke`; ekrani
+  pogledani na macOS-u (izmišljeni podaci).
+
+## Kopije servera – jedan fajl po kopiji, raspored (ADR-034, 12.12.2026)
+
+- Kopija = jedan `.kopija` fajl (baza + samo novi prilozi); pri brisanju najstarije prilozi prelaze u
+  najstariju preostalu; raspored `dnevnik-server podesi-kopije`; lokalno – broj automatskih kopija u
+  Podešavanjima.
+- Provereno (pravi PostgreSQL): prilog od 4 bloka u prvoj kopiji, druga sadrži samo novi; posle brisanja
+  prve druga sadrži oba i sama je potpuna; vraćanje vraća oba priloga čitljiva, a prilog nastao posle
+  kopije nestaje; treća kopija bez priloga; bez ranije kopije u folderu – „Nedostaje 2 priloga“;
+  izmenjen fajl – kontrolni zbir (i pri vraćanju). Raspored: čuvanje, sledeći termin, `kopija --auto`
+  kad nije na redu ne dira bazu. Lokalno: rotacija po izabranom broju.
+- Testovi: lokalno 282, `--pg` 260, `--api` 260, CI-način 229; pyright 0; `--gui-smoke`.
+- Nije provereno: Docker i Planer zadataka na Windows-u sa novim fajlovima (komande iste); velike
+  kopije (desetine GB) – spajanje prepisuje najstariju kopiju, pa traži toliko slobodnog prostora i vremena.
+

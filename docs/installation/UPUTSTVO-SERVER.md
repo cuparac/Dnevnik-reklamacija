@@ -86,16 +86,20 @@ Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne m
 
 ## 5. Rezervne kopije
 
-* Automatski svaki dan (Linux: odmah po pokretanju pa na 24 h; Windows: u 02:00); čuva se poslednjih
-  **14** automatskih. Ručne kopije (`dnevnik-server kopija`) se ne brišu same.
+* Automatski po **rasporedu** – podrazumevano svaki dan, čuva se poslednjih **14** automatskih
+  (Linux: provera odmah po pokretanju pa na 24 h; Windows: u 02:00). Raspored birate sami:
+  `dnevnik-server podesi-kopije --svakih-dana 7 --cuvaj 8` (kopija jednom nedeljno, čuva se 8 – oko
+  2 meseca unazad); bez opcija komanda prikazuje trenutni raspored. Ručne kopije (`dnevnik-server
+  kopija`) se ne brišu same.
 * Svaka kopija se posle izrade proverava; uz nju je fajl `.sha256` (kontrolni zbir).
 * Pre svake nadogradnje šeme baze kopija se pravi sama (nadogradnja ne počinje ako kopija ne uspe).
 * Kopije su u `podaci/kopije` (Linux, u folderu servera) odnosno `C:\ProgramData\DnevnikServer\kopije`.
-* **Prilozi se čuvaju jednom** (ADR-033): fajl kopije (`.dump`) sadrži bazu bez sadržaja priloga, a
-  prilozi su u podfolderu `prilozi` (šifrovani, kao u bazi). Svaka nova kopija dodaje samo nove
-  priloge; uz kopiju je spisak njenih priloga (`….prilozi.json`). Prilog se briše iz foldera tek kad ga
-  nijedna sačuvana kopija više ne navodi. Kopija bez foldera `prilozi` **nije potpuna** – na spoljni
-  disk uvek prenesite ceo folder `kopije`.
+* **Jedna kopija = jedan fajl** `dnevnik-auto-DATUM-VREME.kopija` (ADR-034): u njemu je cela baza i
+  **samo prilozi dodati posle prethodne kopije** (šifrovani, kao u bazi). Stariji prilozi su u ranijim
+  kopijama – svaki prilog se čuva jednom. Kada se najstarija kopija briše, njeni prilozi koji su još
+  potrebni prelaze u najstariju preostalu kopiju (zato je ona najveća). Vraćanje koristi izabranu
+  kopiju i ranije kopije iz istog foldera – **na spoljni disk uvek prenesite ceo folder `kopije`**, i ne
+  brišite pojedinačne kopije ručno.
 * Zauzeće (baza, prilozi, kopije, slobodan disk): `dnevnik-server zauzece`.
 
 **Kopije na istom računaru ne štite od kvara diska, krađe ili ransomware-a.** Redovno (npr. nedeljno)
@@ -117,20 +121,20 @@ Linux:
 ```
 cd /opt/DnevnikServer
 sudo docker compose stop server kopije
-sudo docker compose run --rm server dnevnik-server vrati /podaci/kopije/<ime kopije>.dump
+sudo docker compose run --rm server dnevnik-server vrati /podaci/kopije/<ime kopije>.kopija
 sudo docker compose up -d
 ```
 Windows (PowerShell kao administrator):
 ```
 Stop-ScheduledTask 'Dnevnik reklamacija - server'; Stop-Process -Name dnevnik-server -Force
-dnevnik-server vrati C:\ProgramData\DnevnikServer\kopije\<ime kopije>.dump
+dnevnik-server vrati C:\ProgramData\DnevnikServer\kopije\<ime kopije>.kopija
 Start-ScheduledTask 'Dnevnik reklamacija - server'
 ```
 Komanda traži da upišete `VRATI`.
 
 **Novi računar (kvar starog ili prelazak na jači)**: instalirajte server po ovom uputstvu, zaustavite
 ga, vratite fajl ključa priloga i folder `sertifikati` iz sačuvane kopije na isto mesto, prenesite
-**ceo folder `kopije`** (sa podfolderom `prilozi`) u folder kopija novog servera, pa vratite kopiju
+**ceo folder `kopije`** (sve kopije – stariji prilozi su u ranijim) u folder kopija novog servera, pa vratite kopiju
 baze kao iznad. Vraćanje prvo proverava kontrolne zbirove kopije i svih njenih priloga; posle baze
 upisuje sadržaj priloga. Ako je ključ priloga izgubljen, podaci se vraćaju, ali prilozi ostaju nečitljivi.
 

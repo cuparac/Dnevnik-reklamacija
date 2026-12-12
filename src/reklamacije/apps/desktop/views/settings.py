@@ -19,7 +19,7 @@ from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_error, show_info
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
-from reklamacije.core.services.settings import SETTINGS
+from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SETTINGS
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 from reklamacije.infrastructure.remote.config import ServerConfig
@@ -234,7 +234,8 @@ class SettingsView(wx.Panel):
                                    for b in items])
         self.backup_note.SetLabel(_(
             f"Kopije su u: {self.state.backups.root}\nKopije su šifrovane; za vraćanje na drugom računaru potreban je "
-            "ključ za oporavak.\nRučne kopije se ne brišu automatski; čuva se poslednjih 10 automatskih."))
+            "ključ za oporavak.\nRučne kopije se ne brišu automatski; čuva se poslednjih "
+            f"{self.state.settings.get_int(AUTO_BACKUP_KEEP_KEY)} automatskih (Podešavanja → Opšte)."))
         self.backup_note.GetParent().Layout()
 
     def _selected_backup(self) -> BackupInfo | None:
@@ -396,11 +397,12 @@ class SettingsView(wx.Panel):
         return p
 
     def _load_usage(self) -> None:
-        from reklamacije.apps.desktop.presenters import fmt_size
-        from reklamacije.infrastructure.diagnostics import storage_usage
+        from reklamacije.apps.desktop.presenters import fmt_size, fmt_time_left
+        from reklamacije.infrastructure.diagnostics import days_until_full, local_growth, storage_usage
 
         with wx.BusyCursor():
             u = storage_usage(self.state.store.paths)
+            growth = local_growth(self.state.store, u)
         lines = [_(f"Baza (reklamacije, šifarnici): {fmt_size(u.database)}"),
                  _(f"Prilozi (fotografije, dokumenti): {fmt_size(u.attachments)}")]
         if u.documents:
@@ -410,6 +412,10 @@ class SettingsView(wx.Panel):
         else:
             lines.append(_(f"Rezervne kopije: {fmt_size(u.backups)}"))
         lines.append(_(f"Ukupno: {fmt_size(u.total)} – slobodno na disku: {fmt_size(u.free)}"))
+        if growth is not None:
+            lines.append(_(f"Rast (poslednja 3 meseca, sa kopijama): oko {fmt_size(int(growth * 30.4))} mesečno"))
+        lines.append(_("Disk bi se napunio za: ") + _(fmt_time_left(days_until_full(u.free, growth))) +
+                     (_(" (procena)") if growth is not None else ""))
         self.usage_text.SetLabel("\n".join(lines))
         self.usage_text.GetParent().Layout()
 

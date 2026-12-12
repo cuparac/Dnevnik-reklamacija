@@ -74,7 +74,8 @@ class BackupService:
         return {self.store.db_file.name: self.store.db_file, ATTACHMENTS_DB: self.store.attachments_file}
 
     # ------------------------------------------------------------------ pravljenje
-    def create(self, label: str = "rucno") -> BackupInfo:
+    def create(self, label: str = "rucno", keep: int = AUTO_KEEP) -> BackupInfo:
+        """Nova kopija; automatska (``auto``) briše najstarije automatske preko ``keep``."""
         if label not in LABELS:
             raise ValueError(label)
         key = self.store.key
@@ -98,7 +99,7 @@ class BackupService:
             raise
         log.info("Rezervna kopija napravljena: %s", folder.name)
         if label == "auto":
-            self._rotate("auto", AUTO_KEEP)
+            self._rotate("auto", max(1, keep))
         return self._info(folder)
 
     def _revision(self) -> str | None:

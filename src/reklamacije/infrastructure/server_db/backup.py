@@ -1,14 +1,17 @@
-"""Rezervne kopije baze servera (ADR-030): ``pg_dump`` / ``pg_restore`` (alati PostgreSQL-a).
+"""Rezervne kopije baze servera (ADR-030, ADR-034): ``pg_dump`` / ``pg_restore`` (alati PostgreSQL-a).
 
-* kopija baze je jedan fajl (``-Fc``) sa svim podacima firmi, ali **bez sadržaja priloga** (tabela
-  ``blob_chunks``). Prilozi se ne menjaju, pa se čuvaju jednom (ADR-033): folder ``prilozi`` pored kopija,
-  po jedan fajl za prilog (blokovi kakvi su u bazi – šifrovani, bez ključa priloga nečitljivi); kopija
-  dobija spisak svojih priloga (``….prilozi.json``) sa kontrolnim zbirovima. Svaka nova kopija upisuje
-  samo priloge kojih u folderu još nema; prilog se briše tek kada ga nijedna kopija više ne navodi;
-* kopija iz starije verzije (sa prilozima u fajlu, bez spiska) vraća se kao i ranije;
-* fajl se pravi pod privremenim imenom, proverava (``pg_restore --list``) i tek onda dobija pravo ime;
-  uz njega se upisuje SHA-256 (provera pre vraćanja);
-* dnevne (automatske) kopije: čuva se poslednjih ``AUTO_KEEP``; ručne se ne brišu;
+* **jedna kopija = jedan fajl** ``dnevnik-{auto|rucno}-DATUM-VREME.kopija`` (ZIP bez sažimanja):
+  ``baza.dump`` (``pg_dump -Fc`` bez sadržaja priloga – tabela ``blob_chunks``), ``opis.json`` (spisak
+  svih priloga koje ta kopija koristi, sa SHA-256 i veličinom) i ``prilozi/<id>`` – **samo prilozi
+  kojih nema ni u jednoj ranijoj kopiji** u folderu (blokovi kakvi su u bazi: šifrovani, bez ključa
+  priloga nečitljivi). Prilog se tako čuva jednom;
+* vraćanje koristi izabranu kopiju i ranije kopije iz istog foldera (u njima su stariji prilozi);
+* pri brisanju kopije prilozi koji su još potrebni prebacuju se u najstariju preostalu kopiju
+  (spajanje) – tek posle uspešnog upisa stara kopija se briše;
+* fajl se pravi pod privremenim imenom, proverava i tek onda dobija pravo ime; uz njega je SHA-256;
+* raspored automatskih kopija (na koliko dana, koliko se čuva) – ``raspored.json`` u folderu kopija;
+  ručne kopije se ne brišu same;
+* kopija iz starije verzije (``.dump``, sa prilozima u fajlu) vraća se kao i ranije;
 * lozinka baze ide alatima kroz promenljivu okruženja, ne kroz komandnu liniju (spisak procesa).
 """
 
@@ -21,18 +24,26 @@ import shutil
 import struct
 import subprocess
 import uuid
+import zipfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy.engine import make_url
 
 ENV_PG_BIN = "DNEVNIK_SERVER_PG_BIN"
-AUTO_KEEP = 14
-SUFFIX = ".dump"
-BLOBS_DIR = "prilozi"
-MANIFEST_SUFFIX = ".prilozi.json"
+AUTO_KEEP = 14            # podrazumevani broj automatskih kopija
+AUTO_DAYS = 1             # podrazumevano: kopija svaki dan
+SUFFIX = ".kopija"
+OLD_SUFFIX = ".dump"      # kopije pre ADR-034 (prilozi u fajlu baze)
+DUMP_ENTRY = "baza.dump"
+INDEX_ENTRY = "opis.json"
+BLOB_PREFIX = "prilozi/"
+SCHEDULE_FILE = "raspored.json"
+FORMAT = 2
 _MAGIC = b"DNEVNIK-PRILOG-1\n"
+DUE_MARGIN = timedelta(hours=2)  # dnevni zadatak ne kasni sat-dva – kopija je tada ipak na redu
 
 
 class BackupError(Exception):
@@ -47,6 +58,13 @@ class ServerBackup:
     size: int
 
 
+@dataclass(frozen=True)
+class Schedule:
+    days: int = AUTO_DAYS   # automatska kopija na svakih N dana
+    keep: int = AUTO_KEEP   # koliko automatskih kopija se čuva
+
+
+# ---------------------------------------------------------------------- alati PostgreSQL-a
 def _tool(name: str) -> str:
     folder = os.environ.get(ENV_PG_BIN, "").strip()
     exe = name + (".exe" if os.name == "nt" else "")
@@ -82,74 +100,6 @@ def _run(args: list[str], env: dict[str, str]) -> str:
     return r.stdout
 
 
-def _sha(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def _manifest_path(path: Path) -> Path:
-    return path.with_name(path.stem + MANIFEST_SUFFIX)
-
-
-def _blob_path(folder: Path, blob_id: str) -> Path:
-    return folder / BLOBS_DIR / blob_id[:2] / f"{blob_id}.prilog"
-
-
-def _sums(path: Path) -> dict[str, str]:
-    """Kontrolni zbirovi iz ``.sha256`` (kopija baze i spisak priloga)."""
-    sha_file = path.with_name(path.name + ".sha256")
-    if not sha_file.exists():
-        return {}
-    out = {}
-    for line in sha_file.read_text(encoding="ascii").splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            out[parts[1]] = parts[0]
-    if not out and sha_file.read_text(encoding="ascii").split():  # stari zapis: samo zbir
-        out[path.name] = sha_file.read_text(encoding="ascii").split()[0]
-    return out
-
-
-def read_manifest(path: Path) -> dict[str, dict[str, object]] | None:
-    """Spisak priloga kopije ``{id: {"sha256", "size"}}``; ``None`` – kopija iz starije verzije."""
-    m = _manifest_path(path)
-    if not m.exists():
-        return None
-    try:
-        data = json.loads(m.read_text(encoding="utf-8"))
-        return {str(uuid.UUID(k)): dict(v) for k, v in data["prilozi"].items()}  # samo ID-jevi (putanje)
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise BackupError("Spisak priloga kopije nije ispravan.") from exc
-
-
-def verify(path: Path, *, deep: bool = True) -> None:
-    """Kontrolni zbir (ako postoji), čitljivost kopije (sadržaj se izlista bez vraćanja) i prilozi.
-
-    ``deep`` – kontrolni zbir svakog priloga (pre vraćanja); inače samo postojanje i veličina."""
-    if not path.is_file() or path.stat().st_size == 0:
-        raise BackupError(f"Kopija ne postoji ili je prazna: {path}")
-    sums = _sums(path)
-    if path.name in sums and sums[path.name] != _sha(path):
-        raise BackupError("Kopija je izmenjena ili oštećena (kontrolni zbir se ne poklapa).")
-    m = _manifest_path(path)
-    if m.exists() and m.name in sums and sums[m.name] != _sha(m):
-        raise BackupError("Spisak priloga kopije je izmenjen ili oštećen (kontrolni zbir se ne poklapa).")
-    listing = _run([_tool("pg_restore"), "--list", str(path)], dict(os.environ))
-    if "TABLE DATA" not in listing or "complaints" not in listing:
-        raise BackupError("Kopija ne sadrži očekivane podatke.")
-    manifest = read_manifest(path)
-    for blob_id, info in (manifest or {}).items():
-        f = _blob_path(path.parent, blob_id)
-        if not f.is_file() or f.stat().st_size != info.get("size"):
-            raise BackupError(f"Nedostaje ili je oštećen prilog kopije: {f} – folder „{BLOBS_DIR}“ mora "
-                              "biti uz kopije (i na spoljnom disku).")
-        if deep and _sha(f) != info.get("sha256"):
-            raise BackupError(f"Prilog kopije je izmenjen ili oštećen (kontrolni zbir): {f}")
-
-
 def _engine(url: str):  # noqa: ANN202
     from sqlalchemy import create_engine
 
@@ -159,118 +109,41 @@ def _engine(url: str):  # noqa: ANN202
     return create_engine(u)
 
 
-def _export_blobs(url: str, folder: Path) -> dict[str, dict[str, object]]:
-    """Upiše priloge kojih u folderu još nema; vraća spisak svih priloga baze sa zbirovima."""
-    from sqlalchemy import text
-
-    known: dict[str, dict[str, object]] = {}
-    for b in list_backups(folder):  # zbirovi već upisanih priloga (bez ponovnog čitanja svega)
-        try:
-            known.update(read_manifest(b.path) or {})
-        except BackupError:
-            continue
-    out: dict[str, dict[str, object]] = {}
-    engine = _engine(url)
-    try:
-        with engine.connect() as c:
-            if c.execute(text("SELECT to_regclass('blob_chunks')")).scalar() is None:
-                return out  # šema još bez priloga (kopija pre prve migracije)
-            ids = [str(r[0]) for r in c.execute(text("SELECT id FROM blobs ORDER BY id"))]
-            for blob_id in ids:
-                f = _blob_path(folder, blob_id)
-                if f.is_file() and blob_id in known and known[blob_id].get("size") == f.stat().st_size:
-                    out[blob_id] = known[blob_id]
-                    continue
-                rows = c.execute(text("SELECT chunk_index, data FROM blob_chunks WHERE blob_id = :i "
-                                      "ORDER BY chunk_index"), {"i": blob_id}).all()
-                out[blob_id] = _write_blob(f, [(int(i), bytes(d)) for i, d in rows])
-    finally:
-        engine.dispose()
-    return out
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
-def _write_blob(f: Path, chunks: list[tuple[int, bytes]]) -> dict[str, object]:
-    f.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = f.with_name(f.name + ".u-izradi")
-    with tmp.open("wb") as out:
-        out.write(_MAGIC)
-        for index, data in chunks:
-            out.write(struct.pack(">II", index, len(data)))
-            out.write(data)
-        out.flush()
-        os.fsync(out.fileno())
+def _sha_file(path: Path) -> Path:
+    return path.with_name(path.name + ".sha256")
+
+
+def _write_sha(path: Path) -> None:
+    _sha_file(path).write_text(f"{_sha(path)}  {path.name}\n", encoding="ascii")
+
+
+def _check_sha(path: Path) -> None:
+    sf = _sha_file(path)
+    if sf.exists() and sf.read_text(encoding="ascii").split()[0] != _sha(path):
+        raise BackupError(f"Kopija je izmenjena ili oštećena (kontrolni zbir se ne poklapa): {path.name}")
+
+
+def _fsync_replace(tmp: Path, final: Path) -> None:
+    with tmp.open("rb") as f:
+        os.fsync(f.fileno())
     os.chmod(tmp, 0o600)
-    tmp.replace(f)
-    return {"sha256": _sha(f), "size": f.stat().st_size}
+    tmp.replace(final)
 
 
-def _read_blob(f: Path) -> list[tuple[int, bytes]]:
-    raw = f.read_bytes()
-    if not raw.startswith(_MAGIC):
-        raise BackupError(f"Prilog kopije nije ispravan: {f}")
-    out, i = [], len(_MAGIC)
-    while i < len(raw):
-        index, size = struct.unpack(">II", raw[i:i + 8])
-        out.append((index, raw[i + 8:i + 8 + size]))
-        i += 8 + size
-    return out
-
-
-def _import_blobs(url: str, path: Path, manifest: dict[str, dict[str, object]]) -> int:
-    """Posle vraćanja baze: sadržaj svakog priloga iz foldera priloga (jedna transakcija)."""
-    from sqlalchemy import text
-
-    engine = _engine(url)
-    n = 0
-    try:
-        with engine.begin() as c:
-            ids = [str(r[0]) for r in c.execute(text("SELECT id FROM blobs"))]
-            for blob_id in ids:
-                if blob_id not in manifest:
-                    raise BackupError(f"Kopija ne sadrži prilog {blob_id}.")
-                rows = [{"b": blob_id, "i": i, "d": d} for i, d in _read_blob(_blob_path(path.parent, blob_id))]
-                if rows:
-                    c.execute(text("INSERT INTO blob_chunks (blob_id, chunk_index, data) VALUES (:b, :i, :d)"), rows)
-                n += 1
-    finally:
-        engine.dispose()
-    return n
-
-
-def create(url: str, folder: Path, *, automatic: bool = False, now: datetime | None = None) -> ServerBackup:
-    now = now or datetime.now(UTC)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    kind = "auto" if automatic else "rucno"
-    final = folder / f"dnevnik-{kind}-{now.astimezone():%Y%m%d-%H%M%S}{SUFFIX}"
-    tmp = final.with_name(final.name + ".u-izradi")
-    target, env = _libpq(url)
-    manifest = _manifest_path(final)
-    try:
-        # sadržaj priloga se ne ponavlja u svakoj kopiji – ide u folder priloga (posle snimka baze, pa
-        # spisak obuhvata i priloge nastale u međuvremenu; pri vraćanju se uzimaju oni koje baza navodi)
-        _run([_tool("pg_dump"), "--format=custom", "--no-owner", "--exclude-table-data=blob_chunks",
-              "--file", str(tmp), "--dbname", target], env)
-        os.chmod(tmp, 0o600)
-        blobs = _export_blobs(url, folder)
-        manifest.write_text(json.dumps({"format": 1, "prilozi": blobs}, sort_keys=True), encoding="utf-8")
-        os.chmod(manifest, 0o600)
-        tmp.replace(final)
-        final.with_name(final.name + ".sha256").write_text(
-            f"{_sha(final)}  {final.name}\n{_sha(manifest)}  {manifest.name}\n", encoding="ascii")
-        verify(final, deep=False)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        if not final.exists():
-            manifest.unlink(missing_ok=True)
-        raise
-    if automatic:
-        prune(folder)
-    return ServerBackup(final, now, automatic, final.stat().st_size)
-
-
+# ---------------------------------------------------------------------- spisak kopija i raspored
 def list_backups(folder: Path) -> list[ServerBackup]:
+    """Kopije od najnovije (nove ``.kopija`` i stare ``.dump``)."""
     out = []
-    for p in folder.glob(f"dnevnik-*{SUFFIX}") if folder.is_dir() else []:
+    files = [*folder.glob(f"dnevnik-*{SUFFIX}"), *folder.glob(f"dnevnik-*{OLD_SUFFIX}")] if folder.is_dir() else []
+    for p in files:
         parts = p.stem.split("-")
         try:
             created = datetime.strptime(f"{parts[2]}{parts[3]}", "%Y%m%d%H%M%S").astimezone(UTC)
@@ -280,55 +153,298 @@ def list_backups(folder: Path) -> list[ServerBackup]:
     return sorted(out, key=lambda b: b.created, reverse=True)
 
 
-def prune(folder: Path, keep: int = AUTO_KEEP) -> int:
-    """Briše najstarije automatske kopije preko ``keep``; ručne kopije se ne brišu."""
+def load_schedule(folder: Path) -> Schedule:
+    try:
+        data = json.loads((folder / SCHEDULE_FILE).read_text(encoding="utf-8"))
+        return Schedule(days=int(data["svakih_dana"]), keep=int(data["cuvaj"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return Schedule()
+
+
+def save_schedule(folder: Path, days: int, keep: int) -> Schedule:
+    if not 1 <= days <= 90:
+        raise BackupError("Učestalost: od 1 do 90 dana.")
+    if not 1 <= keep <= 365:
+        raise BackupError("Broj automatskih kopija: od 1 do 365.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (folder / SCHEDULE_FILE).write_text(json.dumps({"svakih_dana": days, "cuvaj": keep}), encoding="utf-8")
+    return Schedule(days, keep)
+
+
+def next_due(folder: Path, schedule: Schedule) -> datetime | None:
+    """Kada je sledeća automatska kopija na redu; ``None`` – odmah (još nema automatske)."""
     autos = [b for b in list_backups(folder) if b.automatic]
-    for b in autos[keep:]:
-        b.path.unlink(missing_ok=True)
-        b.path.with_name(b.path.name + ".sha256").unlink(missing_ok=True)
-        _manifest_path(b.path).unlink(missing_ok=True)
-    prune_blobs(folder)
-    return max(0, len(autos) - keep)
+    if not autos:
+        return None
+    return autos[0].created + timedelta(days=schedule.days) - DUE_MARGIN
 
 
-def prune_blobs(folder: Path) -> int:
-    """Briše priloge koje nijedna preostala kopija ne navodi (prilog obrisan na serveru pre svih kopija).
+def backups_size(folder: Path) -> int:
+    """Kopije (fajlovi) i stari folder priloga iz ADR-033, ako postoji."""
+    total = sum(b.size for b in list_backups(folder))
+    old = folder / "prilozi"
+    if old.is_dir():
+        total += sum(f.stat().st_size for f in old.rglob("*") if f.is_file())
+    return total
 
-    Ako se spisak neke kopije ne može pročitati, ništa se ne briše."""
-    root = folder / BLOBS_DIR
-    if not root.is_dir():
-        return 0
-    used: set[str] = set()
-    for b in list_backups(folder):
+
+# ---------------------------------------------------------------------- sadržaj kopije
+def _index(path: Path) -> dict[str, Any]:
+    try:
+        with zipfile.ZipFile(path) as z:
+            data = json.loads(z.read(INDEX_ENTRY))
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+        raise BackupError(f"Kopija nije ispravna (opis): {path.name}") from exc
+    if data.get("format") != FORMAT:
+        raise BackupError(f"Format kopije nije podržan: {path.name}")
+    try:
+        data["prilozi"] = {str(uuid.UUID(k)): dict(v) for k, v in data["prilozi"].items()}
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise BackupError(f"Kopija nije ispravna (spisak priloga): {path.name}") from exc
+    return data
+
+
+def _held(path: Path) -> set[str]:
+    """Prilozi čiji je sadržaj u ovom fajlu."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return {n.removeprefix(BLOB_PREFIX) for n in z.namelist() if n.startswith(BLOB_PREFIX)}
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise BackupError(f"Kopija nije ispravna: {path.name}") from exc
+
+
+def _new_backups(folder: Path) -> list[ServerBackup]:
+    return [b for b in list_backups(folder) if b.path.suffix == SUFFIX]
+
+
+def _holders(folder: Path) -> dict[str, Path]:
+    """Prilog → fajl kopije u kojem je njegov sadržaj (najstariji, ako ga ima više)."""
+    out: dict[str, Path] = {}
+    for b in reversed(_new_backups(folder)):  # od najstarije
+        for blob_id in _held(b.path):
+            out.setdefault(blob_id, b.path)
+    return out
+
+
+def _pack(chunks: list[tuple[int, bytes]]) -> bytes:
+    parts = [_MAGIC]
+    for index, data in chunks:
+        parts.append(struct.pack(">II", index, len(data)))
+        parts.append(data)
+    return b"".join(parts)
+
+
+def _unpack(raw: bytes) -> list[tuple[int, bytes]]:
+    if not raw.startswith(_MAGIC):
+        raise BackupError("Prilog u kopiji nije ispravan.")
+    out, i = [], len(_MAGIC)
+    while i < len(raw):
+        index, size = struct.unpack(">II", raw[i:i + 8])
+        out.append((index, raw[i + 8:i + 8 + size]))
+        i += 8 + size
+    return out
+
+
+# ---------------------------------------------------------------------- pravljenje
+def create(url: str, folder: Path, *, automatic: bool = False, now: datetime | None = None,
+           keep: int | None = None) -> ServerBackup:
+    """Nova kopija: baza + prilozi kojih nema u ranijim kopijama. Automatska briše najstarije preko ``keep``."""
+    from sqlalchemy import text
+
+    now = now or datetime.now(UTC)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    kind = "auto" if automatic else "rucno"
+    final = folder / f"dnevnik-{kind}-{now.astimezone():%Y%m%d-%H%M%S}{SUFFIX}"
+    tmp = final.with_name(final.name + ".u-izradi")
+    dump = final.with_name(final.name + ".baza-u-izradi")
+    target, env = _libpq(url)
+    try:
+        _run([_tool("pg_dump"), "--format=custom", "--no-owner", "--exclude-table-data=blob_chunks",
+              "--file", str(dump), "--dbname", target], env)
+        known: dict[str, dict[str, Any]] = {}
+        for b in reversed(_new_backups(folder)):
+            known.update(_index(b.path)["prilozi"])
+        held = set(_holders(folder))
+        listed: dict[str, dict[str, Any]] = {}
+        engine = _engine(url)
         try:
-            used.update(read_manifest(b.path) or {})
-        except BackupError:
-            return 0
-    removed = 0
-    for f in root.glob("*/*.prilog"):
-        if f.stem not in used:
-            f.unlink(missing_ok=True)
-            removed += 1
-    return removed
+            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED, allowZip64=True) as z, engine.connect() as c:
+                z.write(dump, DUMP_ENTRY)
+                # posle snimka baze: spisak obuhvata i priloge nastale u međuvremenu (pri vraćanju se
+                # upisuju samo oni koje vraćena baza navodi)
+                if c.execute(text("SELECT to_regclass('blob_chunks')")).scalar() is not None:
+                    for (blob_id,) in c.execute(text("SELECT id FROM blobs ORDER BY id")).all():
+                        bid = str(blob_id)
+                        if bid in held and bid in known:
+                            listed[bid] = known[bid]
+                            continue
+                        rows = c.execute(text("SELECT chunk_index, data FROM blob_chunks WHERE blob_id = :i "
+                                              "ORDER BY chunk_index"), {"i": bid}).all()
+                        raw = _pack([(int(i), bytes(d)) for i, d in rows])
+                        z.writestr(BLOB_PREFIX + bid, raw)
+                        listed[bid] = {"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)}
+                z.writestr(INDEX_ENTRY, json.dumps({"format": FORMAT, "napravljena": now.isoformat(),
+                                                    "baza": {"sha256": _sha(dump)}, "prilozi": listed},
+                                                   sort_keys=True))
+        finally:
+            engine.dispose()
+        _fsync_replace(tmp, final)
+        _write_sha(final)
+        verify(final, deep=False)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    finally:
+        dump.unlink(missing_ok=True)
+    if automatic:
+        prune(folder, keep if keep is not None else load_schedule(folder).keep)
+    return ServerBackup(final, now, automatic, final.stat().st_size)
 
 
-def blobs_size(folder: Path) -> int:
-    root = folder / BLOBS_DIR
-    return sum(f.stat().st_size for f in root.glob("*/*.prilog")) if root.is_dir() else 0
+# ---------------------------------------------------------------------- provera
+def _extract_dump(path: Path) -> Path:
+    out = path.with_name(path.name + ".baza-provera")
+    try:
+        with zipfile.ZipFile(path) as z, z.open(DUMP_ENTRY) as src, out.open("wb") as dst:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+    except (OSError, KeyError, zipfile.BadZipFile) as exc:
+        out.unlink(missing_ok=True)
+        raise BackupError(f"Kopija nije ispravna (baza): {path.name}") from exc
+    os.chmod(out, 0o600)
+    return out
 
 
+def _list_dump(dump: Path) -> None:
+    listing = _run([_tool("pg_restore"), "--list", str(dump)], dict(os.environ))
+    if "TABLE DATA" not in listing or "complaints" not in listing:
+        raise BackupError("Kopija ne sadrži očekivane podatke.")
+
+
+def verify(path: Path, *, deep: bool = True) -> None:
+    """Kontrolni zbir, čitljivost baze (izlista se bez vraćanja) i da su svi prilozi kopije dostupni.
+
+    ``deep`` – i kontrolni zbirovi ranijih kopija koje sadrže njene priloge (pre vraćanja)."""
+    if not path.is_file() or path.stat().st_size == 0:
+        raise BackupError(f"Kopija ne postoji ili je prazna: {path}")
+    _check_sha(path)
+    if path.suffix == OLD_SUFFIX:
+        _list_dump(path)
+        return
+    index = _index(path)
+    dump = _extract_dump(path)
+    try:
+        if _sha(dump) != index["baza"]["sha256"]:
+            raise BackupError("Baza u kopiji je oštećena (kontrolni zbir).")
+        _list_dump(dump)
+    finally:
+        dump.unlink(missing_ok=True)
+    holders = _holders(path.parent)
+    missing = [b for b in index["prilozi"] if b not in holders]
+    if missing:
+        raise BackupError(f"Nedostaje {len(missing)} priloga ove kopije – ranije kopije moraju biti u istom "
+                          f"folderu ({path.parent}); na spoljni disk prenosite ceo folder kopija.")
+    if deep:
+        for f in {holders[b] for b in index["prilozi"]}:
+            _check_sha(f)
+
+
+# ---------------------------------------------------------------------- vraćanje
 def restore(url: str, path: Path) -> None:
-    """Zamenjuje sadržaj baze kopijom (u jednoj transakciji – greška ne ostavlja polovičnu bazu).
+    """Zamenjuje sadržaj baze kopijom (baza u jednoj transakciji, zatim prilozi u jednoj transakciji).
 
     Uloga ``dnevnik_app`` mora postojati (``dnevnik-server migriraj`` na novom serveru je pravi)."""
     verify(path)
-    manifest = read_manifest(path)
     target, env = _libpq(url)
-    _run([_tool("pg_restore"), "--clean", "--if-exists", "--no-owner", "--single-transaction",
-          "--exit-on-error", "--dbname", target, str(path)], env)
-    if manifest is not None:
-        try:
-            _import_blobs(url, path, manifest)
-        except (BackupError, OSError, struct.error) as exc:
-            raise BackupError(f"Baza je vraćena, ali sadržaj priloga nije ({exc}). Ponovite vraćanje iste "
-                              "kopije ili vratite kopiju stanja pre vraćanja.") from exc
+    args = [_tool("pg_restore"), "--clean", "--if-exists", "--no-owner", "--single-transaction",
+            "--exit-on-error", "--dbname", target]
+    if path.suffix == OLD_SUFFIX:
+        _run([*args, str(path)], env)
+        return
+    index = _index(path)
+    dump = _extract_dump(path)
+    try:
+        _run([*args, str(dump)], env)
+    finally:
+        dump.unlink(missing_ok=True)
+    try:
+        _import_blobs(url, path, index["prilozi"])
+    except (BackupError, OSError, KeyError, struct.error, zipfile.BadZipFile) as exc:
+        raise BackupError(f"Baza je vraćena, ali sadržaj priloga nije ({exc}). Ponovite vraćanje iste "
+                          "kopije ili vratite kopiju stanja pre vraćanja.") from exc
+
+
+def _import_blobs(url: str, path: Path, listed: dict[str, dict[str, Any]]) -> int:
+    from sqlalchemy import text
+
+    holders = _holders(path.parent)
+    opened: dict[Path, zipfile.ZipFile] = {}
+    engine = _engine(url)
+    n = 0
+    try:
+        with engine.begin() as c:
+            for (blob_id,) in c.execute(text("SELECT id FROM blobs")).all():
+                bid = str(blob_id)
+                if bid not in listed or bid not in holders:
+                    raise BackupError(f"kopija ne sadrži prilog {bid}")
+                holder = holders[bid]
+                if holder not in opened:
+                    opened[holder] = zipfile.ZipFile(holder)
+                raw = opened[holder].read(BLOB_PREFIX + bid)
+                if hashlib.sha256(raw).hexdigest() != listed[bid]["sha256"]:
+                    raise BackupError(f"prilog {bid} je oštećen (kontrolni zbir)")
+                rows = [{"b": bid, "i": i, "d": d} for i, d in _unpack(raw)]
+                if rows:
+                    c.execute(text("INSERT INTO blob_chunks (blob_id, chunk_index, data) VALUES (:b, :i, :d)"), rows)
+                n += 1
+    finally:
+        for z in opened.values():
+            z.close()
+        engine.dispose()
+    return n
+
+
+# ---------------------------------------------------------------------- brisanje starih (sa spajanjem)
+def prune(folder: Path, keep: int = AUTO_KEEP) -> int:
+    """Briše najstarije automatske kopije preko ``keep``; ručne kopije se ne brišu. Prilozi brisane
+    kopije koji su još potrebni prelaze u najstariju preostalu kopiju."""
+    autos = [b for b in list_backups(folder) if b.automatic]
+    old = sorted(autos[max(1, keep):], key=lambda x: x.created)  # od najstarije
+    for b in old:
+        remove(b.path)
+    return len(old)
+
+
+def remove(path: Path) -> None:
+    """Briše jednu kopiju; njene priloge koje druge kopije koriste prvo prebacuje (spajanje)."""
+    if path.suffix == SUFFIX:
+        others = [b for b in _new_backups(path.parent) if b.path != path]
+        needed: set[str] = set()
+        elsewhere: set[str] = set()
+        for o in others:
+            needed.update(_index(o.path)["prilozi"])
+            elsewhere.update(_held(o.path))
+        move = sorted((_held(path) & needed) - elsewhere)
+        if move:
+            oldest = min(others, key=lambda b: b.created).path
+            _merge_into(oldest, path, move)
+    path.unlink(missing_ok=True)
+    _sha_file(path).unlink(missing_ok=True)
+
+
+def _merge_into(target: Path, source: Path, blob_ids: list[str]) -> None:
+    """Novi fajl = ``target`` + prilozi iz ``source``; zamenjuje ``target`` tek kad je ceo upisan."""
+    _check_sha(target)
+    tmp = target.with_name(target.name + ".spajanje")
+    try:
+        with zipfile.ZipFile(target) as old, zipfile.ZipFile(source) as src, \
+                zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED, allowZip64=True) as new:
+            for info in old.infolist():
+                with old.open(info) as r, new.open(info.filename, "w", force_zip64=True) as w:
+                    shutil.copyfileobj(r, w, 1024 * 1024)
+            for bid in blob_ids:
+                new.writestr(BLOB_PREFIX + bid, src.read(BLOB_PREFIX + bid))
+        _fsync_replace(tmp, target)
+        _write_sha(target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise

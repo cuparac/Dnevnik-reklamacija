@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -71,3 +72,72 @@ def storage_usage(paths: AppPaths) -> StorageUsage:
                         backups=folder_size(paths.backups),
                         free=shutil.disk_usage(paths.root).free if paths.root.exists() else 0)
 
+
+# ---------------------------------------------------------------- procena rasta (ADR-033)
+GROWTH_WINDOW_DAYS = 90   # rast se računa iz poslednjih 90 dana
+MIN_HISTORY_DAYS = 14     # sa kraćom istorijom procena nije pouzdana
+
+
+def daily_growth(*, recent_items: int, total_items: int, data_bytes: int, recent_file_bytes: int,
+                 history_days: float, copies_factor: float = 0.0) -> float | None:
+    """Procena rasta u bajtovima dnevno; ``None`` ako ima premalo podataka.
+
+    Baza raste za prosečnu veličinu reklamacije po novoj reklamaciji, prilozi za stvarnu veličinu novih
+    priloga; ``copies_factor`` – koliko puta se to još čuva u rezervnim kopijama."""
+    if total_items <= 0 or history_days < MIN_HISTORY_DAYS:
+        return None
+    days = min(history_days, GROWTH_WINDOW_DAYS)
+    per_item = data_bytes / total_items
+    return (recent_items * per_item + recent_file_bytes) * (1 + max(0.0, copies_factor)) / days
+
+
+def days_until_full(free: int, per_day: float | None) -> float | None:
+    if per_day is None or per_day <= 0:
+        return None
+    return free / per_day
+
+
+def local_growth(store, usage: StorageUsage, now: datetime | None = None) -> float | None:  # noqa: ANN001
+    """Rast podataka na ovom računaru (lokalna baza ili kopija sa servera)."""
+    from sqlalchemy import func, select
+
+    from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument
+
+    now = now or datetime.now(UTC)
+    since = now - timedelta(days=GROWTH_WINDOW_DAYS)
+    with store.session() as s:
+        total = s.scalar(select(func.count()).select_from(Complaint)) or 0
+        first = s.scalar(select(func.min(Complaint.created_at)))
+        recent = s.scalar(select(func.count()).select_from(Complaint).where(Complaint.created_at >= since)) or 0
+        files = s.scalar(select(func.coalesce(func.sum(ComplaintDocument.size), 0))
+                         .where(ComplaintDocument.created_at >= since)) or 0
+    if first is None:
+        return None
+    first = first if first.tzinfo else first.replace(tzinfo=UTC)
+    stored = usage.database + usage.attachments
+    return daily_growth(recent_items=int(recent), total_items=int(total), data_bytes=usage.database,
+                        recent_file_bytes=int(files), history_days=(now - first).total_seconds() / 86400,
+                        copies_factor=usage.backups / stored if stored else 0.0)
+
+
+def fmt_time_left(days: float | None) -> str:
+    """Procena do punog diska: „oko 8 meseci“, „oko 3 godine“, „više od 20 godina“."""
+    if days is None:
+        return "još nema dovoljno podataka za procenu (potrebne su bar 2 nedelje rada)"
+    if days > 20 * 365:
+        return "više od 20 godina"
+    if days < 60:
+        return f"oko {max(1, round(days))} dana – OSLOBODITE PROSTOR ILI POVEĆAJTE DISK"
+    if days < 730:
+        n = round(days / 30.4)
+        return f"oko {n} " + _plural(n, "mesec", "meseca", "meseci")
+    n = round(days / 365)
+    return f"oko {n} " + _plural(n, "godinu", "godine", "godina")
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return few
+    return many

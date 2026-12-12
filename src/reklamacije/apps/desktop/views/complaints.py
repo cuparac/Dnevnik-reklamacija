@@ -10,7 +10,7 @@ import wx
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    deadline_state, fmt_datetime, fmt_deadline, parse_date, status_label,
+    deadline_state, fmt_datetime, fmt_deadline, other_years_text, parse_date, status_label, year_choices,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import Column, DateInput, StatCard, VirtualTable, button, run_action
@@ -62,6 +62,13 @@ class ComplaintsView(wx.Panel):
         s.Add(cards, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
 
         bar = wx.WrapSizer(wx.HORIZONTAL, 0)  # filteri prelaze u novi red na užem prozoru
+        # Godina broja reklamacije: numeracija kreće od 1 svake godine (podrazumevano – tekuća godina)
+        self.year = wx.Choice(self)
+        self._years: list[int | None] = []
+        self.filter.year = self._today().year
+        self.year.Bind(wx.EVT_CHOICE, lambda _e: self._year_changed())
+        bar.Add(wx.StaticText(self, label=_("Godina")), 0, wx.RIGHT | wx.BOTTOM | wx.ALIGN_CENTER_VERTICAL, 6)
+        bar.Add(self.year, 0, wx.RIGHT | wx.BOTTOM | wx.ALIGN_CENTER_VERTICAL, 12)
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Broj, kupac, artikal, šifra, serijski broj…"))
         self.search.ShowCancelButton(True)
@@ -82,6 +89,9 @@ class ComplaintsView(wx.Panel):
         s.Add(bar, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 18)
         self.preset_label = theme.muted(self, "")
         s.Add(self.preset_label, 0, wx.LEFT | wx.BOTTOM, 4)
+        self.other_years = wx.StaticText(self, label="")
+        self.other_years.SetForegroundColour(theme.colour(theme.ROW_OVERDUE_FG))
+        s.Add(self.other_years, 0, wx.LEFT | wx.BOTTOM, 18)
 
         self.table = VirtualTable(self, self._columns(Module.B2C), row_attr=self._row_attr, on_sort=self._sort)
         self.table.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._activate())
@@ -151,6 +161,8 @@ class ComplaintsView(wx.Panel):
             w.SetValue("")
         self.status.SetSelection(0)
         self.overdue.SetValue(False)
+        self.filter.year = self._today().year
+        self._fill_years()
         self._preset = {}
         self.preset_label.SetLabel("")
         self.apply_filters()  # i filter u memoriji (ne samo polja) – odmah se prikazuju sve reklamacije
@@ -170,6 +182,27 @@ class ComplaintsView(wx.Panel):
 
         if run_action(self, build):
             self.refresh_table()
+
+    def _year_changed(self) -> None:
+        i = self.year.GetSelection()
+        self.filter.year = self._years[i] if 0 <= i < len(self._years) else None
+        self.filter.page = 1
+        self.refresh_cards()
+        self.refresh_table()
+
+    def _fill_years(self) -> None:
+        """Godine sa reklamacijama (+ tekuća); izbor ostaje ako ta godina i dalje postoji."""
+        sel = self.state.selection
+        found: list[int] = []
+        if sel.business_entity_id is not None:
+            found = run_action(self, lambda: self.state.complaints.years(
+                self.state.user, sel.business_entity_id, sel.module)) or []  # type: ignore[arg-type]
+        years = year_choices(found, self._today().year)
+        if self.filter.year not in years:
+            self.filter.year = self._today().year
+        self._years = years
+        self.year.Set([_("Sve godine") if y is None else str(y) for y in years])
+        self.year.SetSelection(years.index(self.filter.year))
 
     def _sort(self, key: str) -> None:
         self.filter.sort = key
@@ -218,6 +251,7 @@ class ComplaintsView(wx.Panel):
         can_create = sel.business_entity_id is not None and self.state.can(
             Action.CREATE, business_entity_id=sel.business_entity_id, store_id=sel.store_id, module=sel.module)
         self.new_btn.Enable(can_create)
+        self._fill_years()
         self.refresh_cards()
         self.refresh_table()
         self.Layout()
@@ -228,11 +262,20 @@ class ComplaintsView(wx.Panel):
             for c in self.cards.values():
                 c.set(0)
             return
+        year = self.filter.year
         counts = run_action(self, lambda: self.state.complaints.dashboard(
-            self.state.user, sel.business_entity_id, sel.module, sel.store_id, soon_days=SOON_DAYS))  # type: ignore[arg-type]
+            self.state.user, sel.business_entity_id, sel.module, sel.store_id, soon_days=SOON_DAYS,  # type: ignore[arg-type]
+            year=year))
         for k, v in (counts or {}).items():
             if k in self.cards:
                 self.cards[k].set(v)
+        other = 0
+        if year is not None:
+            other = run_action(self, lambda: self.state.complaints.open_in_other_years(
+                self.state.user, sel.business_entity_id, sel.module, sel.store_id, year)) or 0  # type: ignore[arg-type]
+        self.other_years.SetLabel(other_years_text(other))
+        self.other_years.Show(bool(other))
+        self.Layout()
 
     def refresh_table(self) -> None:
         if self.state.selection.business_entity_id is None:

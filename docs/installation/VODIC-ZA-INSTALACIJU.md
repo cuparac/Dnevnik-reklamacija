@@ -158,7 +158,8 @@ Windows: PowerShell **kao administrator**. Linux: u `/opt/DnevnikServer` ispred 
 | Komanda | Šta radi |
 |---|---|
 | `dnevnik-server kod-prelaska` | kod za prelazak firme na server (traži nalog vlasnika platforme; važi 7 dana) |
-| `dnevnik-server kopija` | ručna rezervna kopija baze (prilozi idu jednom u folder `prilozi` pored kopija) |
+| `dnevnik-server kopija` | ručna rezervna kopija (jedan fajl: baza + prilozi dodati posle prethodne kopije) |
+| `dnevnik-server podesi-kopije --svakih-dana 7 --cuvaj 8` | raspored automatskih kopija (bez opcija – prikaže trenutni) |
 | `dnevnik-server zauzece` | zauzeće: baza, prilozi, rezervne kopije, slobodan disk |
 | `dnevnik-server sertifikat --otisak` | ponovo ispiše otisak sertifikata |
 

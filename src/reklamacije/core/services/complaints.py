@@ -142,6 +142,7 @@ class SearchFilter:
     module: Module | None = None
     store_id: uuid.UUID | None = None
     text: str = ""
+    year: int | None = None  # godina broja reklamacije (numeracija kreće od 1 svake godine)
     statuses: list[Status] = field(default_factory=list)
     received_from: date | None = None
     received_to: date | None = None
@@ -596,6 +597,8 @@ class ComplaintService(ServiceBase):
             q = q.where(Complaint.store_id == f.store_id)
         if f.statuses:
             q = q.where(Complaint.status.in_([st.value for st in f.statuses]))
+        if f.year is not None:
+            q = q.where(Complaint.number_year == f.year)
         if f.received_from:
             q = q.where(Complaint.received_at >= datetime.combine(f.received_from, datetime.min.time()))
         if f.received_to:
@@ -784,10 +787,27 @@ class ComplaintService(ServiceBase):
             audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.vracen",
                          object_type="complaint_item", object_id=row.id, details={"reklamacija": str(c.id)})
 
-    def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
-                  store_id: uuid.UUID | None = None, soon_days: int = 3) -> dict[str, int]:
+    def years(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module) -> list[int]:
+        """Godine u kojima postoje reklamacije (koje korisnik vidi), od najnovije."""
+        q = self._scoped(ctx, select(Complaint.number_year).distinct()).where(
+            Complaint.business_entity_id == business_entity_id, Complaint.module == module)
+        with self.store.session() as s:
+            return sorted({int(y) for y in s.scalars(q)}, reverse=True)
+
+    def open_in_other_years(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
+                            store_id: uuid.UUID | None, year: int) -> int:
+        """Otvorene reklamacije (nisu zatvorene ni stornirane) iz drugih godina – da se ne previde."""
+        open_ = [st for st in Status if st not in FINAL]
         base = SearchFilter(business_entity_id=business_entity_id, module=module, store_id=store_id,
-                            page_size=1)
+                            statuses=open_, page_size=1)
+        every = self.search(ctx, base)[1]
+        this = self.search(ctx, SearchFilter(**{**base.__dict__, "year": year}))[1]
+        return every - this
+
+    def dashboard(self, ctx: AuthContext, business_entity_id: uuid.UUID, module: Module,
+                  store_id: uuid.UUID | None = None, soon_days: int = 3, year: int | None = None) -> dict[str, int]:
+        base = SearchFilter(business_entity_id=business_entity_id, module=module, store_id=store_id,
+                            year=year, page_size=1)
         def count(**kw: Any) -> int:
             return self.search(ctx, SearchFilter(**{**base.__dict__, **kw}))[1]
         return {

@@ -26,8 +26,9 @@ Komande::
     dnevnik-server vlasnik           # jednom: nalog vlasnika platforme (lozinku kuca vlasnik)
     dnevnik-server kod-prelaska      # kod za prelazak firme sa lokalnog rada na server (7.5)
     dnevnik-server sertifikat --ime server.firma.rs --ime 192.168.1.10   # HTTPS (ADR-030)
-    dnevnik-server kopija | vrati <fajl>     # rezervne kopije baze (ADR-030, prilozi jednom – ADR-033)
+    dnevnik-server kopija | vrati <fajl>     # rezervne kopije (ADR-030; jedan fajl po kopiji – ADR-034)
     dnevnik-server zauzece           # zauzeće: baza, prilozi, kopije, slobodan disk
+    dnevnik-server podesi-kopije --svakih-dana 7 --cuvaj 8   # raspored automatskih kopija (ADR-034)
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
 
 Bez HTTPS sertifikata server sluša samo na ovom računaru (127.0.0.1) – za probe.
@@ -39,6 +40,7 @@ import argparse
 import getpass
 import os
 import sys
+from datetime import UTC, datetime
 
 from reklamacije.core.errors import DomainError
 
@@ -245,15 +247,42 @@ def _backup_folder():
 def cmd_backup(args: argparse.Namespace) -> int:
     from reklamacije.infrastructure.server_db import backup
 
+    folder = _backup_folder()
+    schedule = backup.load_schedule(folder)
+    if args.auto:  # zadatak se pokreće svaki dan; kopija se pravi kad je po rasporedu na redu
+        due = backup.next_due(folder, schedule)
+        if due is not None and datetime.now(UTC) < due:
+            print(f"Automatska kopija još nije na redu (na svakih {schedule.days} dana; sledeća posle "
+                  f"{due.astimezone():%d.%m.%Y %H:%M}).")
+            return 0
     try:
-        b = backup.create(_db_url(), _backup_folder(), automatic=args.auto)
+        b = backup.create(_db_url(), folder, automatic=args.auto, keep=schedule.keep)
     except backup.BackupError as exc:
         print(f"Rezervna kopija NIJE napravljena: {exc}")
         return 1
-    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({b.size / 1048576:.1f} MB; prilozi u folderu "
-          f"„{backup.BLOBS_DIR}“, ukupno {backup.blobs_size(b.path.parent) / 1048576:.1f} MB).\n"
-          f"Kopiju povremeno prenesite van ovog računara ZAJEDNO sa folderom „{backup.BLOBS_DIR}“; ključ priloga "
-          "čuvajte odvojeno od kopija.")
+    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({_mb(b.size)}; u njoj su baza i samo novi "
+          f"prilozi, stariji su u ranijim kopijama). Sve kopije: {_mb(backup.backups_size(folder))}.\n"
+          "Na spoljni disk povremeno prenesite CEO folder kopija; ključ priloga čuvajte odvojeno od kopija.")
+    return 0
+
+
+def cmd_schedule(args: argparse.Namespace) -> int:
+    """Raspored automatskih kopija (ADR-034): na koliko dana i koliko ih se čuva."""
+    from reklamacije.infrastructure.server_db import backup
+
+    folder = _backup_folder()
+    current = backup.load_schedule(folder)
+    if args.svakih_dana is None and args.cuvaj is None:
+        print(f"Automatska kopija: na svakih {current.days} dana; čuva se {current.keep} automatskih kopija "
+              f"(ručne se ne brišu same).")
+        return 0
+    try:
+        s = backup.save_schedule(folder, args.svakih_dana or current.days, args.cuvaj or current.keep)
+    except backup.BackupError as exc:
+        print(exc)
+        return 1
+    print(f"Sačuvano: automatska kopija na svakih {s.days} dana; čuva se {s.keep} automatskih kopija "
+          f"(pokriva oko {s.days * s.keep} dana unazad). Višak starih kopija se briše pri sledećoj kopiji.")
     return 0
 
 
@@ -280,18 +309,48 @@ def cmd_usage() -> int:
             has = c.execute(text("SELECT to_regclass('blob_chunks')")).scalar() is not None
             blobs = int(c.execute(text("SELECT pg_total_relation_size('blob_chunks')")).scalar() or 0) if has else 0
             n = int(c.execute(text("SELECT count(*) FROM complaints")).scalar() or 0)
+            since = "now() - interval '90 days'"
+            recent = int(c.execute(text(f"SELECT count(*) FROM complaints WHERE created_at >= {since}")).scalar() or 0)
+            first = c.execute(text("SELECT min(created_at) FROM complaints")).scalar()
+            new_files = int(c.execute(text(f"SELECT coalesce(sum(size), 0) FROM blobs WHERE created_at >= {since}"))
+                            .scalar() or 0) if has else 0
     finally:
         engine.dispose()
     folder = _backup_folder()
-    dumps = backup.list_backups(folder)
-    att = backup.blobs_size(folder)
+    copies = backup.list_backups(folder)
+    schedule = backup.load_schedule(folder)
     print(f"Baza servera: {_mb(db)} (od toga prilozi {_mb(blobs)}; reklamacija: {n})")
-    print(f"Rezervne kopije: {len(dumps)} kopija baze {_mb(sum(b.size for b in dumps))} + prilozi {_mb(att)} "
-          f"({folder})")
+    print(f"Rezervne kopije: {len(copies)} kopija, ukupno {_mb(backup.backups_size(folder))} ({folder}); "
+          f"raspored: na svakih {schedule.days} dana, čuva se {schedule.keep}")
     if folder.exists():
         free = shutil.disk_usage(folder)
         print(f"Disk sa kopijama: slobodno {_mb(free.free)} od {_mb(free.total)}")
+        print("Procena do punog diska: " + _estimate(free.free, db - blobs, blobs, n, recent, first, new_files,
+                                                         keep=schedule.keep, days=schedule.days))
     return 0
+
+
+def _estimate(free: int, data: int, blobs: int, total: int, recent: int, first, new_files: int,  # noqa: ANN001
+              keep: int, days: int = 1) -> str:
+    """Rast: baza + prilozi jednom u bazi i jednom u kopijama + ``keep`` kopija baze (pretpostavka:
+    baza i kopije na istom disku). ``days`` se ne koristi u rastu – broj kopija je ograničen."""
+    del days
+    from datetime import UTC, datetime
+
+    from reklamacije.infrastructure.diagnostics import daily_growth, days_until_full, fmt_time_left
+
+    if first is None:
+        return fmt_time_left(None)
+    first = first if first.tzinfo else first.replace(tzinfo=UTC)
+    days = (datetime.now(UTC) - first).total_seconds() / 86400
+    base = daily_growth(recent_items=recent, total_items=total, data_bytes=data, recent_file_bytes=0,
+                        history_days=days, copies_factor=keep)
+    files = daily_growth(recent_items=0, total_items=max(total, 1), data_bytes=0, recent_file_bytes=new_files,
+                         history_days=days, copies_factor=1)
+    per_day = None if base is None or files is None else base + files
+    if per_day is None:
+        return fmt_time_left(None)
+    return f"{fmt_time_left(days_until_full(free, per_day))} (rast oko {_mb(int(per_day * 30.4))} mesečno)"
 
 
 def cmd_restore(args: argparse.Namespace) -> int:
@@ -381,8 +440,12 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--firma", help="naziv u sertifikatu (npr. naziv firme ili platforme)")
     c.add_argument("--otisak", action="store_true", help="samo ispisuje otisak postojećeg sertifikata firme")
     k = sub.add_parser("kopija", help="rezervna kopija baze servera")
-    k.add_argument("--auto", action="store_true", help="dnevna kopija (čuva se poslednjih 14)")
+    k.add_argument("--auto", action="store_true",
+                   help="automatska kopija po rasporedu (podesi-kopije; podrazumevano svaki dan, čuva se 14)")
     sub.add_parser("zauzece", help="zauzeće prostora: baza, prilozi, rezervne kopije, slobodan disk")
+    r = sub.add_parser("podesi-kopije", help="raspored automatskih kopija (bez opcija – prikazuje trenutni)")
+    r.add_argument("--svakih-dana", type=int, help="automatska kopija na svakih N dana (1–90)")
+    r.add_argument("--cuvaj", type=int, help="koliko automatskih kopija se čuva (1–365)")
     v = sub.add_parser("vrati", help="vraća bazu iz rezervne kopije (zamenjuje trenutne podatke)")
     v.add_argument("fajl")
     s = sub.add_parser("pokreni", help="pokreće server")
@@ -409,6 +472,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_restore(args)
     if args.komanda == "zauzece":
         return cmd_usage()
+    if args.komanda == "podesi-kopije":
+        return cmd_schedule(args)
     if args.komanda == "kljuc-priloga":
         return cmd_new_key()
     if args.komanda == "migriraj":

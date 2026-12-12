@@ -149,7 +149,7 @@ $dnevno = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 
 Register-ScheduledTask -TaskName $zadatakKopija -Force -Principal $sistem -Settings $dnevno `
     -Trigger (New-ScheduledTaskTrigger -Daily -At '02:00') `
     -Action (New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$skripta`" -Vrsta kopija") `
-    -Description 'Dnevna rezervna kopija baze servera Dnevnika reklamacija (čuva se 14)' | Out-Null
+    -Description 'Rezervna kopija servera Dnevnika reklamacija po rasporedu (dnevnik-server podesi-kopije)' | Out-Null
 
 Start-ScheduledTask -TaskName $zadatakServer
 Write-Host 'Čekam da server proradi…'

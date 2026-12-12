@@ -17,6 +17,7 @@ from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import (
     ROLE_ACTIONS, ROLE_LABELS, Action, Role,
 )
+from reklamacije.infrastructure.diagnostics import fmt_time_left  # noqa: F401 – ponovni izvoz za ekrane
 
 
 def role_text(role: Role, actions: frozenset[Action] | None) -> str:
@@ -188,6 +189,20 @@ def fmt_money(value: Decimal | None) -> str:
         return ""
     q = f"{value:,.2f}"  # 1,234.50
     return q.replace(",", " ").replace(".", ",").replace(" ", ".") + " RSD"
+
+
+def year_choices(found: list[int], current: int) -> list[int | None]:
+    """Izbor godine: tekuća i godine sa reklamacijama (od najnovije), pa „Sve godine“ (None)."""
+    return [*sorted(set(found) | {current}, reverse=True), None]
+
+
+def other_years_text(n: int) -> str:
+    if n <= 0:
+        return ""
+    word = "otvorena reklamacija" if n % 10 == 1 and n % 100 != 11 else "otvorenih reklamacija"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        word = "otvorene reklamacije"
+    return f"Pažnja: u drugim godinama ima još {n} {word} – izaberite „Sve godine“ ili tu godinu."
 
 
 def fmt_size(n: int) -> str:

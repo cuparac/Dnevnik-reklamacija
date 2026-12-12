@@ -184,48 +184,75 @@ def test_backup_verify_and_restore(server_db, tmp_path, pg_bin):
         backup.restore(server_db.url, b.path)
 
 
-def test_backup_keeps_attachments_once(server_db, tmp_path, pg_bin):
-    """ADR-033: sadržaj priloga je u folderu „prilozi“ jednom, a ne u svakoj kopiji; vraćanje ga vraća."""
+def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_path, pg_bin):
+    """ADR-034: kopija = jedan fajl (baza + samo novi prilozi); brisanjem najstarije prilozi prelaze u
+    preostalu; vraćanje uzima priloge iz ranijih kopija u istom folderu."""
+    import zipfile
+
     att = server_db.system.attachments
     assert att is not None
     big = os.urandom(3 * 1024 * 1024 + 5)  # 4 bloka
     first, _sha, _n = att.put(big)
     folder = tmp_path / "kopije"
-    b1 = backup.create(server_db.url, folder, automatic=True)
-    files = sorted((folder / backup.BLOBS_DIR).glob("*/*.prilog"))
-    assert len(files) == 1 and files[0].stat().st_size > len(big)
-    assert b1.size < len(big) / 2  # kopija baze bez sadržaja priloga
-    assert str(first) in (backup.read_manifest(b1.path) or {})
-    # druga kopija: stari prilog se ne upisuje ponovo, novi da
-    mtime = files[0].stat().st_mtime_ns
+    t0 = datetime(2026, 12, 1, 2, 0, tzinfo=UTC)
+    b1 = backup.create(server_db.url, folder, automatic=True, now=t0, keep=14)
+    assert b1.path.suffix == ".kopija" and b1.size > len(big)
+    assert backup._held(b1.path) == {str(first)}  # noqa: SLF001
     second, _sha, _n = att.put(b"drugi prilog")
-    b2 = backup.create(server_db.url, folder, automatic=True, now=datetime.now(UTC) + timedelta(seconds=2))
-    assert files[0].stat().st_mtime_ns == mtime
-    assert len(list((folder / backup.BLOBS_DIR).glob("*/*.prilog"))) == 2
+    b2 = backup.create(server_db.url, folder, automatic=True, now=t0 + timedelta(days=1), keep=14)
+    assert backup._held(b2.path) == {str(second)} and b2.size < len(big) / 2  # noqa: SLF001
+    assert sorted(p.name for p in folder.iterdir() if not p.name.endswith(".sha256")) == sorted(
+        [b1.path.name, b2.path.name])  # bez foldera sa hiljadama fajlova
     backup.verify(b2.path)
-    # vraćanje prve kopije: drugog priloga nema, prvi je ceo i čitljiv
+    # brisanje najstarije (čuva se 1): prvi prilog prelazi u drugu kopiju, pa ona sama sve sadrži
+    assert backup.prune(folder, keep=1) == 1 and not b1.path.exists()
+    assert backup._held(b2.path) == {str(first), str(second)}  # noqa: SLF001
+    backup.verify(b2.path)
+    # vraćanje: prilog dodat posle kopije nestaje, ostali su celi
+    att.put(b"posle kopije")
     server_db.system.engine.dispose()
     server_db.data.engine.dispose()
-    backup.restore(server_db.url, b1.path)
-    assert att.get(first) == big and att.ids() == {first}
-    # oštećen prilog u folderu: provera pre vraćanja ga otkriva
-    f = backup._blob_path(folder, str(first))  # noqa: SLF001
-    raw = bytearray(f.read_bytes())
-    raw[-1] ^= 1
-    f.write_bytes(bytes(raw))
+    backup.restore(server_db.url, b2.path)
+    assert att.get(first) == big and att.get(second) == b"drugi prilog" and att.ids() == {first, second}
+    # treća kopija ne ponavlja priloge; bez ranije kopije u folderu nije potpuna
+    b3 = backup.create(server_db.url, folder, now=t0 + timedelta(days=2))
+    assert backup._held(b3.path) == set()  # noqa: SLF001
+    aside = tmp_path / "skloni"
+    aside.mkdir()
+    b2.path.rename(aside / b2.path.name)
+    with pytest.raises(backup.BackupError, match="Nedostaje 2 priloga"):
+        backup.verify(b3.path)
+    (aside / b2.path.name).rename(b2.path)
+    # izmenjen fajl se otkriva
+    with b2.path.open("r+b") as f:
+        f.seek(200)
+        f.write(b"\x00\x01\x02")
     with pytest.raises(backup.BackupError, match="kontrolni zbir"):
-        backup.verify(b2.path)
-    f.unlink()
-    with pytest.raises(backup.BackupError, match="Nedostaje"):
-        backup.verify(b2.path, deep=False)
-    # prilog koji nijedna kopija ne navodi se briše; navedeni ostaju
-    b1.path.unlink()
-    backup._manifest_path(b1.path).unlink()  # noqa: SLF001
-    orphan = backup._blob_path(folder, str(uuid.uuid4()))  # noqa: SLF001
-    orphan.parent.mkdir(parents=True, exist_ok=True)
-    orphan.write_bytes(b"x")
-    assert backup.prune_blobs(folder) == 1 and not orphan.exists()
-    assert backup._blob_path(folder, str(second)).exists()  # noqa: SLF001
+        backup.verify(b3.path)
+    with pytest.raises(backup.BackupError, match="kontrolni zbir"):
+        backup.restore(server_db.url, b3.path)
+    assert zipfile.is_zipfile(b3.path)
+
+
+def test_backup_schedule(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "kopije"
+    assert backup.load_schedule(folder) == backup.Schedule(1, 14)
+    assert backup.next_due(folder, backup.Schedule(7, 8)) is None  # nema kopija – odmah
+    with pytest.raises(backup.BackupError):
+        backup.save_schedule(folder, 0, 5)
+    s = backup.save_schedule(folder, 7, 8)
+    assert backup.load_schedule(folder) == s
+    now = datetime.now(UTC)
+    (folder / f"dnevnik-auto-{now.astimezone():%Y%m%d-%H%M%S}.kopija").write_bytes(b"x")
+    due = backup.next_due(folder, s)
+    assert due is not None and timedelta(days=6) < due - now < timedelta(days=7)
+    monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(folder))
+    monkeypatch.setenv("DNEVNIK_SERVER_BAZA", "postgresql://x@localhost/nema")
+    assert cli.main(["kopija", "--auto"]) == 0  # nije na redu – ne dira bazu
+    assert "još nije na redu" in capsys.readouterr().out
+    assert cli.main(["podesi-kopije"]) == 0 and "na svakih 7 dana; čuva se 8" in capsys.readouterr().out
+    assert cli.main(["podesi-kopije", "--cuvaj", "30"]) == 0
+    assert backup.load_schedule(folder) == backup.Schedule(7, 30)
 
 
 def test_usage_command(server_db, tmp_path, pg_bin, monkeypatch, capsys):
@@ -239,7 +266,8 @@ def test_usage_command(server_db, tmp_path, pg_bin, monkeypatch, capsys):
     assert cli.main(["zauzece"]) == 0
     out = capsys.readouterr().out
     assert "Baza servera:" in out and "reklamacija: 0" in out
-    assert "Rezervne kopije: 1 kopija baze" in out and "prilozi 2.0 MB" in out and "slobodno" in out
+    assert "Rezervne kopije: 1 kopija, ukupno 2." in out and "na svakih 1 dana" in out and "slobodno" in out
+    assert "Procena do punog diska: još nema dovoljno podataka" in out  # nema reklamacija
 
 
 def test_automatic_backups_keep_last_14(tmp_path):

@@ -97,6 +97,10 @@ prodavnice. U **Korisnici** dodajte radnike.
   „Sve prodavnice“; „Promeni firmu…“ ako radite za više firmi.
 - **Kontrolna tabla:** kartice Ukupno, Nove, U obradi, Prihvaćene, Odbijene, Istekao rok, Rok
   uskoro ističe i Završene – klik na karticu filtrira tabelu.
+- **Godina** (levo od pretrage): numeracija kreće od 1 svake godine, pa se biraju reklamacije jedne
+  godine (podrazumevano tekuća), ranije godine (npr. 2025) ili **Sve godine**. Kartice i tabela
+  prikazuju izabranu godinu. Ako u drugim godinama ima još otvorenih reklamacija, ispod filtera
+  piše upozorenje sa brojem – da se ne previde.
 - **Tabela reklamacija:** pretraga po broju, kupcu, artiklu, šifri i serijskom broju; filteri
   po statusu, datumu prijema i kupovine, „Samo istekli rokovi“; sortiranje klikom na kolonu;
   stranice po 100 redova (‹ Prethodna / Sledeća ›).
@@ -227,7 +231,9 @@ izvezite u **PDF** ili **Excel**. Izveštaje mogu da prave korisnici sa pravom i
 Podešavanja → **Rezervne kopije**.
 
 - **Automatska kopija** – podrazumevano na svakih 24 sata dok program radi (podešava se u
-  Podešavanjima; 0 = isključeno). Čuva se poslednjih 10 automatskih kopija.
+  Podešavanjima; 0 = isključeno). Čuva se poslednjih 10 automatskih kopija – broj se menja u
+  Podešavanja → Opšte → „Broj automatskih rezervnih kopija koje se čuvaju“ (manje kopija = manje
+  prostora, ali kraći period unazad).
 - **Napravi kopiju sada** – ručna kopija (ručne kopije se ne brišu automatski).
 - Program sam pravi kopiju i **pre svake nadogradnje baze** i pre vraćanja ili uvoza podataka.
 - **Proveri izabranu** – proverava kontrolne zbirove i ispravnost baze u kopiji.
@@ -320,7 +326,9 @@ rade sa istim podacima.
   reklamacija i reklamacija primljenih u poslednjih 6 meseci**. Stariji prilozi zatvorenih reklamacija
   otvaraju se sa servera kada zatrebaju; bez veze sa serverom program kaže da prilog nije preuzet.
 - **Zauzeće prostora**: Podešavanja → Program → „Zauzeće prostora na ovom računaru“ (baza, prilozi,
-  rezervne kopije, slobodno na disku). Zauzeće na serveru: komanda `dnevnik-server zauzece`.
+  rezervne kopije, slobodno na disku) i **procena za koliko bi se disk napunio** – iz rasta u
+  poslednja 3 meseca (nove reklamacije i prilozi, sa rezervnim kopijama); potrebne su bar 2 nedelje
+  rada. Zauzeće i procena na serveru: komanda `dnevnik-server zauzece`.
 - Rezervne kopije podataka u režimu servera pravi server (ne ovaj računar).
 
 ## 10. Kada nešto ne radi

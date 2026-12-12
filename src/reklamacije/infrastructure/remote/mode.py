@@ -28,7 +28,8 @@ from reklamacije.infrastructure.database.attachments import AttachmentError
 
 # Radnje pregleda koje rade i bez veze (iz lokalne kopije)
 READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
-    "complaints": {"dashboard", "deleted_items", "get", "open_attachment", "rows", "search"},
+    "complaints": {"dashboard", "deleted_items", "get", "open_attachment", "open_in_other_years", "rows", "search",
+                   "years"},
     "catalog": {"count_partners", "count_products", "get_partner", "search_partners", "search_products",
                 "suggest_products"},
     "org": {"document_style", "get_business_entity", "get_logo", "get_store", "list_business_entities",

@@ -577,3 +577,26 @@ godišnje sa fotografijama: ~13 GB priloga, ~190 GB kopija na serveru za godinu.
 - Lokalni režim (bez servera): rezervne kopije i dalje sadrže celu bazu priloga (SQLite kopija, 10
   automatskih) – A ih smanjuje; deljenje priloga među lokalnim kopijama nije urađeno.
 
+## ADR-034 Kopije servera: jedan fajl po kopiji, prilozi jednom (spajanje), raspored po izboru – P (12.12.2026, odobrio vlasnik)
+Zamenjuje deo B iz ADR-033 (folder `prilozi` sa fajlom po prilogu – hiljade fajlova; nije bio u izdanju).
+Vlasnik: „sve novo da se spoji u jedan fajl … da sam korisnik izabere koliko često“. Predlog odobren.
+- Kopija = `dnevnik-{auto|rucno}-DATUM-VREME.kopija` (ZIP bez sažimanja; prilozi su već šifrovani):
+  `baza.dump` (`pg_dump -Fc --exclude-table-data=blob_chunks`), `opis.json` (format 2, SHA-256 baze,
+  spisak svih priloga koje kopija koristi sa SHA-256 i veličinom) i `prilozi/<id>` samo za priloge
+  kojih nema ni u jednoj ranijoj kopiji. Uz fajl `.sha256`.
+- Vraćanje: provera (zbir fajla, zbir baze, `pg_restore --list`, svi prilozi dostupni u kopijama
+  istog foldera; pre vraćanja i zbirovi tih kopija), `pg_restore` u jednoj transakciji, pa upis blokova
+  za priloge koje vraćena baza navodi (jedna transakcija, zbir svakog priloga).
+- Brisanje (raspored ili `remove`): prilozi brisane kopije koje druge kopije navode, a nemaju ih u svom
+  fajlu, upisuju se u **najstariju preostalu kopiju** (novi fajl pod privremenim imenom, fsync, zamena,
+  novi `.sha256`) – tek onda se stara briše. Prekid ne gubi ništa (prilog je najviše dvaput).
+- Raspored: `kopije/raspored.json` (`dnevnik-server podesi-kopije --svakih-dana N --cuvaj M`;
+  podrazumevano 1 dan / 14). Docker i Planer zadataka i dalje pokreću `kopija --auto` dnevno; kopija se
+  pravi kad je na redu (rezerva 2 h). Lokalni režim: podešavanje firme „Broj automatskih rezervnih
+  kopija“ (1–100, podrazumevano 10).
+- Stare kopije `.dump` (ADR-030, prilozi u fajlu) vraćaju se kao ranije; format iz ADR-033 B (`.dump` +
+  `.prilozi.json` + folder `prilozi`) više nije podržan – postojao je samo u commit-u 5ee58e5 (isti dan,
+  bez izdanja).
+- Cena: najstarija kopija je velika (svi stari prilozi), ostale male; ručno brisanje pojedinačnih
+  fajlova ili kopiranje samo jedne kopije na spoljni disk – kopija nije potpuna (provera to kaže).
+

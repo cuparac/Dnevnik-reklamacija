@@ -64,6 +64,14 @@ def test_auto_rotation_keeps_manual(world):
     assert manual.folder.exists()
 
 
+def test_auto_rotation_uses_chosen_count(world):
+    """ADR-034: broj automatskih kopija bira administrator (podešavanje), ne fiksno 10."""
+    bs = BackupService(world.store)
+    for _ in range(4):
+        bs.create("auto", keep=2)
+    assert [b.label for b in bs.list()].count("auto") == 2
+
+
 def test_restore_moves_current_files_aside(world):
     store = world.store
     b2c(world)

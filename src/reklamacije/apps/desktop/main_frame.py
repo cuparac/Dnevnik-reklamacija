@@ -28,7 +28,7 @@ from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error, sh
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
-from reklamacije.core.services.settings import AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
+from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
 from reklamacije.infrastructure.diagnostics import disk_status
 from reklamacije.infrastructure.remote.config import ServerConfig
 
@@ -49,7 +49,7 @@ def run_auto_backup_if_due(state: AppState) -> bool:
                 return False
         except ValueError:
             pass
-    state.backups.create("auto")
+    state.backups.create("auto", keep=state.settings.get_int(AUTO_BACKUP_KEEP_KEY))
     state.settings.set_system_text(LAST_AUTO_BACKUP_KEY, now.isoformat())
     return True
 

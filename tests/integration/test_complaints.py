@@ -414,3 +414,25 @@ def test_deleted_items_list_and_admin_restore(world):
     with pytest.raises(NotFound):
         svc.restore_item(world.admin, r.complaint_id, wrong.id)
     assert AuditService(world.store).verify_chain() == []
+
+
+def test_year_filter_and_other_years_warning(world):
+    """Izbor godine: spisak i kartice po godini broja; otvorene iz drugih godina se posebno javljaju."""
+    from reklamacije.core.complaints.enums import Module
+
+    svc = world.svc["complaints"]
+    old = b2c(world, received=datetime(2025, 11, 3, 9), purchase_date=date(2025, 10, 1))
+    old_closed = b2c(world, received=datetime(2025, 6, 3, 9), purchase_date=date(2025, 5, 1))
+    svc.change_status(world.admin, old_closed.complaint_id, Status.STORNIRANA, "Greška u unosu.")
+    new = b2c(world)
+    assert svc.years(world.admin, world.entity, Module.B2C) == [2026, 2025]
+    f = SearchFilter(year=2026)
+    assert [c.id for c in svc.search(world.admin, f)[0]] == [new.complaint_id]
+    assert svc.search(world.admin, SearchFilter(year=2025))[1] == 2
+    assert svc.search(world.admin, SearchFilter())[1] == 3
+    cards = svc.dashboard(world.admin, world.entity, Module.B2C, year=2026)
+    assert cards["ukupno"] == 1 and svc.dashboard(world.admin, world.entity, Module.B2C)["ukupno"] == 3
+    # u 2026: jedna otvorena iz 2025 (stornirana se ne računa); u 2025: jedna iz 2026
+    assert svc.open_in_other_years(world.admin, world.entity, Module.B2C, None, 2026) == 1
+    assert svc.open_in_other_years(world.admin, world.entity, Module.B2C, None, 2025) == 1
+    assert old.complaint_id
