@@ -515,8 +515,10 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 
 ## Izbor godine i procena do punog diska (12.12.2026)
 
-- Kontrolna tabla: izbor **Godina** (godina broja reklamacije; tekuća, godine sa reklamacijama, „Sve
-  godine“); kartice i tabela po izabranoj godini; upozorenje ako u drugim godinama ima otvorenih
+- Kontrolna tabla: izbor **Godina** (godina broja reklamacije; samo godine u kojima ima reklamacija i
+  „Sve godine“; sama prati najnoviju dok korisnik ne izabere drugu – provereno u prozoru: nova 2027 se
+  izabere sama, izbor korisnika ostaje i kad se pojavi 2028, „Poništi“ vraća najnoviju, bez reklamacija
+  samo „Sve godine“); kartice i tabela po izabranoj godini; upozorenje ako u drugim godinama ima otvorenih
   reklamacija (nisu zatvorene ni stornirane). Servis: `SearchFilter.year`, `years`, `open_in_other_years`,
   `dashboard(year=…)`; rade i bez veze sa serverom (lokalna kopija).
 - Zauzeće: procena do punog diska iz rasta u poslednjih 90 dana (nove reklamacije × prosečna veličina u

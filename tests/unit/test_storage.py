@@ -29,8 +29,9 @@ def test_storage_usage_splits_database_attachments_backups(tmp_path):
 def test_year_choices_and_warning():
     from reklamacije.apps.desktop.presenters import other_years_text, year_choices
 
-    assert year_choices([2025, 2024], 2026) == [2026, 2025, 2024, None]
-    assert year_choices([], 2026) == [2026, None]
+    assert year_choices([2025, 2026, 2024]) == [2026, 2025, 2024, None]
+    assert year_choices([2025]) == [2025, None]  # nova godina bez reklamacija se ne prikazuje
+    assert year_choices([]) == [None]
     assert other_years_text(0) == ""
     assert "1 otvorena reklamacija" in other_years_text(1)
     assert "3 otvorene reklamacije" in other_years_text(3)

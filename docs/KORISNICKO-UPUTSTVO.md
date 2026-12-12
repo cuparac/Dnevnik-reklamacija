@@ -98,8 +98,10 @@ prodavnice. U **Korisnici** dodajte radnike.
 - **Kontrolna tabla:** kartice Ukupno, Nove, U obradi, Prihvaćene, Odbijene, Istekao rok, Rok
   uskoro ističe i Završene – klik na karticu filtrira tabelu.
 - **Godina** (levo od pretrage): numeracija kreće od 1 svake godine, pa se biraju reklamacije jedne
-  godine (podrazumevano tekuća), ranije godine (npr. 2025) ili **Sve godine**. Kartice i tabela
-  prikazuju izabranu godinu. Ako u drugim godinama ima još otvorenih reklamacija, ispod filtera
+  godine, ranije godine (npr. 2025) ili **Sve godine**. U izboru su **samo godine u kojima ima
+  reklamacija** – nova godina se pojavi sama sa prvom reklamacijom u njoj. Program sam prikazuje
+  najnoviju godinu (i prelazi na novu kad se pojavi); kad izaberete drugu godinu, ona ostaje izabrana
+  do „Poništi“. Kartice i tabela prikazuju izabranu godinu. Ako u drugim godinama ima još otvorenih reklamacija, ispod filtera
   piše upozorenje sa brojem – da se ne previde.
 - **Tabela reklamacija:** pretraga po broju, kupcu, artiklu, šifri i serijskom broju; filteri
   po statusu, datumu prijema i kupovine, „Samo istekli rokovi“; sortiranje klikom na kolonu;

@@ -191,9 +191,11 @@ def fmt_money(value: Decimal | None) -> str:
     return q.replace(",", " ").replace(".", ",").replace(" ", ".") + " RSD"
 
 
-def year_choices(found: list[int], current: int) -> list[int | None]:
-    """Izbor godine: tekuća i godine sa reklamacijama (od najnovije), pa „Sve godine“ (None)."""
-    return [*sorted(set(found) | {current}, reverse=True), None]
+def year_choices(found: list[int]) -> list[int | None]:
+    """Izbor godine: samo godine u kojima ima reklamacija (od najnovije), pa „Sve godine“ (None).
+
+    Bez ijedne reklamacije – samo „Sve godine“; nova godina se pojavi sa prvom reklamacijom u njoj."""
+    return [*sorted(set(found), reverse=True), None]
 
 
 def other_years_text(n: int) -> str:

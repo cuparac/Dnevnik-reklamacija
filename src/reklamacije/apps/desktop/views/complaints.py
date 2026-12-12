@@ -62,10 +62,12 @@ class ComplaintsView(wx.Panel):
         s.Add(cards, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
 
         bar = wx.WrapSizer(wx.HORIZONTAL, 0)  # filteri prelaze u novi red na užem prozoru
-        # Godina broja reklamacije: numeracija kreće od 1 svake godine (podrazumevano – tekuća godina)
+        # Godina broja reklamacije: numeracija kreće od 1 svake godine. U izboru su samo godine u kojima
+        # ima reklamacija; dok korisnik sam ne izabere drugu, prikazuje se najnovija (prati nove godine).
         self.year = wx.Choice(self)
         self._years: list[int | None] = []
-        self.filter.year = self._today().year
+        self._year_auto = True
+        self.filter.year = None
         self.year.Bind(wx.EVT_CHOICE, lambda _e: self._year_changed())
         bar.Add(wx.StaticText(self, label=_("Godina")), 0, wx.RIGHT | wx.BOTTOM | wx.ALIGN_CENTER_VERTICAL, 6)
         bar.Add(self.year, 0, wx.RIGHT | wx.BOTTOM | wx.ALIGN_CENTER_VERTICAL, 12)
@@ -161,7 +163,7 @@ class ComplaintsView(wx.Panel):
             w.SetValue("")
         self.status.SetSelection(0)
         self.overdue.SetValue(False)
-        self.filter.year = self._today().year
+        self._year_auto = True
         self._fill_years()
         self._preset = {}
         self.preset_label.SetLabel("")
@@ -186,20 +188,23 @@ class ComplaintsView(wx.Panel):
     def _year_changed(self) -> None:
         i = self.year.GetSelection()
         self.filter.year = self._years[i] if 0 <= i < len(self._years) else None
+        self._year_auto = i == 0 and self.filter.year is not None  # najnovija – prati i sledeće godine
         self.filter.page = 1
         self.refresh_cards()
         self.refresh_table()
 
     def _fill_years(self) -> None:
-        """Godine sa reklamacijama (+ tekuća); izbor ostaje ako ta godina i dalje postoji."""
+        """Godine u kojima ima reklamacija (od najnovije) i „Sve godine“. Najnovija je izabrana sama, dok
+        korisnik ne izabere drugu; izabrana ostaje dok u njoj ima reklamacija."""
         sel = self.state.selection
         found: list[int] = []
         if sel.business_entity_id is not None:
             found = run_action(self, lambda: self.state.complaints.years(
                 self.state.user, sel.business_entity_id, sel.module)) or []  # type: ignore[arg-type]
-        years = year_choices(found, self._today().year)
-        if self.filter.year not in years:
-            self.filter.year = self._today().year
+        years = year_choices(found)
+        if self._year_auto or self.filter.year not in years:
+            self.filter.year = years[0]
+            self._year_auto = True
         self._years = years
         self.year.Set([_("Sve godine") if y is None else str(y) for y in years])
         self.year.SetSelection(years.index(self.filter.year))
