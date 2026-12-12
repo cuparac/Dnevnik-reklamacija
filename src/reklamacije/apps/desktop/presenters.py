@@ -112,7 +112,62 @@ def auto_date(text: str, growing: bool = True) -> str:
     return out
 
 
+def digits_date_candidates(digits: str) -> list[date]:
+    """Svi ispravni datumi koje mogu značiti same cifre: dan i mesec po 1–2 cifre, godina 2 ili 4
+    (``7125`` → 7.1.25; ``11125`` → 1.11.25 i 11.1.25)."""
+    found: set[date] = set()
+    for dl in (1, 2):
+        for ml in (1, 2):
+            yl = len(digits) - dl - ml
+            if yl not in (2, 4):
+                continue
+            d, m, y = int(digits[:dl]), int(digits[dl:dl + ml]), int(digits[dl + ml:])
+            year = 2000 + y if yl == 2 else y
+            if not 1900 <= year <= 2099:
+                continue
+            try:
+                found.add(date(year, m, d))
+            except ValueError:
+                continue
+    return sorted(found)
+
+
+def _parse_digits(digits: str, field: str) -> date | None:
+    options = digits_date_candidates(digits)
+    if len(options) == 1:
+        return options[0]
+    if len(options) > 1:
+        raise ValidationError(f"{field}: „{digits}“ može biti {' ili '.join(fmt_date(o) for o in options)} – "
+                              "unesite datum sa tačkama (npr. 1.11.25).")
+    return None
+
+
 def parse_date(text: str, field: str = "Datum", required: bool = True) -> date | None:
+    try:
+        return _parse_date(text, field, required)
+    except ValidationError:
+        raw = text.strip()
+        if raw.isdigit():  # same cifre koje tačke dodate pri kucanju ne objašnjavaju (7125 → 07.01.2025)
+            found = _parse_digits(raw, field)
+            if found is not None:
+                return found
+        raise
+
+
+def resolve_date_input(shown: str, typed: str) -> str:
+    """Polje za datum pri napuštanju/čuvanju: prikaz sa tačkama dodatim pri kucanju, ili – ako on nije
+    ispravan datum – ono što je korisnik stvarno otkucao (samo cifre, npr. ``7125`` → 07.01.2025).
+    Neispravno ostaje kakvo jeste (greška se javlja pri čuvanju)."""
+    for candidate in (shown, typed):
+        try:
+            d = parse_date(candidate, required=False)
+        except ValidationError:
+            continue
+        return fmt_date(d)
+    return shown
+
+
+def _parse_date(text: str, field: str, required: bool) -> date | None:
     t = auto_date(text.strip(), growing=False).rstrip(".")
     if not t:
         if required:
@@ -125,9 +180,12 @@ def parse_date(text: str, field: str = "Datum", required: bool = True) -> date |
     elif len(year) != 4:
         raise ValidationError(f"{field}: datum mora biti u obliku DD.MM.GGGG (npr. 07.12.2026).")
     try:
-        return datetime.strptime(t, "%d.%m.%Y").date()
+        d = datetime.strptime(t, "%d.%m.%Y").date()
     except ValueError:
         raise ValidationError(f"{field}: datum mora biti u obliku DD.MM.GGGG (npr. 07.12.2026).") from None
+    if not 1900 <= d.year <= 2099:  # greška u kucanju (npr. 12.03.4567)
+        raise ValidationError(f"{field}: proverite godinu ({d.year}).")
+    return d
 
 
 def normalize_date(text: str) -> str:

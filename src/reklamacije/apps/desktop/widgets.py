@@ -199,6 +199,7 @@ class DateInput(wx.Panel):
         self.text.Bind(wx.EVT_TEXT, self._on_text)
         self.text.Bind(wx.EVT_KILL_FOCUS, self._on_leave)
         self._last = value
+        self._typed = value  # šta je korisnik otkucao (bez tačaka dodatih pri kucanju)
         btn = wx.Button(self, label="📅", size=wx.Size(34, -1), style=wx.BU_EXACTFIT)
         btn.SetToolTip(_("Izaberite datum iz kalendara"))
         btn.Bind(wx.EVT_BUTTON, self._pick)
@@ -208,19 +209,24 @@ class DateInput(wx.Panel):
         self.SetSizer(s)
 
     def _on_leave(self, evt: wx.FocusEvent) -> None:
-        from reklamacije.apps.desktop.presenters import normalize_date
-
         raw = self.text.GetValue()
-        fixed = normalize_date(raw)
+        fixed = self.GetValue()
         if fixed != raw:
             self.text.ChangeValue(fixed)
-            self._last = fixed
+            self._last = self._typed = fixed
         evt.Skip()
 
     def _on_text(self, evt: wx.CommandEvent) -> None:
         from reklamacije.apps.desktop.presenters import auto_date
 
         raw = self.text.GetValue()
+        if len(raw) > len(self._last) and raw.startswith(self._last):
+            self._typed += raw[len(self._last):]  # kucanje na kraju
+        elif self._last.startswith(raw) and self._typed.isdigit():  # brisanje sa kraja
+            removed = sum(c.isdigit() for c in self._last) - sum(c.isdigit() for c in raw)
+            self._typed = self._typed[:max(0, len(self._typed) - removed)]
+        else:
+            self._typed = raw  # izmena u sredini, nalepljen tekst
         fixed = auto_date(raw, growing=len(raw) > len(self._last))
         if fixed != raw:
             self.text.ChangeValue(fixed)
@@ -242,10 +248,13 @@ class DateInput(wx.Panel):
         self.text.SetFocus()
 
     def GetValue(self) -> str:  # noqa: N802 – isto ime kao wx.TextCtrl
-        return self.text.GetValue()
+        """Datum u punom obliku (i kad se „Sačuvaj“ pritisne bez napuštanja polja)."""
+        from reklamacije.apps.desktop.presenters import resolve_date_input
+
+        return resolve_date_input(self.text.GetValue(), self._typed)
 
     def SetValue(self, value: str) -> None:  # noqa: N802
-        self._last = value
+        self._last = self._typed = value
         self.text.SetValue(value)
 
     def ChangeValue(self, value: str) -> None:  # noqa: N802

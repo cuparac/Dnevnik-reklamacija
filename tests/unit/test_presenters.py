@@ -136,3 +136,27 @@ def test_short_digit_dates_recognized_and_padded():
         assert parse_date(typed) == date(2026, 12, 7), typed
         assert normalize_date(typed) == "07.12.2026", typed
     assert normalize_date("") == "" and normalize_date("31.02.2026") == "31.02.2026"  # neispravno ostaje vidljivo
+
+
+def test_digits_only_dates_resolved_like_typed():
+    """Vlasnik: 7125 → 07.01.2025 (tačke dodate pri kucanju bi dale 07.12.5)."""
+    from reklamacije.apps.desktop.presenters import auto_date, digits_date_candidates, resolve_date_input
+
+    assert auto_date("7125") == "07.12.5"  # pri kucanju se još ne zna da je 12 deo godine
+    cases = {"7125": date(2025, 1, 7), "1225": date(2025, 2, 1), "12125": date(2025, 1, 12),
+             "112025": date(2025, 1, 1), "7126": date(2026, 1, 7), "07125": date(2025, 1, 7),
+             "3132025": date(2025, 3, 31), "71226": date(2026, 12, 7), "07012025": date(2025, 1, 7)}
+    for typed, expected in cases.items():
+        assert parse_date(typed) == expected, typed
+        assert resolve_date_input(auto_date(typed), typed) == fmt_date(expected), typed
+    assert parse_date("1122026") == date(2026, 2, 11)  # prikaz 11.02.2026 je ispravan i ostaje
+    assert digits_date_candidates("11125") == [date(2025, 1, 11), date(2025, 11, 1)]
+    with pytest.raises(ValidationError, match="11.01.2025 ili 01.11.2025|01.11.2025 ili 11.01.2025"):
+        parse_date("11125")
+    assert parse_date("3122") == date(2022, 1, 3)
+    for bad in ("715", "3", "123456789", "3022"):  # 30.2. ne postoji
+        with pytest.raises(ValidationError):
+            parse_date(bad)
+    assert resolve_date_input(auto_date("11125"), "11125") == auto_date("11125")  # ostaje da se ispravi
+    assert resolve_date_input("7.1.25", "7.1.25") == "07.01.2025"
+
