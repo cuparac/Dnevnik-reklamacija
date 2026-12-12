@@ -459,9 +459,8 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 | 40 zahteva (liste i pretrage) sa dva računara istovremeno | 1,75 s ukupno |
 
 ### Napomene
-- Prva sinhronizacija je jednom po računaru (i posle opoziva/ponovnog povezivanja); program za to
-  vreme prikazuje samo „Preuzimanje podataka sa servera…“ bez napretka – na 50.000 reklamacija oko
-  2 minuta. Moguće poboljšanje: prikaz napretka.
+- Prva sinhronizacija je jednom po računaru (i posle opoziva/ponovnog povezivanja) – na 50.000
+  reklamacija oko 2 minuta. Od 12.12.2026 prikazuje napredak (vidi niže).
 - Prodavac dobija samo svoju prodavnicu, ali server pri tome prolazi kroz ceo dnevnik izmena firme
   (zato 40 s za šestinu podataka).
 - Nije mereno: pravi HTTPS i mreža između računara, server na Windows-u/Linux-u, sporiji disk.
@@ -481,3 +480,36 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Napomena: program i server moraju biti iz iste izrade (stariji program ne čita nova polja prava sa
   novijeg servera). Pri izdanju v1.0.0 podići `MIN_CLIENT_VERSION` na 1.0.0, da probne verzije pre v1
   same traže nadogradnju.
+
+## Napredak sinhronizacije (12.12.2026)
+
+- Server uz svaki deo izmena šalje i poslednju izmenu firme (`poslednji`, pod RLS-om); program iz toga
+  računa procenat. Stariji server polje ne šalje – tada se prikazuje neodređen napredak.
+- Prva sinhronizacija: prozor „Prva sinhronizacija“ (korak 1 – podaci %, korak 2 – prilozi n od
+  ukupno); rad ide u posebnoj niti, prozor se osvežava. Pozadinska sinhronizacija: napredak u
+  statusnoj traci („Sinhronizacija u toku – podaci 45 %“), obaveštenje samo kad se prikaz promeni.
+- Provereno: test sa pravim serverom (12 reklamacija, 4 priloga, delovi od 10 izmena: procenat raste
+  do 100 %, prilozi 1–4 od 4, statusna traka dobija napredak i posle kraja ga nema); izgled prozora
+  pogledan na macOS-u (izmišljeni napredak). Testovi: lokalno 267, `--pg` 246, `--api` 246, CI-način
+  218; pyright 0; `--gui-smoke`.
+- Zauzeće diska (iz probe opterećenja, 50.000 reklamacija): oko 5–6 KB po reklamaciji bez priloga
+  (baza servera i lokalna kopija); prilozi se čuvaju u punoj veličini (šifrovani, ne mogu se
+  dodatno sabiti). Server čuva 14 dnevnih kopija baze **sa prilozima** – prostor za kopije ≈ 14 ×
+  veličina baze; svaki računar u režimu servera čuva kopiju podataka svog opsega sa prilozima.
+
+## Prostor na disku (ADR-033, 12.12.2026)
+
+- A: fotografije se pri dodavanju smanjuju (1600 px, JPEG 85, uspravno po EXIF-u, bez EXIF/GPS);
+  podešavanje firme, 0 = original. B: kopije servera bez sadržaja priloga, prilozi jednom u
+  `kopije/prilozi` (samo novi), spisak sa zbirovima, vraćanje upisuje priloge. C: na računare unapred
+  samo prilozi otvorenih i reklamacija mlađih od 6 meseci. D: zauzeće u Podešavanjima → Program;
+  `dnevnik-server zauzece`.
+- Provereno: lokalno 276, `--pg` 255, `--api` 255, CI-način 224; pyright 0; `--gui-smoke`. Novi
+  testovi: smanjivanje (položaj iz EXIF-a, veličina, šta se ne dira), kopija sa pravim PostgreSQL-om
+  (prilog od 4 bloka u folderu jednom, druga kopija ga ne upisuje ponovo, vraćanje vraća čitljiv prilog,
+  oštećen/nedostajući prilog otkriven, brisanje nenavedenih), komanda `zauzece`, preuzimanje po potrebi
+  preko pravog servera (bez veze – poruka), zauzeće po folderima. Kartica Program pogledana na macOS-u.
+- Nije provereno: vraćanje na drugom (novom) serveru i prelazak Linux ↔ Windows; kopije u Docker-u i
+  Planeru zadataka na Windows-u sa novim folderom `prilozi` (komande su iste); prave fotografije sa
+  telefona (provereno na napravljenim JPEG-ovima sa EXIF položajem).
+

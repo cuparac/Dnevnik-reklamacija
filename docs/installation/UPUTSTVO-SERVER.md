@@ -91,6 +91,12 @@ Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne m
 * Svaka kopija se posle izrade proverava; uz nju je fajl `.sha256` (kontrolni zbir).
 * Pre svake nadogradnje šeme baze kopija se pravi sama (nadogradnja ne počinje ako kopija ne uspe).
 * Kopije su u `podaci/kopije` (Linux, u folderu servera) odnosno `C:\ProgramData\DnevnikServer\kopije`.
+* **Prilozi se čuvaju jednom** (ADR-033): fajl kopije (`.dump`) sadrži bazu bez sadržaja priloga, a
+  prilozi su u podfolderu `prilozi` (šifrovani, kao u bazi). Svaka nova kopija dodaje samo nove
+  priloge; uz kopiju je spisak njenih priloga (`….prilozi.json`). Prilog se briše iz foldera tek kad ga
+  nijedna sačuvana kopija više ne navodi. Kopija bez foldera `prilozi` **nije potpuna** – na spoljni
+  disk uvek prenesite ceo folder `kopije`.
+* Zauzeće (baza, prilozi, kopije, slobodan disk): `dnevnik-server zauzece`.
 
 **Kopije na istom računaru ne štite od kvara diska, krađe ili ransomware-a.** Redovno (npr. nedeljno)
 prenesite kopije na spoljni disk ili drugi računar – to je odgovornost firme.
@@ -122,9 +128,11 @@ Start-ScheduledTask 'Dnevnik reklamacija - server'
 ```
 Komanda traži da upišete `VRATI`.
 
-**Novi računar (kvar starog)**: instalirajte server po ovom uputstvu, zaustavite ga, vratite fajl
-ključa priloga i folder `sertifikati` iz sačuvane kopije na isto mesto, pa vratite kopiju baze kao
-iznad. Ako je ključ priloga izgubljen, podaci se vraćaju, ali prilozi ostaju nečitljivi.
+**Novi računar (kvar starog ili prelazak na jači)**: instalirajte server po ovom uputstvu, zaustavite
+ga, vratite fajl ključa priloga i folder `sertifikati` iz sačuvane kopije na isto mesto, prenesite
+**ceo folder `kopije`** (sa podfolderom `prilozi`) u folder kopija novog servera, pa vratite kopiju
+baze kao iznad. Vraćanje prvo proverava kontrolne zbirove kopije i svih njenih priloga; posle baze
+upisuje sadržaj priloga. Ako je ključ priloga izgubljen, podaci se vraćaju, ali prilozi ostaju nečitljivi.
 
 ## 7. Nadogradnja servera
 

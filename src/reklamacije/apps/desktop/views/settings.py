@@ -354,6 +354,14 @@ class SettingsView(wx.Panel):
         s.Add(wx.StaticText(p, label=_(f"Folder programa: {current[0] if current else '—'}")), 0, wx.LEFT, 16)
         s.Add(wx.StaticText(p, label=_(f"Folder podataka: {self.state.store.paths.root}")), 0, wx.LEFT | wx.TOP, 16)
 
+        s.Add(theme.heading(p, _("Zauzeće prostora na ovom računaru"), 13), 0, wx.LEFT | wx.TOP, 16)
+        self.usage_text = wx.StaticText(p, label="")
+        s.Add(self.usage_text, 0, wx.LEFT | wx.TOP, 16)
+        urow = wx.BoxSizer(wx.HORIZONTAL)
+        urow.Add(button(p, _("Osveži"), lambda _e: self._load_usage()), 0)
+        s.Add(urow, 0, wx.LEFT | wx.TOP, 16)
+        self._load_usage()
+
         s.Add(theme.heading(p, _("Nadogradnja"), 13), 0, wx.LEFT | wx.TOP, 16)
         row = wx.BoxSizer(wx.HORIZONTAL)
         self.online_btn = button(p, _("Proveri nadogradnju…"), self._check_online)
@@ -386,6 +394,24 @@ class SettingsView(wx.Panel):
                 "rezervne kopije se ne brišu i podaci se iz njih mogu vratiti.")), 0, wx.LEFT | wx.RIGHT, 16)
         p.SetSizer(s)
         return p
+
+    def _load_usage(self) -> None:
+        from reklamacije.apps.desktop.presenters import fmt_size
+        from reklamacije.infrastructure.diagnostics import storage_usage
+
+        with wx.BusyCursor():
+            u = storage_usage(self.state.store.paths)
+        lines = [_(f"Baza (reklamacije, šifarnici): {fmt_size(u.database)}"),
+                 _(f"Prilozi (fotografije, dokumenti): {fmt_size(u.attachments)}")]
+        if u.documents:
+            lines.append(_(f"Privremeni dokumenti: {fmt_size(u.documents)}"))
+        if self.server:
+            lines.append(_("Rezervne kopije pravi server (dnevnik-server zauzece prikazuje zauzeće na serveru)."))
+        else:
+            lines.append(_(f"Rezervne kopije: {fmt_size(u.backups)}"))
+        lines.append(_(f"Ukupno: {fmt_size(u.total)} – slobodno na disku: {fmt_size(u.free)}"))
+        self.usage_text.SetLabel("\n".join(lines))
+        self.usage_text.GetParent().Layout()
 
     def _close_then(self, action: Callable[[], None]) -> None:
         app = wx.GetApp()

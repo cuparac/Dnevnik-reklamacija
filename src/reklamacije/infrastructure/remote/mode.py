@@ -21,7 +21,10 @@ from reklamacije.core.errors import DeviceRevoked, SessionExpired, ValidationErr
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote.connection import ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost
-from reklamacije.infrastructure.remote.replica import OFFLINE_DAYS, OFFLINE_EXPIRED, Replica, SyncResult
+from reklamacije.infrastructure.remote.replica import (
+    NOT_DOWNLOADED, OFFLINE_DAYS, OFFLINE_EXPIRED, ProgressFn, Replica, SyncProgress, SyncResult,
+)
+from reklamacije.infrastructure.database.attachments import AttachmentError
 
 # Radnje pregleda koje rade i bez veze (iz lokalne kopije)
 READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
@@ -62,6 +65,7 @@ class ServerMode:
         self.ctx = ctx
         self.online = online
         self.syncing = False
+        self.progress: SyncProgress | None = None  # napredak tekuće sinhronizacije (statusna traka)
         self.sync_failed = False
         self.revoked = False  # server je odbio ovaj računar (opoziv) – program briše kopiju i zatvara se
         # prijava bez veze ili istekla prijava (12 h): server je dostupan, ali za rad treba nova prijava
@@ -123,14 +127,28 @@ class ServerMode:
             self._changed()
         return True
 
-    def sync(self) -> SyncResult | None:
+    def _on_progress(self, p: SyncProgress) -> None:
+        old = self.progress
+        self.progress = p
+        # obaveštenje samo kad se prikaz menja (bez zatrpavanja ekrana na hiljade priloga)
+        if old is None or old.phase != p.phase or old.percent != p.percent or (p.percent is None and old.done != p.done):
+            self._changed()
+
+    def sync(self, progress: ProgressFn | None = None) -> SyncResult | None:
         """Osvežavanje lokalne kopije; najviše jedno istovremeno (poziva se i iz pozadinske niti)."""
         if not self.online or not self._sync_lock.acquire(blocking=False):
             return None
+
+        def report(p: SyncProgress) -> None:
+            self._on_progress(p)
+            if progress is not None:
+                progress(p)
+
         try:
             self.syncing = True
+            self.progress = None
             self._changed()
-            result = self.replica.sync(self.connection, self.ctx)
+            result = self.replica.sync(self.connection, self.ctx, progress=report)
             self.sync_failed = False
             return result
         except ConnectionLost:
@@ -152,6 +170,7 @@ class ServerMode:
             raise
         finally:
             self.syncing = False
+            self.progress = None
             self._sync_lock.release()
             self._changed()
 
@@ -187,7 +206,10 @@ class ModeProxy:
                 raise ValidationError(OFFLINE_WRITE if _is_write(name, method) else OFFLINE_UNAVAILABLE)
             if mode.replica.offline_expired():
                 raise ValidationError(OFFLINE_EXPIRED)
-            return getattr(local, method)(*args, **kwargs)
+            try:
+                return getattr(local, method)(*args, **kwargs)
+            except AttachmentError as exc:  # stariji prilog nije preuzet unapred (ADR-033)
+                raise ValidationError(NOT_DOWNLOADED) from exc
 
         return call
 

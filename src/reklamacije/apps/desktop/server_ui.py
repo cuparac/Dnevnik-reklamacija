@@ -25,7 +25,7 @@ from reklamacije.infrastructure.remote.config import ServerConfig
 from reklamacije.infrastructure.remote.connection import Registered, ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport, UntrustedCertificate, fetch_ca
 from reklamacije.infrastructure.remote.mode import REVOKED_MESSAGE, ServerMode, Status
-from reklamacije.infrastructure.remote.replica import Replica
+from reklamacije.infrastructure.remote.replica import Replica, SyncProgress
 from reklamacije.infrastructure.remote.services import SERVICES
 from reklamacije.infrastructure.security.keystore import KeyStore
 
@@ -346,8 +346,47 @@ def first_sync(parent: wx.Window | None, state: AppState) -> None:
     mode = state.server
     if mode is None or not mode.online or mode.last_sync is not None:
         return
-    with wx.BusyInfo(_("Preuzimanje podataka sa servera…")):
-        run_action(parent, mode.sync)
+    box: dict[str, object] = {}
+
+    def work() -> None:
+        try:
+            mode.sync()
+        except Exception as exc:  # noqa: BLE001 – prikazuje se posle, u glavnoj niti
+            box["greska"] = exc
+
+    dlg = wx.ProgressDialog(_("Prva sinhronizacija"), _("Preuzimanje podataka sa servera…"), 100, parent,
+                            wx.PD_APP_MODAL | wx.PD_AUTO_HIDE)
+    worker = threading.Thread(target=work, name="prva-sinhronizacija", daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            msg, pct = first_sync_progress(mode.progress)
+            if pct is None:
+                dlg.Pulse(msg)
+            else:
+                dlg.Update(min(pct, 99), msg)
+            worker.join(0.1)
+    finally:
+        dlg.Destroy()
+    error = box.get("greska")
+    if isinstance(error, Exception):
+        def fail() -> None:
+            raise error
+
+        run_action(parent, fail)  # ista poruka kao i ranije
+
+
+def first_sync_progress(p: SyncProgress | None) -> tuple[str, int | None]:
+    """Tekst i procenat (None – neodređeno) za prozor prve sinhronizacije."""
+    if p is None:
+        return _("Povezivanje sa serverom…"), None
+    if p.phase == "prilozi":
+        if not p.total:
+            return _("Korak 2 od 2 – preuzimanje priloga…"), None
+        return _(f"Korak 2 od 2 – prilozi: {p.done} od {p.total}"), p.percent
+    if p.percent is None:
+        return _("Korak 1 od 2 – preuzimanje podataka…"), None
+    return _(f"Korak 1 od 2 – podaci: {p.percent} %"), p.percent
 
 
 # ---------------------------------------------------------------------- pozadinsko osvežavanje
@@ -402,6 +441,9 @@ def status_text(state: AppState) -> str:
     mode = state.server
     if mode is None:
         return ""
+    progress = mode.progress if mode.syncing else None
+    if progress is not None:
+        return f"●  {_(mode.status.value)} – " + _(progress.text)
     last = mode.last_sync
     when = fmt_datetime(last) if last else _("još nije")
     return f"●  {_(mode.status.value)} – " + _(f"poslednja sinhronizacija: {when}")

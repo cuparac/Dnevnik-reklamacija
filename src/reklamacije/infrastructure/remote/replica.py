@@ -16,6 +16,7 @@ import json
 import shutil
 import uuid
 from dataclasses import dataclass
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -25,7 +26,7 @@ from reklamacije.core.errors import AuthenticationError
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.database.models import (
-    AppMeta, BusinessEntity, ComplaintDocument, Holiday, Tenant, User,
+    AppMeta, BusinessEntity, Complaint, ComplaintDocument, Holiday, Tenant, User,
 )
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
 from reklamacije.infrastructure.remote import codec
@@ -41,6 +42,11 @@ VERIFIER = "server_provera_lozinke"  # heš lozinke (scrypt) – prijava bez vez
 NO_PASSWORD = "!"                  # korisnici u kopiji nemaju lozinku – lokalna prijava nije moguća
 LAST_CONTACT = "server_poslednja_veza"  # poslednja prijava ili sinhronizacija uz vezu (ograničen rad bez veze)
 OFFLINE_DAYS = 7                   # posle toliko dana bez veze pregled kopije se zaključava (ADR-028, 7.5)
+# Prilozi koji se unapred preuzimaju na računar (ADR-033): otvorene reklamacije i one primljene u
+# poslednjih RECENT_DAYS dana. Stariji prilozi otvaraju se sa servera (uz vezu); bez veze – poruka.
+RECENT_DAYS = 183
+NOT_DOWNLOADED = ("Ovaj prilog nije preuzet na ovaj računar (reklamacija je zatvorena i starija od 6 meseci) – "
+                  "otvara se kada se veza sa serverom vrati.")
 OFFLINE_EXPIRED = (f"Ovaj računar nije bio povezan sa serverom duže od {OFFLINE_DAYS} dana – pregled lokalne "
                    "kopije je zaključan dok se računar ponovo ne poveže sa serverom.")
 
@@ -49,6 +55,30 @@ OFFLINE_EXPIRED = (f"Ovaj računar nije bio povezan sa serverom duže od {OFFLIN
 class SyncResult:
     changes: int
     attachments: int
+
+
+@dataclass(frozen=True)
+class SyncProgress:
+    """Napredak sinhronizacije: faza „izmene“ ili „prilozi“; ``total`` None – ukupno nije poznato."""
+    phase: str
+    done: int
+    total: int | None
+
+    @property
+    def percent(self) -> int | None:
+        if not self.total:
+            return None
+        return max(0, min(100, self.done * 100 // self.total))
+
+    @property
+    def text(self) -> str:
+        if self.phase == "prilozi":
+            return f"prilozi {self.done} od {self.total}" if self.total else f"prilozi {self.done}"
+        pct = self.percent
+        return f"podaci {pct} %" if pct is not None else "podaci"
+
+
+ProgressFn = Callable[[SyncProgress], None]
 
 
 def rights_fingerprint(ctx: AuthContext) -> str:
@@ -199,34 +229,55 @@ class Replica:
         for h in shared["praznici"]:
             s.add(Holiday(day=codec.decode(h["dan"], allow_orm=False), name=h["naziv"]))
 
-    def sync(self, connection: Any, ctx: AuthContext, page_size: int = 500) -> SyncResult:
-        """Sve izmene posle kursora, pa prilozi koji nedostaju."""
+    def sync(self, connection: Any, ctx: AuthContext, page_size: int = 500,
+             progress: ProgressFn | None = None) -> SyncResult:
+        """Sve izmene posle kursora, pa prilozi koji nedostaju. ``progress`` se poziva posle svakog dela."""
         total = 0
+        start = self.cursor
+        newest: int | None = None
         while True:
             page = connection.changes(self.cursor, page_size)
             total += self.apply(page)
+            if newest is None and isinstance(page.get("poslednji"), int):  # stariji server ga ne šalje
+                newest = page["poslednji"]
+            if progress is not None:
+                span = (newest - start) if newest is not None and newest > start else None
+                progress(SyncProgress("izmene", int(page["do"]) - start if span else 0, span))
             if not page.get("jos"):
                 break
-        files = self.fetch_attachments(connection, ctx)
+        files = self.fetch_attachments(connection, ctx, progress)
         now = datetime.now(UTC).isoformat()
         self.set_meta(**{LAST_SYNC: now, LAST_CONTACT: now})
         return SyncResult(total, files)
 
-    def fetch_attachments(self, connection: Any, ctx: AuthContext) -> int:
+    def fetch_attachments(self, connection: Any, ctx: AuthContext, progress: ProgressFn | None = None,
+                          now: datetime | None = None) -> int:
+        """Prilozi koji nedostaju – samo otvorenih i novijih reklamacija (ADR-033)."""
+        from reklamacije.core.complaints.status import FINAL
+
         att = self.store.attachments
         assert att is not None
         have = att.ids()
+        since = (now or datetime.now(UTC)) - timedelta(days=RECENT_DAYS)
         with self.store.session() as s:
-            docs = s.execute(select(ComplaintDocument.id, ComplaintDocument.blob_id)).all()
+            docs = s.execute(
+                select(ComplaintDocument.id, ComplaintDocument.blob_id)
+                .join(Complaint, Complaint.id == ComplaintDocument.complaint_id)
+                .where((Complaint.status.not_in([f.value for f in FINAL])) | (Complaint.received_at >= since))
+            ).all()
             logos = s.execute(select(BusinessEntity.id, BusinessEntity.logo_ref)
                               .where(BusinessEntity.logo_ref.is_not(None))).all()
+        missing = [(d, b) for d, b in docs if b not in have]
+        todo = len({b for _d, b in missing})
         n = 0
-        for doc_id, blob_id in docs:
+        for doc_id, blob_id in missing:
             if blob_id not in have:
                 _name, data = connection.services["complaints"].open_attachment(ctx, doc_id)
                 att.put_with_id(blob_id, data)
                 have.add(blob_id)
                 n += 1
+                if progress is not None:
+                    progress(SyncProgress("prilozi", n, todo))
         for entity_id, ref in logos:
             blob_id = uuid.UUID(ref)
             if blob_id not in have:

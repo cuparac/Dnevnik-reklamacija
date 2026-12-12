@@ -184,6 +184,64 @@ def test_backup_verify_and_restore(server_db, tmp_path, pg_bin):
         backup.restore(server_db.url, b.path)
 
 
+def test_backup_keeps_attachments_once(server_db, tmp_path, pg_bin):
+    """ADR-033: sadržaj priloga je u folderu „prilozi“ jednom, a ne u svakoj kopiji; vraćanje ga vraća."""
+    att = server_db.system.attachments
+    assert att is not None
+    big = os.urandom(3 * 1024 * 1024 + 5)  # 4 bloka
+    first, _sha, _n = att.put(big)
+    folder = tmp_path / "kopije"
+    b1 = backup.create(server_db.url, folder, automatic=True)
+    files = sorted((folder / backup.BLOBS_DIR).glob("*/*.prilog"))
+    assert len(files) == 1 and files[0].stat().st_size > len(big)
+    assert b1.size < len(big) / 2  # kopija baze bez sadržaja priloga
+    assert str(first) in (backup.read_manifest(b1.path) or {})
+    # druga kopija: stari prilog se ne upisuje ponovo, novi da
+    mtime = files[0].stat().st_mtime_ns
+    second, _sha, _n = att.put(b"drugi prilog")
+    b2 = backup.create(server_db.url, folder, automatic=True, now=datetime.now(UTC) + timedelta(seconds=2))
+    assert files[0].stat().st_mtime_ns == mtime
+    assert len(list((folder / backup.BLOBS_DIR).glob("*/*.prilog"))) == 2
+    backup.verify(b2.path)
+    # vraćanje prve kopije: drugog priloga nema, prvi je ceo i čitljiv
+    server_db.system.engine.dispose()
+    server_db.data.engine.dispose()
+    backup.restore(server_db.url, b1.path)
+    assert att.get(first) == big and att.ids() == {first}
+    # oštećen prilog u folderu: provera pre vraćanja ga otkriva
+    f = backup._blob_path(folder, str(first))  # noqa: SLF001
+    raw = bytearray(f.read_bytes())
+    raw[-1] ^= 1
+    f.write_bytes(bytes(raw))
+    with pytest.raises(backup.BackupError, match="kontrolni zbir"):
+        backup.verify(b2.path)
+    f.unlink()
+    with pytest.raises(backup.BackupError, match="Nedostaje"):
+        backup.verify(b2.path, deep=False)
+    # prilog koji nijedna kopija ne navodi se briše; navedeni ostaju
+    b1.path.unlink()
+    backup._manifest_path(b1.path).unlink()  # noqa: SLF001
+    orphan = backup._blob_path(folder, str(uuid.uuid4()))  # noqa: SLF001
+    orphan.parent.mkdir(parents=True, exist_ok=True)
+    orphan.write_bytes(b"x")
+    assert backup.prune_blobs(folder) == 1 and not orphan.exists()
+    assert backup._blob_path(folder, str(second)).exists()  # noqa: SLF001
+
+
+def test_usage_command(server_db, tmp_path, pg_bin, monkeypatch, capsys):
+    att = server_db.system.attachments
+    assert att is not None
+    att.put(os.urandom(2 * 1024 * 1024))
+    folder = tmp_path / "kopije"
+    backup.create(server_db.url, folder)
+    monkeypatch.setenv("DNEVNIK_SERVER_BAZA", server_db.url)
+    monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(folder))
+    assert cli.main(["zauzece"]) == 0
+    out = capsys.readouterr().out
+    assert "Baza servera:" in out and "reklamacija: 0" in out
+    assert "Rezervne kopije: 1 kopija baze" in out and "prilozi 2.0 MB" in out and "slobodno" in out
+
+
 def test_automatic_backups_keep_last_14(tmp_path):
     folder = tmp_path / "kopije"
     folder.mkdir()

@@ -31,7 +31,9 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
     SettingDef("zakljucavanje_minuta", "Zaključavanje posle neaktivnosti (minuta)", 10, 1, 120),
     SettingDef("auto_kopija_sati", "Automatska rezervna kopija na svakih (sati, 0 = isključeno)", 24, 0, 720),
     SettingDef("lozinka_min_znakova", "Najmanja dužina lozinke (1 = bilo koja lozinka)", 1, 1, 30),
+    SettingDef("fotografije_px", "Smanjivanje fotografija – duža strana (piksela, 0 = bez smanjivanja)", 1600, 0, 8000),
 )}
+PHOTO_MAX_KEY = "fotografije_px"  # ADR-033
 PASSWORD_MIN_KEY = "lozinka_min_znakova"
 SESSION_TIMEOUT_KEY = "zakljucavanje_minuta"
 AUTO_BACKUP_KEY = "auto_kopija_sati"

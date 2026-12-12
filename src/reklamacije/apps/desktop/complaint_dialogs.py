@@ -229,7 +229,7 @@ class _ItemsAndFiles:
             self._refresh()
 
     def _add_files(self, _evt: wx.CommandEvent) -> None:
-        for a in pick_attachments(self.dlg):
+        for a in pick_attachments(self.dlg, self.dlg.state):
             self.files.append(a)
         self._refresh()
 
@@ -240,7 +240,12 @@ class _ItemsAndFiles:
             self._refresh()
 
 
-def pick_attachments(parent: wx.Window) -> list[AttachmentInput]:
+def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput]:
+    """Izabrani fajlovi; JPEG fotografije se smanjuju po podešavanju firme (ADR-033)."""
+    from reklamacije.apps.desktop.photos import shrink_photo
+    from reklamacije.core.services.settings import PHOTO_MAX_KEY
+
+    max_px = state.settings.get_int(PHOTO_MAX_KEY)
     out: list[AttachmentInput] = []
     with wx.FileDialog(parent, _("Izaberite fotografije ili dokumente"),
                        wildcard=_("Slike i dokumenti") + " (*.jpg;*.jpeg;*.png;*.heic;*.pdf;*.doc;*.docx;*.xlsx)|"
@@ -257,7 +262,10 @@ def pick_attachments(parent: wx.Window) -> list[AttachmentInput]:
             continue
         mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         kind = "foto" if mime.startswith("image/") else "dokument"
-        out.append(AttachmentInput(p.name, p.read_bytes(), kind, mime))
+        data = p.read_bytes()
+        with wx.BusyCursor():
+            data = shrink_photo(data, mime, max_px) or data
+        out.append(AttachmentInput(p.name, data, kind, mime))
     return out
 
 

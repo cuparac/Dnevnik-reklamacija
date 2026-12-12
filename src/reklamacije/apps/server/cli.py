@@ -26,7 +26,8 @@ Komande::
     dnevnik-server vlasnik           # jednom: nalog vlasnika platforme (lozinku kuca vlasnik)
     dnevnik-server kod-prelaska      # kod za prelazak firme sa lokalnog rada na server (7.5)
     dnevnik-server sertifikat --ime server.firma.rs --ime 192.168.1.10   # HTTPS (ADR-030)
-    dnevnik-server kopija | vrati <fajl>     # rezervne kopije baze (ADR-030)
+    dnevnik-server kopija | vrati <fajl>     # rezervne kopije baze (ADR-030, prilozi jednom – ADR-033)
+    dnevnik-server zauzece           # zauzeće: baza, prilozi, kopije, slobodan disk
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
 
 Bez HTTPS sertifikata server sluša samo na ovom računaru (127.0.0.1) – za probe.
@@ -249,8 +250,47 @@ def cmd_backup(args: argparse.Namespace) -> int:
     except backup.BackupError as exc:
         print(f"Rezervna kopija NIJE napravljena: {exc}")
         return 1
-    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({b.size / 1048576:.1f} MB).\n"
-          "Kopiju povremeno prenesite van ovog računara; ključ priloga čuvajte odvojeno od kopija.")
+    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({b.size / 1048576:.1f} MB; prilozi u folderu "
+          f"„{backup.BLOBS_DIR}“, ukupno {backup.blobs_size(b.path.parent) / 1048576:.1f} MB).\n"
+          f"Kopiju povremeno prenesite van ovog računara ZAJEDNO sa folderom „{backup.BLOBS_DIR}“; ključ priloga "
+          "čuvajte odvojeno od kopija.")
+    return 0
+
+
+def _mb(n: int) -> str:
+    return f"{n / 1048576:,.1f} MB".replace(",", " ")
+
+
+def cmd_usage() -> int:
+    """Zauzeće prostora: baza, prilozi u bazi, rezervne kopije, slobodan prostor (ADR-033)."""
+    import shutil
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from reklamacije.infrastructure.server_db import backup
+
+    u = make_url(_db_url())
+    if u.drivername == "postgresql":
+        u = u.set(drivername="postgresql+psycopg")
+    engine = create_engine(u)
+    try:
+        with engine.connect() as c:
+            db = int(c.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
+            has = c.execute(text("SELECT to_regclass('blob_chunks')")).scalar() is not None
+            blobs = int(c.execute(text("SELECT pg_total_relation_size('blob_chunks')")).scalar() or 0) if has else 0
+            n = int(c.execute(text("SELECT count(*) FROM complaints")).scalar() or 0)
+    finally:
+        engine.dispose()
+    folder = _backup_folder()
+    dumps = backup.list_backups(folder)
+    att = backup.blobs_size(folder)
+    print(f"Baza servera: {_mb(db)} (od toga prilozi {_mb(blobs)}; reklamacija: {n})")
+    print(f"Rezervne kopije: {len(dumps)} kopija baze {_mb(sum(b.size for b in dumps))} + prilozi {_mb(att)} "
+          f"({folder})")
+    if folder.exists():
+        free = shutil.disk_usage(folder)
+        print(f"Disk sa kopijama: slobodno {_mb(free.free)} od {_mb(free.total)}")
     return 0
 
 
@@ -342,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--otisak", action="store_true", help="samo ispisuje otisak postojećeg sertifikata firme")
     k = sub.add_parser("kopija", help="rezervna kopija baze servera")
     k.add_argument("--auto", action="store_true", help="dnevna kopija (čuva se poslednjih 14)")
+    sub.add_parser("zauzece", help="zauzeće prostora: baza, prilozi, rezervne kopije, slobodan disk")
     v = sub.add_parser("vrati", help="vraća bazu iz rezervne kopije (zamenjuje trenutne podatke)")
     v.add_argument("fajl")
     s = sub.add_parser("pokreni", help="pokreće server")
@@ -366,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_backup(args)
     if args.komanda == "vrati":
         return cmd_restore(args)
+    if args.komanda == "zauzece":
+        return cmd_usage()
     if args.komanda == "kljuc-priloga":
         return cmd_new_key()
     if args.komanda == "migriraj":

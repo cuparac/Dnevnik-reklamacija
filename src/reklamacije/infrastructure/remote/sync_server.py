@@ -65,7 +65,9 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
         if cid is not None and cid not in visible:
             continue  # van opsega korisnika
         out.append({"tabela": table, "id": codec.encode(row_id), "red": codec.encode(obj)})
-    return {"do": rows[-1][0] if rows else since, "jos": more, "izmene": out,
+    # poslednja izmena firme (RLS) – program iz nje računa napredak sinhronizacije
+    newest = s.execute(text("SELECT coalesce(max(seq), 0) FROM sync_changes")).scalar() or 0
+    return {"do": rows[-1][0] if rows else since, "jos": more, "izmene": out, "poslednji": int(newest),
             # uz svaki deo: zapisi u delu mogu upućivati na korisnike (npr. istorija statusa)
             "zajednicko": _shared(s, ctx.tenant_id)}
 

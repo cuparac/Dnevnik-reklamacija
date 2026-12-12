@@ -190,6 +190,15 @@ def fmt_money(value: Decimal | None) -> str:
     return q.replace(",", " ").replace(".", ",").replace(" ", ".") + " RSD"
 
 
+def fmt_size(n: int) -> str:
+    """Veličina fajla: 820 KB, 12,4 MB, 3,1 GB."""
+    if n < 1024 * 1024:
+        return f"{max(0, n) // 1024} KB"
+    if n < 1024 ** 3:
+        return f"{n / 1024 ** 2:.1f} MB".replace(".", ",")
+    return f"{n / 1024 ** 3:.1f} GB".replace(".", ",")
+
+
 def fmt_decimal(value: Decimal | None) -> str:
     """Iznos za polje za unos (bez „RSD“ i bez tačke za hiljade): 1234,50."""
     if value is None:

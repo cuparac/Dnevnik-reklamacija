@@ -158,7 +158,8 @@ Windows: PowerShell **kao administrator**. Linux: u `/opt/DnevnikServer` ispred 
 | Komanda | Šta radi |
 |---|---|
 | `dnevnik-server kod-prelaska` | kod za prelazak firme na server (traži nalog vlasnika platforme; važi 7 dana) |
-| `dnevnik-server kopija` | ručna rezervna kopija baze |
+| `dnevnik-server kopija` | ručna rezervna kopija baze (prilozi idu jednom u folder `prilozi` pored kopija) |
+| `dnevnik-server zauzece` | zauzeće: baza, prilozi, rezervne kopije, slobodan disk |
 | `dnevnik-server sertifikat --otisak` | ponovo ispiše otisak sertifikata |
 
 ---
@@ -195,7 +196,8 @@ reklamacijama i prilozima.
    * **Imam**: „kod računara (od administratora firme)“ → **Kod** iz koraka 1 → **Poveži**.
 3. Potvrdite **otisak sertifikata** (kao u odeljku 4, korak 4).
 4. Prijava korisnikom firme. Prvo preuzimanje podataka traje od nekoliko sekundi do par minuta
-   (zavisi od broja reklamacija i priloga).
+   (zavisi od broja reklamacija i priloga); prozor pokazuje napredak (podaci u %, pa prilozi
+   „n od ukupno“).
 
 **Korisnici** se dodaju jednom (u programu, deo **Korisnici**) i važe na svim računarima.
 **Računari firme**: Podešavanja → Server → **Računari firme…** – spisak i **opoziv** (npr. ukraden

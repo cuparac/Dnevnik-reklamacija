@@ -551,3 +551,29 @@ znanja može da ostavi; „dodati različite nazive zaposlenih u trgovini“. Pr
 - Izvoz firme: kolona `permissions` ulazi u `tenant_users` (format 1; stariji izvoz bez kolone = šablon).
 - Stara verzija (vraćanje migracije `0005`): novi šabloni se svode na uži stari (`operator` / `read_only`).
 
+## ADR-033 Prostor na disku: manje fotografije, prilozi u kopijama jednom, stariji prilozi po potrebi – P (12.12.2026, odobrio vlasnik)
+Problem (procena): reklamacija bez priloga ~5–6 KB, ali fotografija sa telefona 2–5 MB; server je čuvao
+14 dnevnih kopija sa svim prilozima, a svaki računar sve priloge svog opsega. Primer 3.000 reklamacija
+godišnje sa fotografijama: ~13 GB priloga, ~190 GB kopija na serveru za godinu. Vlasnik odobrio A–D
+(„uradi, a,b,c i d“).
+- **A – smanjivanje fotografija pri dodavanju** (`apps/desktop/photos.py`, wx.Image – bez nove
+  zavisnosti): JPEG čija je duža strana veća od podešavanja (podrazumevano 1600 px; 0 = isključeno, manje
+  od 800 se tumači kao 800) ili koji je veći od 700 KB, ponovo se kodira (kvalitet 85). EXIF položaj se
+  primenjuje (wx ga sam ne primenjuje – provereno), EXIF se ne prenosi (bez GPS-a). PNG/PDF/ostalo i
+  rezultat koji nije manji – original. Podešavanje firme `fotografije_px`. Odluka o dokaznoj vrednosti:
+  original se ne čuva kad je smanjivanje uključeno – firma bira (0 = original).
+- **B – kopije servera**: `pg_dump --exclude-table-data=blob_chunks`; sadržaj priloga u
+  `kopije/prilozi/xx/<id>.prilog` (šifrovani blokovi kakvi su u bazi), upisuje se samo prilog kojeg još
+  nema; spisak priloga kopije sa SHA-256 i veličinom (`….prilozi.json`), zbir spiska u `.sha256`.
+  Provera posle izrade: postojanje i veličina; pre vraćanja: zbir svakog priloga. Vraćanje: `pg_restore`,
+  pa upis blokova za priloge koje vraćena baza navodi (jedna transakcija; greška → jasna poruka, kopija
+  stanja pre vraćanja postoji). Prilog se iz foldera briše kad ga nijedna kopija ne navodi (ako se neki
+  spisak ne može pročitati – ne briše se ništa). Starije kopije (bez spiska) vraćaju se kao ranije.
+  Komanda `dnevnik-server zauzece`.
+- **C – prilozi na računarima**: unapred samo prilozi otvorenih reklamacija i primljenih u poslednjih
+  183 dana (`replica.RECENT_DAYS`); ostali se uz vezu otvaraju sa servera, bez veze – poruka „nije preuzet
+  na ovaj računar“. Već preuzeti prilozi se ne brišu. Uz vezu se prilog ionako čita sa servera.
+- **D – prikaz zauzeća**: Podešavanja → Program (baza, prilozi, privremeni dokumenti, kopije, slobodno).
+- Lokalni režim (bez servera): rezervne kopije i dalje sadrže celu bazu priloga (SQLite kopija, 10
+  automatskih) – A ih smanjuje; deljenje priloga među lokalnim kopijama nije urađeno.
+

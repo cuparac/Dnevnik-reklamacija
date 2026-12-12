@@ -260,7 +260,7 @@ class ComplaintDetailDialog(wx.Dialog):
         self.reload()
 
     def _add_attachment(self, _evt: wx.CommandEvent) -> None:
-        files = cd.pick_attachments(self)
+        files = cd.pick_attachments(self, self.state)
         for a in files:
             if run_action(self, lambda a=a: self.state.complaints.add_attachment(self.state.user, self.c.id, a)):
                 self.changed = True

@@ -15,6 +15,7 @@ from datetime import date, datetime
 
 import pytest
 import uvicorn
+from sqlalchemy import text
 
 from reklamacije.apps.server.app import create_app
 from reklamacije.core.complaints.enums import ConsumerRequest
@@ -235,3 +236,64 @@ def test_individual_rights_apply_through_server(live, tmp_path):
     b.complaints.change_status(b.ctx, r.complaint_id, Status_.PRIHVACENA)  # odluka je data
     row = next(u for u in a.users.list_users(a.ctx) if u.user_id == uid)
     assert row.actions == {Action.EDIT, Action.APPROVE}
+
+
+def test_first_sync_reports_progress(live, tmp_path):
+    """Prva sinhronizacija javlja napredak: izmene do 100 %, pa prilozi „n od ukupno“."""
+    from reklamacije.infrastructure.remote.replica import SyncProgress
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    for i in range(12):
+        b2c(a, store, data=f"%PDF-1.4 racun {i}".encode() if i % 3 == 0 else None)
+    a.replica.rebuild()
+    seen: list[SyncProgress] = []
+    statuses: list[str] = []
+    a.mode.listeners.append(lambda: statuses.append(
+        a.mode.progress.text if a.mode.syncing and a.mode.progress else ""))
+    a.replica.sync(a.conn, a.ctx, page_size=10, progress=seen.append)
+    changes = [p for p in seen if p.phase == "izmene"]
+    files = [p for p in seen if p.phase == "prilozi"]
+    assert len(changes) > 3 and changes[-1].percent == 100
+    pcts = [p.percent or 0 for p in changes]
+    assert pcts == sorted(pcts) and all(p.percent is not None for p in changes)
+    assert [(p.done, p.total) for p in files] == [(1, 4), (2, 4), (3, 4), (4, 4)]
+    assert files[-1].text == "prilozi 4 od 4" and changes[-1].text == "podaci 100 %"
+    # kroz režim servera: statusna traka dobija napredak, a posle kraja ga više nema
+    a.replica.rebuild()
+    assert a.mode.sync() is not None
+    assert any(s.startswith("podaci") for s in statuses) and "prilozi 4 od 4" in statuses
+    assert a.mode.progress is None and not a.mode.syncing
+    with a.replica.store.session() as s:  # nova kopija (servisi u testu drže staru vezu)
+        assert s.execute(text("SELECT count(*) FROM complaints")).scalar() == 12
+    # sledeća sinhronizacija (bez novih izmena) – ništa za preuzimanje
+    seen.clear()
+    a.replica.sync(a.conn, a.ctx, progress=seen.append)
+    assert [p.phase for p in seen] == ["izmene"] and seen[0].total is None
+
+
+def test_old_closed_attachments_are_fetched_on_demand(live, tmp_path, monkeypatch):
+    """ADR-033: unapred se preuzimaju prilozi otvorenih i novijih reklamacija; stariji – sa servera kad zatreba."""
+    from reklamacije.infrastructure.remote import replica as replica_mod
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    r_open = b2c(a, store, data=b"%PDF-1.4 otvorena")
+    r_old = b2c(a, store, data=b"%PDF-1.4 stara")
+    a.complaints.change_status(a.ctx, r_old.complaint_id, Status_.STORNIRANA, "Greška u unosu.")
+    monkeypatch.setattr(replica_mod, "RECENT_DAYS", 0)  # obe su „starije“ – presudi da li je zatvorena
+    a.replica.rebuild()
+    a.mode.local = {name: cls(a.replica.store) for name, cls in SERVICES.items()}
+    result = a.replica.sync(a.conn, a.ctx)
+    assert result.attachments == 1
+    doc_open = a.complaints.get(a.ctx, r_open.complaint_id)["documents"][0].id
+    doc_old = a.complaints.get(a.ctx, r_old.complaint_id)["documents"][0].id
+    # uz vezu se stari prilog otvara sa servera
+    assert a.complaints.open_attachment(a.ctx, doc_old)[1] == b"%PDF-1.4 stara"
+    live.stop()
+    assert a.complaints.open_attachment(a.ctx, doc_open)[1] == b"%PDF-1.4 otvorena"
+    with pytest.raises(ValidationError, match="nije preuzet na ovaj računar"):
+        a.complaints.open_attachment(a.ctx, doc_old)
+    live.start()

@@ -149,6 +149,11 @@ i program to jasno kaže.
   upisuje u istoriju. Poslednji artikal se ne briše – prvo dodajte
   ispravan. Zatvorena ili stornirana reklamacija se ne menja.
 - **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
+  **Fotografije (JPEG) se pri dodavanju smanjuju** tako da duža strana ima najviše 1600 piksela
+  (fotografija sa telefona od 3 MB postaje oko 300–600 KB; oštećenje, natpis i serijski broj se i dalje
+  čitaju). Uspravna fotografija ostaje uspravna; podaci o telefonu i GPS lokaciji se ne čuvaju. PNG,
+  PDF i ostali fajlovi se ne menjaju. Administrator menja ili isključuje smanjivanje: Podešavanja →
+  Opšte → „Smanjivanje fotografija“ (0 = bez smanjivanja; tada se čuva original).
 - **Dokumenti / štampa…** – vidi odeljak 6.
 
 ### Obaveštenja
@@ -308,7 +313,14 @@ rade sa istim podacima.
   rezervna kopija.
 - **Bez veze sa serverom** program prikazuje podatke samo za pregled, najviše 7 dana od poslednje
   veze; izmene su moguće kada se veza vrati. Statusna traka pokazuje stanje veze i poslednju
-  sinhronizaciju.
+  sinhronizaciju, a tokom sinhronizacije i napredak („podaci 45 %“, „prilozi 120 od 800“).
+- **Prva sinhronizacija** na računaru (i posle ponovnog povezivanja) prikazuje prozor sa napretkom:
+  korak 1 – podaci (procenat), korak 2 – prilozi (broj preuzetih od ukupno). Računar u režimu
+  servera čuva kopiju svih reklamacija koje korisnik vidi, a od priloga samo one iz **otvorenih
+  reklamacija i reklamacija primljenih u poslednjih 6 meseci**. Stariji prilozi zatvorenih reklamacija
+  otvaraju se sa servera kada zatrebaju; bez veze sa serverom program kaže da prilog nije preuzet.
+- **Zauzeće prostora**: Podešavanja → Program → „Zauzeće prostora na ovom računaru“ (baza, prilozi,
+  rezervne kopije, slobodno na disku). Zauzeće na serveru: komanda `dnevnik-server zauzece`.
 - Rezervne kopije podataka u režimu servera pravi server (ne ovaj računar).
 
 ## 10. Kada nešto ne radi
