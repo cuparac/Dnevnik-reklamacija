@@ -465,3 +465,19 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Prodavac dobija samo svoju prodavnicu, ali server pri tome prolazi kroz ceo dnevnik izmena firme
   (zato 40 s za šestinu podataka).
 - Nije mereno: pravi HTTPS i mreža između računara, server na Windows-u/Linux-u, sporiji disk.
+
+## Šabloni prava i pojedinačna prava (ADR-032, 12.12.2026)
+
+- 9 šablona po radnim mestima u trgovini; administrator štiklira pojedinačna prava (unos, vođenje,
+  odluka, storno, izveštaji, partneri i artikli); „Vrati na šablon“; korisnici/organizacija samo za
+  administratora; sopstvena prava se ne menjaju; promena u evidenciji. Migracije `0005` / `s0006`.
+- Ekran: Korisnici → Novi korisnik / **Prava…** (šablon sa opisom, štiklirana prava, stanje
+  „Prava šablona“ / „Prilagođena prava“); spisak prikazuje „– prilagođeno“.
+- Provereno: lokalno 266, PostgreSQL (`--pg`) 245, preko API-ja (`--api`) 245, CI-način 218; pyright 0;
+  `--gui-smoke` (otvara oba dijaloga i proverava izbor šablona). Novi testovi: šabloni (poslovođa
+  odluka da / storno ne, knjigovodstvo bez izmena i partnera), prilagođena prava, ista kao šablon →
+  šablon, administrator uvek sva prava, sopstvena prava, evidencija; pravila bez baze; pojedinačna
+  prava preko pravog servera na drugom računaru (server odbija unos koji nije dat).
+- Napomena: program i server moraju biti iz iste izrade (stariji program ne čita nova polja prava sa
+  novijeg servera). Pri izdanju v1.0.0 podići `MIN_CLIENT_VERSION` na 1.0.0, da probne verzije pre v1
+  same traže nadogradnju.

@@ -26,7 +26,7 @@ from reklamacije.core.reports.model import (
     KIND_DATE, KIND_DEC, KIND_INT, KIND_PCT, Cell, Column, Report, in_script_report, to_document,
 )
 from reklamacije.core.script import Raw
-from reklamacije.core.security.permissions import ROLE_ACTIONS, Action, AuthContext
+from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
 from reklamacije.core.services.complaints import SNAP_ENTITY, ComplaintService
@@ -135,11 +135,11 @@ class ReportService(ServiceBase):
         if ctx.can(Action.EXPORT, store_id=f.store_id, **kw):  # type: ignore[arg-type]
             return
         # „sve prodavnice“ za korisnika ograničenog na prodavnice: podaci se ionako filtriraju opsegom
-        if (f.store_id is None and ctx.role is not None and Action.EXPORT in ROLE_ACTIONS[ctx.role]
+        if (f.store_id is None and Action.EXPORT in ctx.allowed
                 and any((not s.business_entity_id or s.business_entity_id == f.business_entity_id)
                         and (not s.module or s.module == f.module.value) for s in ctx.scopes)):
             return
-        raise PermissionDenied("Izveštaje mogu da prave rukovodilac i administrator firme.")
+        raise PermissionDenied("Nemate pravo na izveštaje.")
 
     # ---------------------------------------------------------------- podaci
     def _base(self, ctx: AuthContext, f: ReportFilter, *, period: bool = True):  # noqa: ANN202

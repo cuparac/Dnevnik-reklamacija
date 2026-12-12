@@ -15,7 +15,9 @@ from reklamacije.apps.desktop.widgets import FormDialog
 from reklamacije.core.complaints.enums import GoodsCategory, Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.numbering.format import format_number
-from reklamacije.core.security.permissions import Role, Scope
+from reklamacije.core.security.permissions import (
+    ACTION_LABELS, CUSTOM_ACTIONS, ROLE_ACTIONS, ROLE_HINTS, Action, Role, Scope,
+)
 from reklamacije.core.services.catalog import PartnerData, ProductRow
 from reklamacije.core.services.org import EntityData, NumberingSettings, StoreData
 from reklamacije.infrastructure.database.models import BusinessEntity, Customer, NumberingSequence, Product, Store
@@ -165,6 +167,75 @@ class B2BNumberingDialog(FormDialog):
         return True
 
 
+class RightsPanel:
+    """Šablon prava (radno mesto) sa opisom i pojedinačna prava (ADR-032).
+
+    Promena šablona popunjava štiklirana prava; ručna promena znači „prilagođeno“, a dugme
+    „Vrati na šablon“ vraća prava šablona. Administrator firme uvek ima sva prava."""
+
+    def __init__(self, dlg: FormDialog, role: Role, actions: frozenset[Action] | None) -> None:
+        self.form = dlg.form
+        parent = dlg.body
+        self.role_choice = self.form.choice("role", _("Šablon (radno mesto)"),
+                                            [(r, _(ROLE_LABELS[r])) for r in Role], role)
+        box = wx.StaticBoxSizer(wx.VERTICAL, parent, _("Prava"))
+        self.hint = wx.StaticText(box.GetStaticBox(), label="")
+        box.Add(self.hint, 0, wx.ALL, 6)
+        self.checks: dict[Action, wx.CheckBox] = {}
+        for a in CUSTOM_ACTIONS:
+            cb = wx.CheckBox(box.GetStaticBox(), label=_(ACTION_LABELS[a]))
+            cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._update_state())
+            box.Add(cb, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+            self.checks[a] = cb
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self.state_label = wx.StaticText(box.GetStaticBox(), label="")
+        reset = wx.Button(box.GetStaticBox(), label=_("Vrati na šablon"))
+        reset.Bind(wx.EVT_BUTTON, lambda _e: self._apply_template())
+        row.Add(self.state_label, 1, wx.ALIGN_CENTER_VERTICAL)
+        row.Add(reset, 0)
+        box.Add(row, 0, wx.EXPAND | wx.ALL, 6)
+        box.Add(wx.StaticText(box.GetStaticBox(), label=_(
+            "Pregled imaju svi. Šta korisnik vidi (prodavnica, pravno lice, B2B/B2C) određuje opseg.")),
+            0, wx.ALL, 6)
+        dlg.extra.Add(box, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self.role_choice.Bind(wx.EVT_CHOICE, lambda _e: self._apply_template())
+        self._set(role, actions)
+
+    @property
+    def role(self) -> Role:
+        return self.form.value("role")
+
+    def _set(self, role: Role, actions: frozenset[Action] | None) -> None:
+        current = ROLE_ACTIONS[role] if actions is None else actions
+        for a, cb in self.checks.items():
+            cb.SetValue(a in current)
+        self._update_state()
+
+    def _apply_template(self) -> None:
+        self._set(self.role, None)
+
+    def _update_state(self) -> None:
+        role = self.role
+        admin = role is Role.TENANT_ADMIN
+        for cb in self.checks.values():
+            if admin:
+                cb.SetValue(True)
+            cb.Enable(not admin)
+        self.hint.SetLabel(_(ROLE_HINTS[role]))
+        custom = self.actions is not None
+        self.state_label.SetLabel(_("Prilagođena prava") if custom else _("Prava šablona"))
+        self.hint.GetParent().Layout()
+
+    @property
+    def actions(self) -> frozenset[Action] | None:
+        """Štiklirana prava; None ako su ista kao šablon (ili je administrator)."""
+        role = self.role
+        chosen = frozenset(a for a, cb in self.checks.items() if cb.GetValue())
+        if role is Role.TENANT_ADMIN or chosen | {Action.VIEW} == ROLE_ACTIONS[role]:
+            return None
+        return chosen
+
+
 class UserDialog(FormDialog):
     def __init__(self, parent: wx.Window, state: AppState) -> None:
         super().__init__(parent, _("Novi korisnik"), cols=1)
@@ -173,13 +244,28 @@ class UserDialog(FormDialog):
         f.text("display", _("Ime i prezime"), required=True)
         f.text("username", _("Korisničko ime"), required=True)
         f.text("password", _("Početna lozinka"), required=True, password=True)
-        f.choice("role", _("Uloga"), [(r, _(ROLE_LABELS[r])) for r in Role], Role.OPERATOR)
+        self.rights = RightsPanel(self, Role.OPERATOR, None)
         self.finish(note=_("Opseg (pravno lice, prodavnica, B2B/B2C) podešavate posle kreiranja."))
 
     def submit(self) -> bool:
         f = self.form
         self.state.users.create_user(self.state.user, f.get("username"), f.get("display"), f.get("password"),
-                                     f.value("role"))
+                                     self.rights.role, self.rights.actions)
+        return True
+
+
+class RightsDialog(FormDialog):
+    """Izmena šablona i pojedinačnih prava postojećeg korisnika."""
+
+    def __init__(self, parent: wx.Window, state: AppState, user_id: uuid.UUID, name: str, role: Role,
+                 actions: frozenset[Action] | None) -> None:
+        super().__init__(parent, _(f"Prava – {name}"), cols=1)
+        self.state, self.user_id = state, user_id
+        self.rights = RightsPanel(self, role, actions)
+        self.finish()
+
+    def submit(self) -> bool:
+        self.state.users.set_role(self.state.user, self.user_id, self.rights.role, self.rights.actions)
         return True
 
 

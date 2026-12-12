@@ -126,7 +126,7 @@ class DataTransferService(ServiceBase):
 
     @staticmethod
     def _require_admin(ctx: AuthContext) -> None:
-        if ctx.role is not Role.TENANT_ADMIN or not ctx.can(Action.EXPORT) or ctx.scopes:
+        if not ctx.is_full_admin:
             raise PermissionDenied("Izvoz i uvoz podataka firme može samo administrator firme (bez ograničenja opsega).")
 
     # ---------------------------------------------------------------- izvoz

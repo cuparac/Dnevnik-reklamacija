@@ -384,6 +384,17 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 FirstRunDialog(state).Destroy()  # uvoz pri prvom pokretanju (dugme u dijalogu)
                 # ADR-025: artikal iz šifarnika, šablon dokumenata i njegov pregled
                 ItemDialog(frame, Module.B2C, state=state).Destroy()
+                # ADR-032: šablon i pojedinačna prava korisnika
+                from reklamacije.apps.desktop.admin_dialogs import RightsDialog, UserDialog
+                from reklamacije.core.security.permissions import Action, Role
+
+                UserDialog(frame, state).Destroy()
+                rd = RightsDialog(frame, state, uid, "Proba", Role.STORE_MANAGER, frozenset({Action.EDIT}))
+                assert rd.rights.actions == frozenset({Action.EDIT})
+                rd.rights.role_choice.SetSelection(list(Role).index(Role.OPERATOR))
+                rd.rights._apply_template()  # noqa: SLF001 – isto što i izbor šablona
+                assert rd.rights.actions is None
+                rd.Destroy()
                 DocumentStyleDialog(frame, state, ent, "Probno pravno lice").Destroy()
                 PdfPreviewDialog(frame, state.documents.render(
                     state.documents.preview_style(state.user, ent, EXAMPLE)), "Šablon", "sablon.pdf").Destroy()

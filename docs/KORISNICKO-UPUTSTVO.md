@@ -62,16 +62,30 @@ prodavnice. U **Korisnici** dodajte radnike.
 - Program se sam zaključava posle neaktivnosti (podrazumevano 10 minuta; Podešavanja). Za
   nastavak unesite lozinku; **Prekid** zatvara program (podaci su sačuvani). Odmah zaključavanje: Podešavanja → Bezbednost → **Zaključaj
   program sada**.
-- Uloge:
+- **Prava korisnika** (Korisnici → **Novi korisnik…** ili **Prava…**): izaberite **šablon** (radno
+  mesto) – prava se popune sama. Ko ne zna šta da menja, ostavi šablon. Po potrebi štiklirajte ili
+  odštiklirajte pojedinačna prava (u spisku piše „prilagođeno“); **Vrati na šablon** vraća prava
+  šablona.
 
-  | Uloga | Može |
-  |---|---|
-  | Administrator firme | sve, uključujući korisnike, organizaciju, vraćanje kopija |
-  | Rukovodilac | pregled, unos, izmena, odobravanje, izvoz, brisanje |
-  | Operater | pregled, unos, izmena |
-  | Samo pregled | samo pregled |
+  | Šablon | Unos | Vođenje | Odluka | Storno | Izveštaji | Partneri i artikli |
+  |---|:-:|:-:|:-:|:-:|:-:|:-:|
+  | Administrator firme (+ korisnici, organizacija, podešavanja, kopije) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+  | Rukovodilac (direktor, menadžer) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+  | Poslovođa prodavnice | ✅ | ✅ | ✅ | – | ✅ | ✅ |
+  | Referent za reklamacije | ✅ | ✅ | ✅ | – | ✅ | – |
+  | Prodavac / operater | ✅ | ✅ | – | – | – | ✅ |
+  | Komercijalista (veleprodaja) | ✅ | ✅ | – | – | ✅ | ✅ |
+  | Magacin / servis | – | ✅ | – | – | – | – |
+  | Knjigovodstvo / kontrola | – | – | – | – | ✅ | – |
+  | Samo pregled | – | – | – | – | – | – |
 
-  Korisniku se može ograničiti rad na jedno pravno lice, jednu prodavnicu ili samo B2C/B2B.
+  *Vođenje* = statusi, odgovor, rokovi, rešeno, artikli, prilozi, dokumenti; *Odluka* = prihvaćena /
+  delimično prihvaćena / odbijena; *Izveštaji* = pregled i izvoz u PDF/Excel. Pregled imaju svi.
+  Korisnike, organizaciju, podešavanja i kopije ima samo **Administrator firme** (uvek sva prava).
+  Sopstvena prava niko ne menja sam – to radi drugi administrator.
+- **Opseg – šta korisnik vidi** (Korisnici → **Dodaj opseg…**): jedno pravno lice, jedna
+  prodavnica ili samo B2C/B2B (može više opsega). Npr. prodavac: šablon „Prodavac / operater“ +
+  opseg njegove prodavnice – reklamacije drugih prodavnica ne vidi. Bez opsega – cela firma.
 - Pravilo za lozinke bira administrator: Podešavanja → „Najmanja dužina lozinke“ (1 = bilo koja
   lozinka). Važi za nove lozinke i promene lozinki.
 - Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku

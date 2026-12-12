@@ -482,7 +482,7 @@ class SettingsView(wx.Panel):
             for b in self.backup_buttons[3:]:
                 b.Enable(admin)
             ctx = self.state.ctx
-            full_admin = ctx is not None and ctx.role is Role.TENANT_ADMIN and not ctx.scopes
+            full_admin = ctx is not None and ctx.is_full_admin
             self.transfer_box.GetStaticBox().Show(full_admin)
             self.transfer_box.ShowItems(full_admin)
         if self.server_panel is not None:

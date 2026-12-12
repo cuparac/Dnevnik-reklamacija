@@ -18,6 +18,7 @@ import uvicorn
 
 from reklamacije.apps.server.app import create_app
 from reklamacije.core.complaints.enums import ConsumerRequest
+from reklamacije.core.complaints.status import Status as Status_
 from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import AuthContext, Role
 from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SearchFilter
@@ -212,3 +213,25 @@ def test_sync_writes_parents_before_children():
             {"tabela": "customers", "id": 3}, {"tabela": "complaints", "id": 4, "obrisano": True},
             {"tabela": "complaint_items", "id": 5, "obrisano": True}, {"tabela": "complaints", "id": 6}]
     assert [c["id"] for c in _parents_first(page)] == [3, 2, 6, 1, 5, 4]
+
+
+def test_individual_rights_apply_through_server(live, tmp_path):
+    """ADR-032: pojedinačna prava koja administrator podesi važe na drugom računaru (proverava server)."""
+    from reklamacije.core.security.permissions import Action
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    r = b2c(a, store)
+    code = a.conn.create_device_code()
+    reg = ServerConnection(HttpTransport(live.url)).register_device(code, "Servis")
+    uid = a.users.create_user(a.ctx, "servis", "Servis", PASSWORD, Role.OPERATOR,
+                              frozenset({Action.EDIT, Action.APPROVE}))
+    b = computer(live.url, tmp_path, reg.device_token, "servis")
+    assert b.ctx.actions == {Action.EDIT, Action.APPROVE}
+    with pytest.raises(PermissionDenied):  # unos novih reklamacija nije dat – odbija server
+        b2c(b, store)
+    b.complaints.change_status(b.ctx, r.complaint_id, Status_.U_OBRADI)
+    b.complaints.change_status(b.ctx, r.complaint_id, Status_.PRIHVACENA)  # odluka je data
+    row = next(u for u in a.users.list_users(a.ctx) if u.user_id == uid)
+    assert row.actions == {Action.EDIT, Action.APPROVE}

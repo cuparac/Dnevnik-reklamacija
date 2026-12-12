@@ -10,10 +10,10 @@ import wx
 from reklamacije.apps.desktop import admin_dialogs as ad
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, ROLE_LABELS
+from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, role_text
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_info
-from reklamacije.core.security.permissions import Action, Role, Scope
+from reklamacije.core.security.permissions import Action, Scope
 from reklamacije.core.services.users import UserRow
 
 
@@ -185,10 +185,10 @@ class UsersView(wx.Panel):
         self.state = state
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(theme.heading(self, _("Korisnici i ovlašćenja")), 0, wx.ALL, 18)
-        self.list = SimpleList(self, [(_("Ime i prezime"), 200), (_("Korisničko ime"), 140), (_("Uloga"), 160),
+        self.list = SimpleList(self, [(_("Ime i prezime"), 200), (_("Korisničko ime"), 140), (_("Prava"), 240),
                                       (_("Status"), 90), (_("Opseg"), 360)])
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
-        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Promeni ulogu…"), self._role),
+        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Prava…"), self._role),
                               (_("Dodaj opseg…"), self._add_scope), (_("Cela firma"), self._clear_scopes),
                               (_("Nova lozinka…"), self._reset), (_("Aktiviraj / deaktiviraj"), self._toggle)]),
               0, wx.ALL, 18)
@@ -198,7 +198,7 @@ class UsersView(wx.Panel):
 
     def refresh_all(self) -> None:
         rows: list[UserRow] = run_action(self, lambda: self.state.users.list_users(self.state.user)) or []
-        self.list.set_rows([(r, [r.display_name, r.username, ROLE_LABELS[r.role],
+        self.list.set_rows([(r, [r.display_name, r.username, role_text(r.role, r.actions),
                                  "aktivan" if r.active else "neaktivan", describe_scopes(self.state, r.scopes)])
                             for r in rows])
 
@@ -218,13 +218,8 @@ class UsersView(wx.Panel):
         r = self._sel()
         if r is None:
             return
-        roles = list(Role)
-        dlg = wx.SingleChoiceDialog(self, _(f"Uloga za korisnika {r.display_name}:"), _("Uloga"),
-                                    [ROLE_LABELS[x] for x in roles])
-        dlg.SetSelection(roles.index(r.role))
+        dlg = ad.RightsDialog(self, self.state, r.user_id, r.display_name, r.role, r.actions)
         if dlg.ShowModal() == wx.ID_OK:
-            run_action(self, lambda: self.state.users.change_role(self.state.user, r.user_id,
-                                                                  roles[dlg.GetSelection()]))
             self.refresh_all()
         dlg.Destroy()
 
@@ -294,7 +289,7 @@ class PartnersView(wx.Panel):
                                  str(p.agreed_resolution_days or "")]) for p in rows])
 
     def _new(self, _evt: wx.CommandEvent) -> None:
-        if not self.state.can(Action.CREATE):
+        if not self.state.can(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
         dlg = ad.PartnerDialog(self, self.state)
@@ -381,7 +376,7 @@ class ProductsView(wx.Panel):
         self.Layout()
 
     def _new(self, _evt: wx.CommandEvent) -> None:
-        if not self.state.can(Action.CREATE):
+        if not self.state.can(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
         dlg = ad.ProductDialog(self, self.state)

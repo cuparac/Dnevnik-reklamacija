@@ -61,7 +61,7 @@ class ProductImportResult:
 
 
 class CatalogService(ServiceBase):
-    def _tid(self, ctx: AuthContext, action: Action = Action.CREATE) -> uuid.UUID:
+    def _tid(self, ctx: AuthContext, action: Action = Action.CATALOG) -> uuid.UUID:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
         ctx.require(action)
@@ -93,7 +93,7 @@ class CatalogService(ServiceBase):
 
     def update_partner(self, ctx: AuthContext, partner_id: uuid.UUID, d: PartnerData) -> None:
         """Izmena partnera ne menja već evidentirane reklamacije (snimak podataka)."""
-        tid = self._tid(ctx, Action.EDIT)
+        tid = self._tid(ctx, Action.CATALOG)
         self._validate_partner(d)
         with self.store.session() as s, s.begin():
             c = s.get(Customer, partner_id)
@@ -157,7 +157,7 @@ class CatalogService(ServiceBase):
 
     def update_product(self, ctx: AuthContext, product_id: uuid.UUID, d: ProductRow) -> None:
         """Izmena kataloga ne menja artikle u već evidentiranim reklamacijama."""
-        tid = self._tid(ctx, Action.EDIT)
+        tid = self._tid(ctx, Action.CATALOG)
         self._validate_product(d)
         with self.store.session() as s, s.begin():
             p = s.get(Product, product_id)

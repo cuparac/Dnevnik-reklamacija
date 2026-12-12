@@ -36,6 +36,10 @@ blobs/<uuid>              prilozi i logotipi, nešifrovani sadržaj (originalni 
 `complaints`, `complaint_items`, `complaint_status_history`, `complaint_documents`,
 `complaint_deadlines`. Samo za evidenciju (ne uvozi se): `audit_logs`.
 
+`tenant_users.permissions` (od 12.12.2026, ADR-032): pojedinačna prava korisnika, npr.
+`"create,edit,export"`; `null` ili bez kolone (stariji izvoz) = prava šablona iz `role_code`. Izvoz
+iz novije verzije (nova kolona, novi šabloni) ne uvozi se u stariju verziju programa.
+
 Nisu deo izvoza: globalna podešavanja računara, zakonska pravila i praznici (zajednički za
 sve firme), licence, uređaji, stanje sinhronizacije i obaveštenja (računaju se ponovo).
 

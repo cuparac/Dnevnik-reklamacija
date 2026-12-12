@@ -528,3 +528,26 @@ Druga tačka redosleda Faze 7 (ADR-028); dopunjuje ADR-027. Predlog odobren („
   program odbija. Dvostepena prijava na GitHub obavezna. Odbačeno: GitHub potpis (Sigstore) – traži
   `cryptography` (nema Win x86 / macOS Intel) ili sopstvenu proveru X.509 lanca, za praktično istu
   zaštitu.
+
+## ADR-032 Šabloni prava (radna mesta) i pojedinačna prava korisnika – P (12.12.2026, odobrio vlasnik)
+Zahtev vlasnika: administrator da svakome posebno odredi prava, uz gotove opcije koje neko bez mnogo
+znanja može da ostavi; „dodati različite nazive zaposlenih u trgovini“. Predlog odobren („Da, odobravam“).
+- **Uloge postaju šabloni** (radna mesta u trgovini): Administrator firme, Rukovodilac (direktor,
+  menadžer), Poslovođa prodavnice, Referent za reklamacije, Prodavac / operater, Komercijalista
+  (veleprodaja), Magacin / servis, Knjigovodstvo / kontrola, Samo pregled. Postojeći kodovi (`tenant_admin`,
+  `manager`, `operator`, `read_only`) ostaju – postojećim korisnicima se ništa ne menja.
+- **Pojedinačna prava** (štikliranje): unos, vođenje, odluka, storno, izveštaji, partneri i artikli
+  (nova radnja `catalog` – ranije uz unos/izmenu reklamacija). Pregled imaju svi; šta korisnik VIDI i
+  dalje određuje opseg. Čuvaju se u `tenant_users.permissions` (NULL = prava šablona; ista prava kao
+  šablon se čuvaju kao šablon). Migracije: lokalna `0005`, server `s0006` (kolona + novi šabloni u
+  `roles`; izmena se okidačem prenosi na računare).
+- **Bezbednost (uže od predloga, obrazloženo vlasniku):** korisnici, organizacija i podešavanja se NE
+  štikliraju pojedinačno – pripadaju samo šablonu „Administrator firme“, koji uvek ima sva prava. Inače
+  bi korisnik sa pravom na korisnike mogao sam sebi da proširi prava, a pravo na organizaciju uključuje
+  i reset programa i kodove računara. Sopstvena prava se ne menjaju (uvek ostaje bar jedan
+  administrator – onaj koji menja). Kopije, izvoz i uvoz cele firme – administrator bez opsega.
+  Svaka promena u evidenciji (`korisnik.uloga_promenjena`, staro → novo). Proverava servisni sloj (na
+  serveru server); program samo prikazuje.
+- Izvoz firme: kolona `permissions` ulazi u `tenant_users` (format 1; stariji izvoz bez kolone = šablon).
+- Stara verzija (vraćanje migracije `0005`): novi šabloni se svode na uži stari (`operator` / `read_only`).
+

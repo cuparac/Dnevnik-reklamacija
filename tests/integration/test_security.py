@@ -121,6 +121,76 @@ def test_roles_and_store_scope(world):
         users.create_user(op_ctx, "x", "x", PASSWORD, Role.OPERATOR)
 
 
+def test_templates_and_individual_rights(world):
+    """ADR-032: šablon (radno mesto) daje prava; administrator može pojedinačno da ih prilagodi."""
+    from datetime import date
+
+    from integration.test_complaints import RECEIVED
+    from reklamacije.core.complaints.enums import ConsumerRequest
+    from reklamacije.core.security.permissions import Action
+    from reklamacije.core.services.catalog import PartnerData
+    from reklamacije.core.services.complaints import B2CInput, ConsumerData, ItemInput
+
+    users, auth, svc, cat = world.svc["users"], world.svc["auth"], world.svc["complaints"], world.svc["catalog"]
+    boss = users.create_user(world.admin, "poslovodja", "Poslovođa", PASSWORD, Role.STORE_MANAGER)
+    clerk = users.create_user(world.admin, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    books = users.create_user(world.admin, "knjige", "Knjigovodstvo", PASSWORD, Role.ACCOUNTING)
+    r = b2c(world)
+    boss_ctx, clerk_ctx = auth.context(boss, world.tenant), auth.context(clerk, world.tenant)
+
+    def new_complaint(ctx):
+        return svc.create_b2c(ctx, B2CInput(
+            store_id=world.store_a, consumer=ConsumerData(name="Kupac", phone="060123456"),
+            received_at=RECEIVED, items=[ItemInput(name="Fen")], consumer_request=ConsumerRequest.OPRAVKA,
+            defect_description="x", proof_of_purchase="Račun 5", purchase_date=date(2026, 11, 20)))
+
+    # poslovođa: odluka da, storno ne; prodavac: odluka ne
+    svc.change_status(boss_ctx, r.complaint_id, Status.U_OBRADI)
+    with pytest.raises(PermissionDenied):
+        svc.change_status(clerk_ctx, r.complaint_id, Status.PRIHVACENA)
+    svc.change_status(boss_ctx, r.complaint_id, Status.PRIHVACENA)
+    r2 = b2c(world)
+    with pytest.raises(PermissionDenied):
+        svc.change_status(boss_ctx, r2.complaint_id, Status.STORNIRANA)
+    # knjigovodstvo: samo pregled i izveštaji; bez unosa, izmena, partnera
+    books_ctx = auth.context(books, world.tenant)
+    assert books_ctx.can(Action.EXPORT) and not books_ctx.can(Action.EDIT)
+    assert svc.search(books_ctx, SearchFilter())[1] == 2
+    with pytest.raises(PermissionDenied):
+        new_complaint(books_ctx)
+    with pytest.raises(PermissionDenied):
+        cat.create_partner(books_ctx, PartnerData(name="Novi partner"))
+
+    # prilagođeno: prodavac dobija odluku, a gubi unos novih reklamacija i partnere
+    users.set_role(world.admin, clerk, Role.OPERATOR, frozenset({Action.EDIT, Action.APPROVE}))
+    clerk_ctx = auth.context(clerk, world.tenant)
+    assert clerk_ctx.allowed == {Action.VIEW, Action.EDIT, Action.APPROVE}
+    svc.change_status(clerk_ctx, r2.complaint_id, Status.ODBIJENA)
+    with pytest.raises(PermissionDenied):
+        new_complaint(clerk_ctx)
+    with pytest.raises(PermissionDenied):
+        cat.create_partner(clerk_ctx, PartnerData(name="Novi partner"))
+    row = next(u for u in users.list_users(world.admin) if u.user_id == clerk)
+    assert row.actions == {Action.EDIT, Action.APPROVE}
+    # ista prava kao šablon → čuva se kao šablon; „vrati na šablon“
+    users.set_role(world.admin, clerk, Role.OPERATOR, frozenset(
+        {Action.CREATE, Action.EDIT, Action.CATALOG}))
+    assert next(u for u in users.list_users(world.admin) if u.user_id == clerk).actions is None
+    new_complaint(auth.context(clerk, world.tenant))
+
+    # administrator firme uvek ima sva prava; sopstvena prava se ne menjaju; samo administrator menja prava
+    with pytest.raises(ValidationError):
+        users.set_role(world.admin, boss, Role.TENANT_ADMIN, frozenset({Action.EDIT}))
+    with pytest.raises(PermissionDenied):
+        users.set_role(world.admin, world.admin_id, Role.OPERATOR)
+    with pytest.raises(PermissionDenied):
+        users.set_role(boss_ctx, clerk, Role.MANAGER)
+    # promena prava je u evidenciji
+    log = [e for e in AuditService(world.store, world.clock).list_for_tenant(world.admin, world.tenant)
+           if e.action == "korisnik.uloga_promenjena"]
+    assert any("operator:edit,approve" in str(e.details) for e in log)
+
+
 # ------------------------------------------------------------ prijava i zaključavanje
 def test_login_lockout_and_unlock_after_timeout(world):
     auth = world.svc["auth"]

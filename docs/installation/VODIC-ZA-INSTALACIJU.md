@@ -60,8 +60,10 @@ Server **ne radi** na Windows ARM i nije predviđen za macOS (Docker Desktop na 
    njega se podaci ne mogu otvoriti na drugom računaru ili posle reinstalacije sistema.
 6. U programu:
    * **Organizacija** → **pravno lice** (naziv, PIB, adresa, telefon, e-mail, logo) i **prodavnice**;
-   * **Korisnici** → radnici (svako svoje korisničko ime; uloge: administrator, menadžer,
-     operater, samo pregled);
+   * **Korisnici** → radnici: svako svoje korisničko ime; **šablon prava** po radnom mestu
+     (npr. Poslovođa prodavnice, Prodavac / operater, Knjigovodstvo) – prava se popune sama, a po
+     potrebi se štikliraju pojedinačno; **Dodaj opseg…** ograničava šta vidi (npr. samo svoju
+     prodavnicu). Tabela šablona: `docs/KORISNICKO-UPUTSTVO.md`, odeljak 3;
    * **Podešavanja** → **Rezervne kopije**: automatska kopija je podrazumevano uključena (na 24 sata
      dok program radi); povremeno je prenesite na USB („Izvezi na spoljni disk…“);
    * po potrebi **Artikli** → uvoz šifarnika iz Excel-a, **Podešavanja** → praznici.

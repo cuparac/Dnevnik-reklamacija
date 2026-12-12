@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
+from reklamacije.core.security.permissions import Role as RoleEnum
 from reklamacije.core.services.audit import AuditService, record
 from reklamacije.infrastructure.database.models import BusinessEntity, LegalRule, Role, Tenant
 from reklamacije.infrastructure.server_db.migrate import current_revision, head_revision
@@ -26,7 +27,7 @@ def _tenant_with_entity(s, name: str) -> uuid.UUID:  # noqa: ANN001
 def test_migration_creates_schema_with_seed(server_db):
     assert current_revision(server_db.system.engine) == head_revision()
     with server_db.system.session() as s:
-        assert {r.code for r in s.scalars(select(Role))} == {"tenant_admin", "manager", "operator", "read_only"}
+        assert {r.code for r in s.scalars(select(Role))} == {r.value for r in RoleEnum}  # ADR-032
         assert s.scalar(select(LegalRule.days).where(LegalRule.code == "ZZP2026_ODGOVOR")) == 8
 
 

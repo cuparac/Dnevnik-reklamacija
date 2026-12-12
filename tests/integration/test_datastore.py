@@ -25,7 +25,7 @@ def test_first_run_creates_encrypted_db_and_seeds(store, app_paths):
         assert c.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
         codes = {r[0] for r in c.execute(text("SELECT code FROM legal_rules"))}
         assert {"ZZP2026_ODGOVOR", "ZZP2026_RESAVANJE", "ZZP2026_IZJASNJENJE"} <= codes
-        assert c.execute(text("SELECT count(*) FROM roles")).scalar() == 4
+        assert c.execute(text("SELECT count(*) FROM roles")).scalar() == 9  # šabloni prava (ADR-032)
     assert migrate.current_revision(store.engine) == migrate.head_revision()
 
 

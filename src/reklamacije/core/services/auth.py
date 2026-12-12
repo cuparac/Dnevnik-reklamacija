@@ -12,7 +12,7 @@ from typing import Protocol
 from sqlalchemy import select
 
 from reklamacije.core.errors import AuthenticationError, PermissionDenied
-from reklamacije.core.security.permissions import AuthContext, Role, Scope
+from reklamacije.core.security.permissions import AuthContext, Role, Scope, parse_actions
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.models import (
@@ -104,7 +104,8 @@ class AuthService(ServiceBase):
                                    UserPermission.tenant_user_id == tu.id,
                                    UserPermission.deleted_at.is_(None))))
                 return AuthContext(user_id=u.id, is_platform_owner=u.is_platform_owner,
-                                   tenant_id=tenant_id, role=Role(tu.role_code), scopes=scopes)
+                                   tenant_id=tenant_id, role=Role(tu.role_code), scopes=scopes,
+                                   actions=parse_actions(tu.permissions))
             if u.is_platform_owner:
                 grant = s.scalar(select(SupportAccessGrant).where(
                     SupportAccessGrant.tenant_id == tenant_id,

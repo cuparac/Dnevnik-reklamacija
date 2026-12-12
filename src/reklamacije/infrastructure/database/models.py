@@ -99,7 +99,9 @@ class TenantUser(SyncMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    role_code: Mapped[str] = mapped_column(ForeignKey("roles.code"))
+    role_code: Mapped[str] = mapped_column(ForeignKey("roles.code"))  # šablon prava (radno mesto)
+    # pojedinačna prava, npr. „create,edit,export“; NULL = prava šablona (ADR-032)
+    permissions: Mapped[str | None] = mapped_column(String(200), nullable=True, default=None)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_user"),
                       UniqueConstraint("tenant_id", "id", name="uq_tenant_users_tid"))

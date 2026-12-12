@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 from sqlalchemy import exists, select
 
-from reklamacije.core.errors import AuthenticationError, ConflictError, NotFound, PermissionDenied
-from reklamacije.core.security.permissions import Action, AuthContext, Role, Scope
+from reklamacije.core.errors import AuthenticationError, ConflictError, NotFound, PermissionDenied, ValidationError
+from reklamacije.core.security.permissions import (
+    CUSTOM_ACTIONS, ROLE_ACTIONS, Action, AuthContext, Role, Scope, effective_actions, format_actions, parse_actions,
+)
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
@@ -24,6 +26,23 @@ class UserRow:
     role: Role
     active: bool
     scopes: tuple[Scope, ...]
+    actions: frozenset[Action] | None = None  # pojedinačna prava; None = prava šablona
+
+    @property
+    def allowed(self) -> frozenset[Action]:
+        return effective_actions(self.role, self.actions)
+
+
+def normalize_actions(role: Role, actions: frozenset[Action] | None) -> frozenset[Action] | None:
+    """Pojedinačna prava za upis: samo prava koja se štikliraju; ista kao šablon → None (šablon)."""
+    if actions is None:
+        return None
+    if role is Role.TENANT_ADMIN:
+        raise ValidationError("Administrator firme uvek ima sva prava – pojedinačna prava se ne podešavaju.")
+    custom = frozenset(a for a in actions if a in CUSTOM_ACTIONS)
+    if custom | {Action.VIEW} == ROLE_ACTIONS[role]:
+        return None
+    return custom
 
 
 class UserService(ServiceBase):
@@ -33,8 +52,9 @@ class UserService(ServiceBase):
         return ctx.tenant_id
 
     def create_user(self, ctx: AuthContext, username: str, display_name: str, password: str,
-                    role: Role) -> uuid.UUID:
+                    role: Role, actions: frozenset[Action] | None = None) -> uuid.UUID:
         tid = self._admin(ctx)
+        actions = normalize_actions(role, actions)
         self.check_password(password)
         uname = _validate_username(username)
         with self.store.session() as s, s.begin():
@@ -44,9 +64,11 @@ class UserService(ServiceBase):
                      password_hash=hash_password(password), created_by=ctx.user_id)
             s.add(u)
             s.flush()
-            s.add(TenantUser(tenant_id=tid, user_id=u.id, role_code=role, created_by=ctx.user_id))
+            s.add(TenantUser(tenant_id=tid, user_id=u.id, role_code=role, permissions=format_actions(actions),
+                             created_by=ctx.user_id))
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="korisnik.kreiran",
-                         object_type="user", object_id=u.id, details={"uloga": role.value})
+                         object_type="user", object_id=u.id,
+                         details={"uloga": role.value, "prava": format_actions(actions) or "šablon"})
             return u.id
 
     def _membership(self, s, tid: uuid.UUID, user_id: uuid.UUID) -> TenantUser:  # noqa: ANN001
@@ -55,14 +77,24 @@ class UserService(ServiceBase):
             raise NotFound("Korisnik nije član ove firme.")
         return tu
 
-    def change_role(self, ctx: AuthContext, user_id: uuid.UUID, role: Role) -> None:
+    def set_role(self, ctx: AuthContext, user_id: uuid.UUID, role: Role,
+                 actions: frozenset[Action] | None = None) -> None:
+        """Šablon prava (radno mesto) i, po želji, pojedinačna prava (None = prava šablona)."""
         tid = self._admin(ctx)
+        actions = normalize_actions(role, actions)
+        if user_id == ctx.user_id:
+            raise PermissionDenied("Sopstvena prava ne možete menjati – to radi drugi administrator firme.")
         with self.store.session() as s, s.begin():
             tu = self._membership(s, tid, user_id)
-            old, tu.role_code, tu.updated_by = tu.role_code, role, ctx.user_id
+            old = f"{tu.role_code}:{tu.permissions or 'šablon'}"
+            tu.role_code, tu.permissions, tu.updated_by = role, format_actions(actions), ctx.user_id
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="korisnik.uloga_promenjena", object_type="user", object_id=user_id,
-                         details={"staro": old, "novo": role.value})
+                         details={"staro": old, "novo": f"{role.value}:{format_actions(actions) or 'šablon'}"})
+
+    def change_role(self, ctx: AuthContext, user_id: uuid.UUID, role: Role) -> None:
+        """Samo šablon (pojedinačna prava se brišu)."""
+        self.set_role(ctx, user_id, role)
 
     def set_scopes(self, ctx: AuthContext, user_id: uuid.UUID, scopes: list[Scope]) -> None:
         tid = self._admin(ctx)
@@ -105,7 +137,7 @@ class UserService(ServiceBase):
                     select(UserPermission).where(UserPermission.tenant_user_id == tu.id,
                                                  UserPermission.deleted_at.is_(None))))
                 out.append(UserRow(u.id, u.username, u.display_name, Role(tu.role_code),
-                                   tu.is_active and u.is_active, scopes))
+                                   tu.is_active and u.is_active, scopes, parse_actions(tu.permissions)))
             return out
 
     def reset_password(self, ctx: AuthContext, user_id: uuid.UUID, new_password: str) -> None:

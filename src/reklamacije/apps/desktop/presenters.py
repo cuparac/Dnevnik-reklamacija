@@ -14,10 +14,17 @@ from reklamacije.core.complaints.labels import (  # noqa: F401 – ponovni izvoz
 )
 from reklamacije.core.complaints.status import LABELS, Status
 from reklamacije.core.errors import ValidationError
-from reklamacije.core.security.permissions import Role
+from reklamacije.core.security.permissions import (
+    ROLE_ACTIONS, ROLE_LABELS, Action, Role,
+)
 
-ROLE_LABELS = {Role.TENANT_ADMIN: "Administrator firme", Role.MANAGER: "Rukovodilac",
-               Role.OPERATOR: "Operater", Role.READ_ONLY: "Samo pregled"}
+
+def role_text(role: Role, actions: frozenset[Action] | None) -> str:
+    """Šablon u spisku korisnika; prilagođena prava se posebno označavaju."""
+    label = ROLE_LABELS[role]
+    if actions is None or actions | {Action.VIEW} == ROLE_ACTIONS[role]:
+        return label
+    return f"{label} – prilagođeno"
 
 # Boje statusa (pozadina, tekst) – heksadecimalno, da ih koristi i GUI i dokumenti.
 STATUS_COLORS: dict[Status, tuple[str, str]] = {
