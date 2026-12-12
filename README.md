@@ -83,6 +83,7 @@ pokreće se samo ručno). macOS Intel na Apple Silicon računaru: posebno x86_64
 ## Dokumentacija
 
 * `docs/KORISNICKO-UPUTSTVO.md` – korisničko uputstvo
+* `docs/installation/VODIC-ZA-INSTALACIJU.md` – instalacija korak po korak (jedan računar, server, povezivanje)
 * `docs/architecture/TEHNICKI-IZVESTAJ.md` – tehnički izveštaj, testovi, poznata ograničenja
 * `docs/installation/KOMPATIBILNOST.md` – kompatibilnost i rezultati testiranja po platformi
 * `docs/architecture/ODLUKE.md` – arhitektonske odluke (ADR)

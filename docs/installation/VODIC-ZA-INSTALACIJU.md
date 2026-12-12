@@ -1,0 +1,251 @@
+# Dnevnik reklamacija – vodič za instalaciju (korak po korak)
+
+Jedan vodič za sve: program na jednom računaru, server i povezivanje računara. Detalji održavanja
+servera su u `UPUTSTVO-SERVER.md`, a rad u programu u `docs/KORISNICKO-UPUTSTVO.md`.
+
+**Izaberite način rada:**
+
+| Način | Kada | Odeljci |
+|---|---|---|
+| **A. Samo jedan računar** (lokalni rad) | jedna prodavnica, jedan računar; najbrža proba | 1, 2 |
+| **B. Server + više računara** | više računara ili prodavnica rade sa istim podacima | 1, 3, 4, 5 |
+
+Za probu kod kuće: prvo uradite **A** na svom računaru (5 minuta), pa **B** sa serverom i jednim ili
+dva računara – na kraju je spisak šta da probate (odeljak 6).
+
+---
+
+## 1. Preuzimanje paketa
+
+**Posle izdanja v1:** GitHub repozitorijum → **Releases** → poslednje izdanje → **Assets**.
+
+**Probni paketi (pre v1):** GitHub → **Actions** → posao **portable** (program) ili **server** →
+poslednje uspešno pokretanje (zelena kvačica) → dole **Artifacts**. Za probne pakete morate biti
+prijavljeni na GitHub; čuvaju se 14 dana (posle toga: **Run workflow** ponovo). Svaki artefakt se
+preuzima kao ZIP u kome je paket – raspakujte ga jednom da dobijete sam paket.
+
+| Računar | Paket programa |
+|---|---|
+| Windows 10/11, 64-bitni (većina) | `DnevnikReklamacija-Windows-x64-Portable.zip` |
+| Windows 10, 32-bitni | `DnevnikReklamacija-Windows-x86-Portable.zip` |
+| Windows na ARM procesoru (Snapdragon) | `DnevnikReklamacija-Windows-ARM64-Portable.zip` |
+| Mac sa Apple procesorom (M1, M2…) | `DnevnikReklamacija-macOS-ARM64-Portable.zip` |
+| Mac sa Intel procesorom | `DnevnikReklamacija-macOS-Intel-Portable.zip` |
+
+Koji je Windows: Podešavanja → Sistem → O sistemu → „Tip sistema“ (64-bitni, x64 ili ARM).
+macOS paketi se grade samo za izdanje (ručno pokretanje **portable** gradi samo Windows); za probu
+na Mac-u izaberite pri **Run workflow** platforme „sve“.
+
+| Server | Paket servera |
+|---|---|
+| Windows 10/11 ili Windows Server, **64-bitni x64** | `DnevnikServer-Windows-x64.zip` |
+| Linux (x64 ili ARM64) sa Docker-om | `DnevnikServer-Linux.tar.gz` |
+
+Server **ne radi** na Windows ARM i nije predviđen za macOS (Docker Desktop na Mac-u nije proban).
+
+---
+
+## 2. Program na jednom računaru (način A)
+
+1. Raspakujte ZIP programa u stalni folder, npr. `C:\Programi\DnevnikReklamacija` ili
+   `Dokumenti\DnevnikReklamacija` (ne u Preuzimanja – to se lako obriše). Administratorska prava
+   nisu potrebna.
+2. Pokrenite `DnevnikReklamacija.exe` (Mac: `DnevnikReklamacija.app`).
+   * Windows: plavi prozor „Windows je zaštitio vaš računar“ → **Više informacija** → **Ipak pokreni**
+     (program još nije digitalno potpisan).
+   * Mac: prvi put desni klik na aplikaciju → **Open** → **Open**.
+3. Prvo pokretanje → **Samo na ovom računaru**.
+4. Upišite **naziv firme** i **administratora** (ime, korisničko ime, lozinka).
+5. Program prikaže **ključ za oporavak** – zapišite ga ili odštampajte i čuvajte van računara. Bez
+   njega se podaci ne mogu otvoriti na drugom računaru ili posle reinstalacije sistema.
+6. U programu:
+   * **Organizacija** → **pravno lice** (naziv, PIB, adresa, telefon, e-mail, logo) i **prodavnice**;
+   * **Korisnici** → radnici (svako svoje korisničko ime; uloge: administrator, menadžer,
+     operater, samo pregled);
+   * **Podešavanja** → **Rezervne kopije**: automatska kopija je podrazumevano uključena (na 24 sata
+     dok program radi); povremeno je prenesite na USB („Izvezi na spoljni disk…“);
+   * po potrebi **Artikli** → uvoz šifarnika iz Excel-a, **Podešavanja** → praznici.
+7. Probajte: **+ Nova reklamacija** → sačuvajte → dvoklik na red → **Dokumenti / štampa** →
+   potvrda o prijemu.
+
+Podaci su u `%LOCALAPPDATA%\MJ\DnevnikReklamacija` (Mac: `~/Library/Application Support/MJ/DnevnikReklamacija`),
+šifrovani. Folder programa možete obrisati ili zameniti novom verzijom – podaci ostaju.
+
+**Čist početak posle probe** (samo probne verzije, pre v1): Podešavanja → **Program** → **Resetuj
+program…** → upišite `RESETUJ`.
+
+---
+
+## 3. Server (način B)
+
+### 3.1 Pre instalacije
+
+* Računar je **stalno uključen** i ima **stalnu adresu** u mreži (u ruteru rezervišite IP adresu za
+  njega, npr. `192.168.1.50`), ili ime u DNS-u.
+* Zapišite tu adresu – računari se na nju povezuju: `https://192.168.1.50:8443`.
+* **Server na internetu** (iznajmljeni server, VPS): port 8443 ne otvarajte za ceo internet. Najbolje
+  **VPN** (npr. WireGuard) – računari se povezuju preko VPN adrese servera; ako VPN nije moguć,
+  zaštitni zid servera neka pušta port 8443 samo sa javnih IP adresa firme. Ako je server van Srbije,
+  to je pitanje za pravnika (L9 u `docs/legal/ZASTITA-PODATAKA-O-LICNOSTI.md`).
+* Preporuka: šifrovan disk servera (Windows BitLocker, Linux LUKS).
+
+### 3.2 Windows x64
+
+1. Instalirajte **PostgreSQL 17** (https://www.postgresql.org/download/windows/ → Download the
+   installer → verzija 17, Windows x86-64). U instalaciji: zapamtite **lozinku korisnika postgres**;
+   port ostavite **5432**; „Stack Builder“ na kraju nije potreban (odštiklirajte).
+2. Raspakujte `DnevnikServer-Windows-x64.zip`, npr. u `Preuzimanja\DnevnikServer`.
+3. Start → upišite **PowerShell** → desni klik → **Pokreni kao administrator**.
+4. Uđite u raspakovani folder i pokrenite instalaciju:
+   ```
+   cd $HOME\Downloads\DnevnikServer
+   powershell -ExecutionPolicy Bypass -File .\instaliraj.ps1
+   ```
+5. Skripta pita:
+   * **lozinku korisnika postgres** (iz koraka 1);
+   * **adrese servera** – predlaže ime računara i IP; Enter prihvata predlog. Dopišite razmakom sve
+     adrese preko kojih će računari pristupati (npr. VPN adresu ili domen). Za probu na istom
+     računaru dodajte i `localhost`;
+   * **nalog vlasnika platforme** – korisničko ime, ime i lozinka. Ovim nalogom (vi) pravite kod za
+     prelazak firme; ne koristi se za svakodnevni rad u firmi.
+6. Na kraju ispiše **otisak sertifikata** (32 para znakova) – **zapišite ga** ili fotografišite.
+7. Provera: Start → **Planer zadataka** (Task Scheduler) → zadaci **Dnevnik reklamacija - server**
+   (pokrenut) i **Dnevnik reklamacija - kopija** (svaki dan u 02:00).
+
+Instalacija sama otvara port 8443 u zaštitnom zidu za mreže **Domen** i **Privatna**. Ako je mreža
+servera označena kao **Javna**, računari ne mogu da se povežu – promenite je u Privatnu (Podešavanja →
+Mreža i internet → svojstva mreže).
+
+Program je u `C:\Program Files\DnevnikServer`, podaci, kopije, sertifikati, ključ i logovi u
+`C:\ProgramData\DnevnikServer`.
+
+### 3.3 Linux (Docker)
+
+1. Instalirajte Docker: https://docs.docker.com/engine/install/ (uz njega dolazi `docker compose`).
+2. Prebacite paket na server i raspakujte ga:
+   ```
+   sudo tar -xzf DnevnikServer-Linux.tar.gz -C /opt
+   cd /opt/DnevnikServer
+   sudo ./instaliraj.sh
+   ```
+3. Skripta gradi server (prvi put nekoliko minuta) i pita **adrese servera** i **nalog vlasnika
+   platforme** – kao u 3.2, korak 5.
+4. Na kraju ispiše **otisak sertifikata** – zapišite ga.
+5. Provera: `sudo docker compose ps` (u `/opt/DnevnikServer`) – rade `baza`, `server` i `kopije`.
+
+Ako na serveru postoji zaštitni zid (npr. `ufw`), pustite port 8443 samo iz mreže firme ili VPN-a,
+npr. `sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp`.
+
+### 3.4 Odmah posle instalacije – sačuvajte van servera
+
+Na USB ili drugo sigurno mesto (ne mejlom), odvojeno od kopija baze:
+
+| Šta | Windows | Linux (`/opt/DnevnikServer`) |
+|---|---|---|
+| ključ priloga (bez njega prilozi iz kopije su nečitljivi) | `C:\ProgramData\DnevnikServer\kljuc\prilozi.kljuc` | `podaci/kljuc/prilozi.kljuc` |
+| podešavanja sa lozinkama baze | `C:\ProgramData\DnevnikServer\dnevnik-server.env` | `.env` |
+| sertifikaciono telo | `C:\ProgramData\DnevnikServer\sertifikati\ca.key` i `ca.crt` | `podaci/sertifikati/ca.key` i `ca.crt` |
+
+I zapišite: adresu servera, otisak sertifikata, nalog vlasnika platforme.
+
+### 3.5 Komande servera
+
+Windows: PowerShell **kao administrator**. Linux: u `/opt/DnevnikServer` ispred komande
+`sudo docker compose exec server` (npr. `sudo docker compose exec server dnevnik-server kopija`).
+
+| Komanda | Šta radi |
+|---|---|
+| `dnevnik-server kod-prelaska` | kod za prelazak firme na server (traži nalog vlasnika platforme; važi 7 dana) |
+| `dnevnik-server kopija` | ručna rezervna kopija baze |
+| `dnevnik-server sertifikat --otisak` | ponovo ispiše otisak sertifikata |
+
+---
+
+## 4. Prva firma na serveru
+
+Firma se pravi na jednom računaru (kao u načinu A), pa se cela prebaci na server – sa korisnicima,
+reklamacijama i prilozima.
+
+1. Na **računaru 1** uradite odeljak 2 (firma, administrator, ključ za oporavak, organizacija,
+   korisnici). Ako firma već radi lokalno – ništa ne pravite ponovo.
+2. Na **serveru** napravite kod za prelazak: `dnevnik-server kod-prelaska` → upišite nalog vlasnika
+   platforme → zapišite kod (`XXXX-XXXX-XXXX`).
+3. Na računaru 1: **Podešavanja** → **Rezervne kopije** → okvir „Podaci firme“ → **Prebaci firmu na
+   server…**:
+   * **Adresa servera**: `https://<adresa>:8443` (jedna od adresa iz instalacije);
+   * **Kod za prelazak** iz koraka 2;
+   * **Naziv ovog računara** (npr. „Kancelarija – PC1“);
+   * vaša lozinka administratora.
+4. Program prikaže **otisak sertifikata** – uporedite ga sa zapisanim, znak po znak. Samo ako se
+   potpuno poklapa → **Poklapa se**. Ako se ne poklapa → **Ne poklapa se** i proverite adresu.
+5. Program napravi rezervnu kopiju, pošalje podatke (napredak na ekranu), ponovo se pokrene i radi sa
+   serverom. Statusna traka dole: **„Na vezi sa serverom“** i vreme poslednje sinhronizacije.
+
+---
+
+## 5. Ostali računari
+
+1. Na **računaru 1** (administrator firme): **Podešavanja** → **Server** → **Kod za novi računar…**
+   → zapišite kod (važi 24 sata, jedan kod za jedan računar).
+2. Na **novom računaru**: raspakujte program (odeljak 2, koraci 1–2) → prvo pokretanje → **Sa serverom
+   firme…**:
+   * **Adresa servera**, **Naziv ovog računara**;
+   * **Imam**: „kod računara (od administratora firme)“ → **Kod** iz koraka 1 → **Poveži**.
+3. Potvrdite **otisak sertifikata** (kao u odeljku 4, korak 4).
+4. Prijava korisnikom firme. Prvo preuzimanje podataka traje od nekoliko sekundi do par minuta
+   (zavisi od broja reklamacija i priloga).
+
+**Korisnici** se dodaju jednom (u programu, deo **Korisnici**) i važe na svim računarima.
+**Računari firme**: Podešavanja → Server → **Računari firme…** – spisak i **opoziv** (npr. ukraden
+laptop; računar gubi pristup pri sledećem povezivanju, a bez veze najviše posle 7 dana).
+
+Bez veze sa serverom program je **samo za pregled** (najviše 7 dana od poslednje veze); izmene su
+moguće čim se veza vrati.
+
+---
+
+## 6. Proba – šta proveriti
+
+Detaljan spisak sa očekivanim rezultatima: `docs/testiranje/WINDOWS-RUCNA-PROVERA.md`.
+
+**Jedan računar (A):** nova reklamacija (B2C i B2B), status, odgovor, prilog (slika, PDF), potvrda o
+prijemu i odgovor (pregled, štampa, PDF), izveštaj u Excel, ručna kopija i vraćanje, zaključavanje
+posle neaktivnosti, telefon/e-mail u pogrešnom polju (K3).
+
+**Server (B):** stavke **S1–S12**:
+
+* prelazak firme (S1) i odbijen otisak koji se ne poklapa (S2);
+* kod za novi računar (S3), povezivanje računara 2 (S4); izmena na jednom vidi se na drugom (S5);
+* isti zapis istovremeno na dva računara (S6);
+* bez veze: samo pregled, izmena nije sačuvana (S7), povratak veze (S8), prijava bez veze (S9);
+* opoziv računara (S10), kopija servera i vraćanje (S11), restart računara sa serverom (S12).
+
+Zatim **O1–O4** (provera nadogradnje).
+
+**Kada nešto ne radi:** zapišite broj stavke i tačnu poruku (ili slika ekrana). Logovi bez ličnih
+podataka: na računaru `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`, na serveru
+`C:\ProgramData\DnevnikServer\logovi` (Linux: `sudo docker compose logs --tail 200 server`).
+
+---
+
+## 7. Česti problemi
+
+| Problem | Rešenje |
+|---|---|
+| „Server nije dostupan na toj adresi“ | Da li server radi (3.2 korak 7 / 3.3 korak 5); da li je adresa tačna, sa `https://` i `:8443`; isti mrežni opseg ili VPN; Windows mreža „Privatna“ (3.2); zaštitni zid / ruter. Brza provera u pregledaču: `https://<adresa>:8443/api/v1/zdravlje` (pregledač će upozoriti na sertifikat – to je očekivano). |
+| „Sertifikat servera nije pouzdan (proverite adresu servera…)“ | Najčešće računar koristi adresu koja nije navedena pri instalaciji – koristite navedenu ili dodajte novu (`UPUTSTVO-SERVER.md` §8). |
+| Otisak se ne poklapa | Ne povezujte se. Proverite adresu (da li je to vaš server) i ponovo ispišite otisak na serveru (3.5). |
+| „Kod nije ispravan, već je iskorišćen ili je istekao“ | Napravite novi kod (kod računara važi 24 h, kod za prelazak 7 dana). |
+| Prijava vlasnika platforme sa drugog računara odbijena | Namerno – samo sa samog servera ili odobrenih adresa (`UPUTSTVO-SERVER.md` §9). Za rad u firmi koristite korisnike firme. |
+| Program traži noviju verziju | Server je noviji od programa – Podešavanja → Program → **Proveri nadogradnju** ili novi ZIP. |
+| Windows ne da da se pokrene | „Više informacija → Ipak pokreni“ (odeljak 2). |
+
+---
+
+## 8. Kasnije
+
+* **Nadogradnja**: prvo server (novi paket, `UPUTSTVO-SERVER.md` §7), pa računari – Podešavanja →
+  Program → **Proveri nadogradnju** (posle v1) ili **Nadogradi iz ZIP fajla…**.
+* **Rezervne kopije servera**: automatski svaki dan, 14 poslednjih. Najmanje jednom nedeljno
+  prenesite kopije van servera (spoljni disk, drugi računar).
+* **Vraćanje iz kopije, novi server posle kvara, sertifikat, bezbednost**: `UPUTSTVO-SERVER.md`.
