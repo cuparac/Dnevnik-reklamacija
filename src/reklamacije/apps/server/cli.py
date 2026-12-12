@@ -29,6 +29,7 @@ Komande::
     dnevnik-server kopija | vrati <fajl>     # rezervne kopije (ADR-030; jedan fajl po kopiji – ADR-034)
     dnevnik-server zauzece           # zauzeće: baza, prilozi, kopije, slobodan disk
     dnevnik-server podesi-kopije --svakih-dana 7 --cuvaj 8   # raspored automatskih kopija (ADR-034)
+    dnevnik-server proveri-kopije    # provera svih kopija (automatski i jednom nedeljno)
     dnevnik-server pokreni [--adresa 127.0.0.1] [--port 8443] [--sertifikat F --kljuc F]
 
 Bez HTTPS sertifikata server sluša samo na ovom računaru (127.0.0.1) – za probe.
@@ -249,21 +250,45 @@ def cmd_backup(args: argparse.Namespace) -> int:
 
     folder = _backup_folder()
     schedule = backup.load_schedule(folder)
-    if args.auto:  # zadatak se pokreće svaki dan; kopija se pravi kad je po rasporedu na redu
-        due = backup.next_due(folder, schedule)
-        if due is not None and datetime.now(UTC) < due:
-            print(f"Automatska kopija još nije na redu (na svakih {schedule.days} dana; sledeća posle "
-                  f"{due.astimezone():%d.%m.%Y %H:%M}).")
-            return 0
-    try:
-        b = backup.create(_db_url(), folder, automatic=args.auto, keep=schedule.keep)
-    except backup.BackupError as exc:
-        print(f"Rezervna kopija NIJE napravljena: {exc}")
+    code = 0
+    due = backup.next_due(folder, schedule) if args.auto else None
+    if args.auto and due is not None and datetime.now(UTC) < due:  # zadatak se pokreće svaki dan
+        print(f"Automatska kopija još nije na redu (na svakih {schedule.days} dana; sledeća posle "
+              f"{due.astimezone():%d.%m.%Y %H:%M}).")
+    else:
+        try:
+            b = backup.create(_db_url(), folder, automatic=args.auto, keep=schedule.keep)
+        except backup.BackupError as exc:
+            print(f"Rezervna kopija NIJE napravljena: {exc}")
+            return 1
+        print(f"Rezervna kopija je napravljena i proverena: {b.path} ({_mb(b.size)}; u njoj su baza i samo novi "
+              f"prilozi, stariji su u ranijim kopijama). Sve kopije: {_mb(backup.backups_size(folder))}.\n"
+              "Na spoljni disk povremeno prenesite CEO folder kopija; ključ priloga čuvajte odvojeno od kopija.")
+    if args.auto and backup.check_due(folder):  # jednom nedeljno – ceo niz kopija
+        code = _report_check(backup.check_all(folder))
+    return code
+
+
+def _report_check(result) -> int:  # noqa: ANN001
+    if result.ok:
+        print(f"Provera kopija: svih {result.checked} kopija je ispravno i potpuno.")
+        return 0
+    print(f"PROVERA KOPIJA – PROBLEMI ({len(result.problems)}):")
+    for p in result.problems:
+        print(f"  {p}")
+    print("Napravite novu ručnu kopiju (dnevnik-server kopija) i proverite disk; oštećenu kopiju ne vraćajte.")
+    return 1
+
+
+def cmd_check_backups() -> int:
+    """Provera svih kopija u folderu (ADR-034): zbir, baza, prilozi iz ranijih kopija."""
+    from reklamacije.infrastructure.server_db import backup
+
+    folder = _backup_folder()
+    if not backup.list_backups(folder):
+        print(f"U folderu {folder} nema kopija.")
         return 1
-    print(f"Rezervna kopija je napravljena i proverena: {b.path} ({_mb(b.size)}; u njoj su baza i samo novi "
-          f"prilozi, stariji su u ranijim kopijama). Sve kopije: {_mb(backup.backups_size(folder))}.\n"
-          "Na spoljni disk povremeno prenesite CEO folder kopija; ključ priloga čuvajte odvojeno od kopija.")
-    return 0
+    return _report_check(backup.check_all(folder))
 
 
 def cmd_schedule(args: argparse.Namespace) -> int:
@@ -322,6 +347,12 @@ def cmd_usage() -> int:
     print(f"Baza servera: {_mb(db)} (od toga prilozi {_mb(blobs)}; reklamacija: {n})")
     print(f"Rezervne kopije: {len(copies)} kopija, ukupno {_mb(backup.backups_size(folder))} ({folder}); "
           f"raspored: na svakih {schedule.days} dana, čuva se {schedule.keep}")
+    last = backup.last_check(folder)
+    if last is None:
+        print("Poslednja provera svih kopija: još nije rađena (dnevnik-server proveri-kopije)")
+    else:
+        state = "sve ispravno" if last.ok else f"PROBLEMI: {len(last.problems)} (dnevnik-server proveri-kopije)"
+        print(f"Poslednja provera svih kopija: {last.when.astimezone():%d.%m.%Y %H:%M} – {last.checked} kopija, {state}")
     if folder.exists():
         free = shutil.disk_usage(folder)
         print(f"Disk sa kopijama: slobodno {_mb(free.free)} od {_mb(free.total)}")
@@ -443,6 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--auto", action="store_true",
                    help="automatska kopija po rasporedu (podesi-kopije; podrazumevano svaki dan, čuva se 14)")
     sub.add_parser("zauzece", help="zauzeće prostora: baza, prilozi, rezervne kopije, slobodan disk")
+    sub.add_parser("proveri-kopije", help="provera svih rezervnih kopija (zbir, baza, prilozi)")
     r = sub.add_parser("podesi-kopije", help="raspored automatskih kopija (bez opcija – prikazuje trenutni)")
     r.add_argument("--svakih-dana", type=int, help="automatska kopija na svakih N dana (1–90)")
     r.add_argument("--cuvaj", type=int, help="koliko automatskih kopija se čuva (1–365)")
@@ -472,6 +504,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_restore(args)
     if args.komanda == "zauzece":
         return cmd_usage()
+    if args.komanda == "proveri-kopije":
+        return cmd_check_backups()
     if args.komanda == "podesi-kopije":
         return cmd_schedule(args)
     if args.komanda == "kljuc-priloga":

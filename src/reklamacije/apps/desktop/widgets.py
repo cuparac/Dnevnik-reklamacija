@@ -295,6 +295,24 @@ class Form:
         self._add(key, label, ctrl, required)
         return ctrl
 
+    def time(self, key: str, label: str, value: str = "", *, required: bool = False) -> wx.TextCtrl:
+        """Vreme: prihvata 930, 9.30, 9 …; pri napuštanju polja postaje SS:MM."""
+        from reklamacije.apps.desktop.presenters import normalize_time
+
+        ctrl = wx.TextCtrl(self.parent, value=value, size=wx.Size(80, -1))
+        ctrl.SetHint("SS:MM")
+        ctrl.SetMaxLength(5)
+
+        def fix(evt: wx.FocusEvent) -> None:
+            evt.Skip()
+            fixed = normalize_time(ctrl.GetValue())
+            if fixed != ctrl.GetValue():
+                ctrl.ChangeValue(fixed)
+
+        ctrl.Bind(wx.EVT_KILL_FOCUS, fix)
+        self._add(key, label, ctrl, required)
+        return ctrl
+
     def date(self, key: str, label: str, value: str = "", *, required: bool = False,
              hint: str = "DD.MM.GGGG") -> DateInput:
         """Datum sa automatskim tačkama i kalendarom; ``get(key)`` vraća tekst kao kod običnog polja."""

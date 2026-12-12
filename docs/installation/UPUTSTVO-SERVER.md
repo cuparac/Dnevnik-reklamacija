@@ -100,7 +100,12 @@ Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne m
   potrebni prelaze u najstariju preostalu kopiju (zato je ona najveća). Vraćanje koristi izabranu
   kopiju i ranije kopije iz istog foldera – **na spoljni disk uvek prenesite ceo folder `kopije`**, i ne
   brišite pojedinačne kopije ručno.
-* Zauzeće (baza, prilozi, kopije, slobodan disk): `dnevnik-server zauzece`.
+* **Provera svih kopija** (ADR-034): jednom nedeljno automatski (uz dnevni zadatak kopija) proverava se
+  svaka kopija u folderu – kontrolni zbir, čitljivost baze i da su prilozi dostupni u ranijim kopijama.
+  Ako nađe problem, ponavlja se svaki dan dok se ne reši. Ručno: `dnevnik-server proveri-kopije`.
+  Ishod poslednje provere prikazuje `dnevnik-server zauzece`. Ako je neka kopija oštećena, odmah
+  napravite novu ručnu kopiju i proverite disk.
+* Zauzeće (baza, prilozi, kopije, slobodan disk, poslednja provera): `dnevnik-server zauzece`.
 
 **Kopije na istom računaru ne štite od kvara diska, krađe ili ransomware-a.** Redovno (npr. nedeljno)
 prenesite kopije na spoljni disk ili drugi računar – to je odgovornost firme.

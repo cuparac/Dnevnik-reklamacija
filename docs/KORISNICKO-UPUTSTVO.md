@@ -124,7 +124,12 @@ potrošača i opis nedostatka; za B2B: opis nedostatka.
 
 **Datumi:** dovoljno je kucati cifre – tačke se dodaju same, a dan i mesec se dopunjavaju nulom:
 `07122026`, `7122026`, `071226`, `71226` i `7.12.26` daju `07.12.2026` (pun oblik se upiše kada
-pređete na sledeće polje). Dugme sa kalendarom pored polja otvara kalendar (dvoklik ili **Izaberi**).
+pređete na sledeće polje). Kratko otkucano tumači se po ciframa: `7125` → `07.01.2025`,
+`112025` → `01.01.2025`. Ako cifre mogu biti dva datuma (npr. `11125` – 01.11. ili 11.01.), program
+traži da datum unesete sa tačkama. Godina mora biti između 1900 i 2099. Dugme sa kalendarom pored
+polja otvara kalendar (dvoklik ili **Izaberi**).
+
+**Vreme:** može i bez dvotačke – `930`, `9.30` i `9,30` daju `09:30`, a `9` daje `09:00`.
 
 **Artikli:** **Dodaj artikal…**; zaboravljen podatak ispravite sa **Izmeni izabrani…** ili
 dvoklikom na artikal. U prozoru artikla polje **Iz šifarnika**: dok kucate šifru ili reči iz naziva

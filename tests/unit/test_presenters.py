@@ -160,3 +160,21 @@ def test_digits_only_dates_resolved_like_typed():
     assert resolve_date_input(auto_date("11125"), "11125") == auto_date("11125")  # ostaje da se ispravi
     assert resolve_date_input("7.1.25", "7.1.25") == "07.01.2025"
 
+
+
+def test_time_typed_loosely():
+    """Vreme bez dvotačke: 930 → 09:30, 9 → 09:00."""
+    from datetime import time
+
+    from reklamacije.apps.desktop.presenters import normalize_time, parse_time
+
+    ok = {"9:30": time(9, 30), "09:30": time(9, 30), "9.30": time(9, 30), "9,30": time(9, 30),
+          "930": time(9, 30), "0930": time(9, 30), "2359": time(23, 59), "9": time(9, 0), "14": time(14, 0),
+          "9:": time(9, 0), "9h": time(9, 0), " 7 15 ": time(7, 15), "": time(0, 0)}
+    for typed, expected in ok.items():
+        assert parse_time(typed) == expected, typed
+    for bad in ("24", "2460", "9:60", "12345", "ab", "9:5x", ":30"):
+        with pytest.raises(ValidationError, match="SS:MM"):
+            parse_time(bad)
+    assert normalize_time("930") == "09:30" and normalize_time("25") == "25" and normalize_time("") == ""
+    assert parse_datetime("06.12.2026", "930") == datetime(2026, 12, 6, 9, 30)

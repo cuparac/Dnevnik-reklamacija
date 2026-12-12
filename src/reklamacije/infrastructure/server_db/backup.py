@@ -41,6 +41,8 @@ DUMP_ENTRY = "baza.dump"
 INDEX_ENTRY = "opis.json"
 BLOB_PREFIX = "prilozi/"
 SCHEDULE_FILE = "raspored.json"
+CHECK_FILE = "provera.json"
+CHECK_EVERY = timedelta(days=7)  # automatska provera svih kopija
 FORMAT = 2
 _MAGIC = b"DNEVNIK-PRILOG-1\n"
 DUE_MARGIN = timedelta(hours=2)  # dnevni zadatak ne kasni sat-dva – kopija je tada ipak na redu
@@ -401,6 +403,53 @@ def _import_blobs(url: str, path: Path, listed: dict[str, dict[str, Any]]) -> in
             z.close()
         engine.dispose()
     return n
+
+
+# ---------------------------------------------------------------------- provera svih kopija
+@dataclass(frozen=True)
+class CheckResult:
+    when: datetime
+    checked: int
+    problems: list[str]
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+
+def check_all(folder: Path, now: datetime | None = None) -> CheckResult:
+    """Proverava svaku kopiju u folderu (zbir, baza, prilozi u ranijim kopijama) i pamti ishod.
+
+    Od ADR-034 vraćanje zavisi i od ranijih kopija, pa se povremeno proverava ceo niz, ne samo nova kopija."""
+    problems: list[str] = []
+    copies = list_backups(folder)
+    for b in copies:
+        try:
+            verify(b.path, deep=True)
+        except BackupError as exc:
+            problems.append(f"{b.path.name}: {exc}")
+    patterns = ("*.u-izradi", "*.spajanje", "*.baza-provera")
+    leftovers = sorted({p.name for pat in patterns for p in folder.glob(pat)}) if folder.is_dir() else []
+    problems += [f"{n}: nedovršen fajl (prekinuta kopija ili spajanje) – može se obrisati" for n in leftovers]
+    result = CheckResult(now or datetime.now(UTC), len(copies), problems)
+    if folder.is_dir():
+        (folder / CHECK_FILE).write_text(json.dumps({"vreme": result.when.isoformat(), "kopija": result.checked,
+                                                     "greske": problems}, ensure_ascii=False), encoding="utf-8")
+    return result
+
+
+def last_check(folder: Path) -> CheckResult | None:
+    try:
+        data = json.loads((folder / CHECK_FILE).read_text(encoding="utf-8"))
+        return CheckResult(datetime.fromisoformat(data["vreme"]), int(data["kopija"]), list(data["greske"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def check_due(folder: Path, now: datetime | None = None) -> bool:
+    """Jednom nedeljno; dok poslednja provera ima problema – svaki put (dnevni zadatak ga ponavlja)."""
+    last = last_check(folder)
+    return last is None or not last.ok or (now or datetime.now(UTC)) >= last.when + CHECK_EVERY - DUE_MARGIN
 
 
 # ---------------------------------------------------------------------- brisanje starih (sa spajanjem)

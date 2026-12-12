@@ -201,12 +201,40 @@ def normalize_date(text: str) -> str:
 def parse_datetime(date_text: str, time_text: str, field: str = "Datum prijema") -> datetime:
     d = parse_date(date_text, field)
     assert d is not None
-    t = time_text.strip() or "00:00"
+    return datetime.combine(d, parse_time(time_text, field))
+
+
+TIME_SEPARATORS = ":.,h "
+
+
+def parse_time(text: str, field: str = "Vreme") -> time:
+    """Vreme kako se kuca: ``9:30``, ``9.30``, ``9,30``, ``930``, ``0930``, ``9`` (pun sat); prazno = 00:00."""
+    t = text.strip().lower()
+    if not t:
+        return time(0, 0)
+    sep = next((s for s in TIME_SEPARATORS if s in t), None)
+    if sep is not None:
+        h, _s, m = t.partition(sep)
+        m = m.strip() or "0"
+    elif t.isdigit() and len(t) <= 2:
+        h, m = t, "0"
+    elif t.isdigit() and len(t) in (3, 4):
+        h, m = t[:-2], t[-2:]
+    else:
+        h = m = ""
+    if not (h.strip().isdigit() and m.isdigit() and len(m) <= 2 and int(h) < 24 and int(m) < 60):
+        raise ValidationError(f"{field}: vreme mora biti u obliku SS:MM (npr. 09:30).")
+    return time(int(h), int(m))
+
+
+def normalize_time(text: str) -> str:
+    """Pun oblik SS:MM kad korisnik napusti polje (930 → 09:30); neispravno ostaje vidljivo."""
+    if not text.strip():
+        return text
     try:
-        tm = datetime.strptime(t, "%H:%M").time()
-    except ValueError:
-        raise ValidationError(f"{field}: vreme mora biti u obliku SS:MM (npr. 09:30).") from None
-    return datetime.combine(d, tm)
+        return parse_time(text).strftime("%H:%M")
+    except ValidationError:
+        return text
 
 
 def parse_decimal(text: str, field: str, required: bool = False) -> Decimal | None:

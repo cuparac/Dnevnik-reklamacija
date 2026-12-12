@@ -599,4 +599,9 @@ Vlasnik: „sve novo da se spoji u jedan fajl … da sam korisnik izabere koliko
   bez izdanja).
 - Cena: najstarija kopija je velika (svi stari prilozi), ostale male; ručno brisanje pojedinačnih
   fajlova ili kopiranje samo jedne kopije na spoljni disk – kopija nije potpuna (provera to kaže).
+- Dopuna (12.12.2026, odobrio vlasnik): pošto vraćanje zavisi od niza kopija, `kopija --auto` jednom
+  nedeljno proverava sve kopije (`verify(deep=True)` + nedovršeni privremeni fajlovi); ishod u
+  `kopije/provera.json` (vreme, broj, poruke – samo imena fajlova), prikazuje ga `zauzece`; dok ima
+  problema provera se ponavlja dnevno, a zadatak završava sa greškom (vidi se u Planeru zadataka).
+  Ručno: `dnevnik-server proveri-kopije`.
 

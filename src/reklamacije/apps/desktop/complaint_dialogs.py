@@ -323,7 +323,7 @@ class ComplaintFormDialog(wx.Dialog):
         self.form = Form(panel)
         f = self.form
         f.date("date", _("Datum prijema"), now_d, required=True)
-        f.text("time", _("Vreme prijema"), now_t, required=True, hint="SS:MM")
+        f.time("time", _("Vreme prijema"), now_t, required=True)
         f.choice("category", _("Vrsta robe/usluge"), [(g, _(CATEGORY_LABELS[g])) for g in GoodsCategory],
                  GoodsCategory.OSTALO)
         if module is Module.B2C:

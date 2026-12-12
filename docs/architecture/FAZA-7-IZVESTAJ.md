@@ -541,3 +541,15 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Nije provereno: Docker i Planer zadataka na Windows-u sa novim fajlovima (komande iste); velike
   kopije (desetine GB) – spajanje prepisuje najstariju kopiju, pa traži toliko slobodnog prostora i vremena.
 
+## Unos datuma i vremena, provera svih kopija (12.12.2026)
+
+- Datum: otkucane cifre se pamte; kada prikaz sa tačkama dodatim pri kucanju nije ispravan, cifre se
+  tumače ponovo (7125 → 07.01.2025, 112025 → 01.01.2025); dvosmislene (11125) traže tačke; godina
+  1900–2099. Provereno kucanjem u pravom polju (i brisanje pa ponovno kucanje).
+- Vreme prijema: 930, 9.30, 9,30 → 09:30; 9 → 09:00; provereno u pravom polju.
+- Kopije servera: nedeljna provera celog niza (`proveri-kopije`, `kopija --auto`, ishod u `zauzece`);
+  provereno sa pravim PostgreSQL-om: ispravan niz, izmenjen fajl, nedovršen privremeni fajl, ponavljanje
+  dok traje problem.
+- Testovi: lokalno 284, `--pg` 262, `--api` 262, CI-način 231; pyright 0; `--gui-smoke`.
+- Nije provereno: izlaz greške zadatka u Planeru zadataka na Windows-u.
+

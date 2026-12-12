@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import stat
@@ -184,7 +185,7 @@ def test_backup_verify_and_restore(server_db, tmp_path, pg_bin):
         backup.restore(server_db.url, b.path)
 
 
-def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_path, pg_bin):
+def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_path, pg_bin, monkeypatch, capsys):
     """ADR-034: kopija = jedan fajl (baza + samo novi prilozi); brisanjem najstarije prilozi prelaze u
     preostalu; vraćanje uzima priloge iz ranijih kopija u istom folderu."""
     import zipfile
@@ -223,6 +224,12 @@ def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_pa
     with pytest.raises(backup.BackupError, match="Nedostaje 2 priloga"):
         backup.verify(b3.path)
     (aside / b2.path.name).rename(b2.path)
+    # provera celog niza (ADR-034): sve ispravno, ishod se pamti
+    assert backup.check_due(folder)
+    ok = backup.check_all(folder)
+    assert ok.ok and ok.checked == 2 and not backup.check_due(folder)
+    monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(folder))
+    assert cli.main(["proveri-kopije"]) == 0 and "svih 2 kopija je ispravno" in capsys.readouterr().out
     # izmenjen fajl se otkriva
     with b2.path.open("r+b") as f:
         f.seek(200)
@@ -231,6 +238,11 @@ def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_pa
         backup.verify(b3.path)
     with pytest.raises(backup.BackupError, match="kontrolni zbir"):
         backup.restore(server_db.url, b3.path)
+    (folder / "dnevnik-auto-x.kopija.u-izradi").write_bytes(b"x")
+    bad = backup.check_all(folder)
+    assert not bad.ok and any(b2.path.name in p and "kontrolni zbir" in p for p in bad.problems)
+    assert any("nedovršen fajl" in p for p in bad.problems) and backup.last_check(folder) == bad
+    assert cli.main(["proveri-kopije"]) == 1 and "PROVERA KOPIJA – PROBLEMI" in capsys.readouterr().out
     assert zipfile.is_zipfile(b3.path)
 
 
@@ -248,11 +260,30 @@ def test_backup_schedule(tmp_path, monkeypatch, capsys):
     assert due is not None and timedelta(days=6) < due - now < timedelta(days=7)
     monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(folder))
     monkeypatch.setenv("DNEVNIK_SERVER_BAZA", "postgresql://x@localhost/nema")
-    assert cli.main(["kopija", "--auto"]) == 0  # nije na redu – ne dira bazu
-    assert "još nije na redu" in capsys.readouterr().out
+    # nije na redu – ne dira bazu; nedeljna provera ipak radi i otkriva lažnu „kopiju“
+    assert cli.main(["kopija", "--auto"]) == 1
+    out = capsys.readouterr().out
+    assert "još nije na redu" in out and "PROVERA KOPIJA – PROBLEMI (1)" in out
+    assert cli.main(["kopija", "--auto"]) == 1  # dok problem traje, proverava se svaki dan
+    capsys.readouterr()
+    for p in folder.glob("dnevnik-*"):
+        p.unlink()
+    (folder / f"dnevnik-auto-{now.astimezone():%Y%m%d-%H%M%S}.kopija").write_bytes(b"x")
+    (folder / backup.CHECK_FILE).write_text(json.dumps({"vreme": now.isoformat(), "kopija": 1, "greske": []}))
+    assert cli.main(["kopija", "--auto"]) == 0  # ispravna provera ove nedelje – ne ponavlja se
+    assert "PROVERA" not in capsys.readouterr().out
     assert cli.main(["podesi-kopije"]) == 0 and "na svakih 7 dana; čuva se 8" in capsys.readouterr().out
     assert cli.main(["podesi-kopije", "--cuvaj", "30"]) == 0
     assert backup.load_schedule(folder) == backup.Schedule(7, 30)
+    # nedeljna provera: posle 7 dana ponovo na redu
+    capsys.readouterr()
+    empty = tmp_path / "prazno"
+    monkeypatch.setenv("DNEVNIK_SERVER_KOPIJE", str(empty))
+    assert cli.main(["proveri-kopije"]) == 1 and "nema kopija" in capsys.readouterr().out
+    empty.mkdir()
+    first = backup.check_all(empty, now=now)
+    assert first.ok and not backup.check_due(empty, now + timedelta(days=6))
+    assert backup.check_due(empty, now + timedelta(days=7))
 
 
 def test_usage_command(server_db, tmp_path, pg_bin, monkeypatch, capsys):
@@ -268,6 +299,7 @@ def test_usage_command(server_db, tmp_path, pg_bin, monkeypatch, capsys):
     assert "Baza servera:" in out and "reklamacija: 0" in out
     assert "Rezervne kopije: 1 kopija, ukupno 2." in out and "na svakih 1 dana" in out and "slobodno" in out
     assert "Procena do punog diska: još nema dovoljno podataka" in out  # nema reklamacija
+    assert "Poslednja provera svih kopija: još nije rađena" in out
 
 
 def test_automatic_backups_keep_last_14(tmp_path):
