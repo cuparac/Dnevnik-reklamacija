@@ -134,7 +134,8 @@ def _check_sha(path: Path) -> None:
 
 
 def _fsync_replace(tmp: Path, final: Path) -> None:
-    with tmp.open("rb") as f:
+    # „r+b“: na Windows-u fsync (_commit) traži ručku sa pravom upisa – sa „rb“ javlja „Bad file descriptor“
+    with tmp.open("r+b") as f:
         os.fsync(f.fileno())
     os.chmod(tmp, 0o600)
     tmp.replace(final)

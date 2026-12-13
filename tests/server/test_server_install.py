@@ -437,3 +437,23 @@ def test_program_sends_its_version(server_db, tmp_path):
         finally:
             server.should_exit = True
             time.sleep(0.3)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="provera zastavica ručke postoji samo na POSIX sistemima")
+def test_fsync_uses_writable_handle(tmp_path, monkeypatch):
+    """Na Windows-u fsync na ručki samo za čitanje javlja „Bad file descriptor“ (CI 13.12.2026)."""
+    import fcntl
+
+    modes = []
+    real = os.fsync
+
+    def check(fd: int) -> None:
+        modes.append(fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE)
+        real(fd)
+
+    monkeypatch.setattr(backup.os, "fsync", check)
+    tmp, final = tmp_path / "a.u-izradi", tmp_path / "a.kopija"
+    tmp.write_bytes(b"sadrzaj")
+    backup._fsync_replace(tmp, final)  # noqa: SLF001
+    assert modes and all(m != os.O_RDONLY for m in modes)
+    assert final.read_bytes() == b"sadrzaj" and not tmp.exists()
