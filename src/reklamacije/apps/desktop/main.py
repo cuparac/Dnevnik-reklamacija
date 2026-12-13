@@ -109,7 +109,20 @@ def main() -> int:
         if "--izgled" in args and args.index("--izgled") + 1 < len(args):
             appearance = args[args.index("--izgled") + 1]  # sistemski | svetli | tamni
         return run(auto_close_ms=seconds * 1000, appearance=appearance)
-    return run()
+    return _exit_now(run())
+
+
+def _exit_now(code: int) -> int:
+    """Kraj programa posle zatvaranja prozora i baze: proces se završava odmah, i ako neka pozadinska
+    radnja (sinhronizacija, preuzimanje) još čeka na mrežu – inače bi program ostao u procesima, a
+    nadogradnja iz ZIP-a čeka da se stara verzija zatvori."""
+    import logging
+    import os
+
+    logging.shutdown()
+    if sys.stdout is not None:
+        sys.stdout.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":

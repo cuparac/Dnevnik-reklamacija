@@ -266,13 +266,19 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
     finally:
         shutil.rmtree(temp, ignore_errors=True)
         ctx.store.close()
-    if app.after_exit is not None:
-        try:
-            app.after_exit()
-        except Exception as exc:  # noqa: BLE001 – poruka korisniku, detalji u dnevniku
-            log.exception("Radnja posle zatvaranja programa nije uspela")
-            wx.MessageBox(str(exc), _("Greška"), wx.OK | wx.ICON_ERROR)
-            return 1
+    return run_after_exit(app)
+
+
+def run_after_exit(app: DesktopApp) -> int:
+    """Radnja posle zatvaranja programa i baze (nadogradnja, reset) – i u lokalnom radu i sa serverom."""
+    if app.after_exit is None:
+        return 0
+    try:
+        app.after_exit()
+    except Exception as exc:  # noqa: BLE001 – poruka korisniku, detalji u dnevniku
+        log.exception("Radnja posle zatvaranja programa nije uspela")
+        wx.MessageBox(str(exc), _("Greška"), wx.OK | wx.ICON_ERROR)
+        return 1
     return 0
 
 
@@ -318,7 +324,8 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
     finally:
         shutil.rmtree(temp, ignore_errors=True)
         state.store.close()
-    return 0
+    # nadogradnja iz Podešavanja → Program i u radu sa serverom (ranije se ovde nije pokretala)
+    return run_after_exit(app)
 
 
 def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:

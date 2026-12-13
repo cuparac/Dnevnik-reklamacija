@@ -568,3 +568,16 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   rezervne adrese već pri povezivanju. Provereno u pravim prozorima (sastavljena adresa, prikaz
   postojeće adrese i porta). Testovi: lokalno 292, `--api` 270, CI-način 237; pyright 0; `--gui-smoke`.
 
+## Nadogradnja iz ZIP-a u radu sa serverom, zatvaranje programa (13.12.2026)
+
+- Prijava vlasnika (Windows): nadogradnja iz ZIP-a ne prolazi, program ponekad ostaje u procesima.
+- Uzrok 1: u radu sa serverom radnja posle zatvaranja (zamena fajlova) se nije pokretala – nova verzija
+  je raspakovana, program zatvoren, zamena izostala. Sada `run_after_exit` u oba režima.
+- Uzrok 2 (verovatan): proces ostaje posle zatvaranja prozora (skriven prozor ili pozadinska
+  sinhronizacija koja čeka mrežu); nadogradnja čeka da se stara verzija zatvori (60 s) i odustaje.
+  Sada: prozor se odmah sklanja, `ExitMainLoop` posle zatvaranja glavnog prozora, proces se završava
+  odmah posle zatvaranja baze (`os._exit` posle `logging.shutdown`).
+- Provereno: test da se zamena pokreće i u radu sa serverom (pada na starom kodu); lokalno 294,
+  `--api` 272, CI-način 239; pyright 0 (macOS, Windows, Linux); `--gui-smoke`.
+- Nije provereno: stvarno zatvaranje i nadogradnja na Windows-u – proba vlasnika.
+

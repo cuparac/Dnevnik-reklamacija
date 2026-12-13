@@ -500,9 +500,13 @@ class MainFrame(wx.Frame):
         self.slow_timer.Stop()
         if self.background is not None:
             self.background.stop()
+        self.Hide()  # odjava sa servera može potrajati nekoliko sekundi – prozor se odmah sklanja
         if self.state.ctx is not None:
             run_action(None, self.state.sign_out)
         evt.Skip()
+        # glavni prozor = program: završava se i ako je ostao neki skriveni prozor (inače bi proces ostao
+        # u pozadini, a nadogradnja čeka da se stara verzija zatvori)
+        wx.CallAfter(wx.GetApp().ExitMainLoop)
 
 
 def sign_in_flow(state: AppState, parent: wx.Window | None = None) -> bool:
