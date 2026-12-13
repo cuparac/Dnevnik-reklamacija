@@ -66,8 +66,10 @@ class Offer:
 
 
 def _context() -> ssl.SSLContext:
-    import truststore
-
+    try:
+        import truststore
+    except ImportError:  # server u Docker-u (ADR-037): sertifikati sistema slike (ca-certificates)
+        return ssl.create_default_context()
     return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
@@ -102,8 +104,10 @@ def _repo(api_url: str) -> str:
 
 
 def check(current_version: str, target: str, *, opener: Opener = https_open, api_url: str = API_LATEST,
-          keys: tuple[str, ...] | None = None) -> Offer | None:
-    """Ponuda novije verzije za ovu platformu ili None (nema novijeg izdanja)."""
+          keys: tuple[str, ...] | None = None, server: bool = False) -> Offer | None:
+    """Ponuda novije verzije za ovu platformu ili None (nema novijeg izdanja).
+
+    ``server`` – paket servera (ADR-037: ``Linux`` ili ``Windows-x64``) umesto programa za računar."""
     try:
         raw = _get(opener, api_url, MAX_API)
     except urllib.error.HTTPError as exc:
@@ -139,9 +143,10 @@ def check(current_version: str, target: str, *, opener: Opener = https_open, api
         raise UpdateError("Opis paketa ne odgovara izdanju na GitHub-u – ne nadograđujte.")
     if _version_tuple(m.version) <= _version_tuple(current_version):
         return None
-    pf = m.packages.get(target)
+    pf = (m.server_packages if server else m.packages).get(target)
     if pf is None:
-        raise UpdateError(f"Izdanje {m.tag} nema paket za ovu platformu ({target}).")
+        what = "paket servera" if server else "paket"
+        raise UpdateError(f"Izdanje {m.tag} nema {what} za ovu platformu ({target}).")
     asset = assets.get(pf.name)
     if asset is None or asset[1] != pf.size:
         raise UpdateError(f"Paket {pf.name} u izdanju {m.tag} ne odgovara opisu paketa – ne nadograđujte.")

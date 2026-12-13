@@ -648,3 +648,33 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Provereno:** lokalni probni SMTP server sa STARTTLS i prijavom (testovi i pravi prozor); pravo slanje
   preko Gmail-a – proba vlasnika.
 
+## ADR-037 Nadogradnja servera sa GitHub izdanja (ručno jednom komandom ili noću automatski) – P (13.12.2026, odobrio vlasnik)
+
+- **Zahtev:** server bez stalnog prenošenja paketa. Dopunjuje ADR-030 (paket servera) i ADR-031 (izdanja).
+- **Izvor i provera – isto kao program na računaru:** objavljeno izdanje koje je napravio GitHub CI ovog
+  repozitorijuma (`github-actions[bot]`), fajlovi sa adrese tog izdanja, veličina i SHA-256 iz
+  `IZDANJE.json`. `IZDANJE.json` dobija deo **`server_paketi`** (Linux, Windows-x64); stariji programi
+  čitaju samo `paketi` i taj deo preskaču.
+- **Podela posla:** proveru, preuzimanje i bezbedno raspakivanje (samo obični fajlovi u `DnevnikServer/`)
+  radi **kontejner servera** (`dnevnik-server nadogradnja --preuzmi`, postojeći kod `online_update`);
+  kontejner nema nikakva prava nad sistemom (bez Docker utičnice). **`nadogradi.sh` na računaru** (root):
+  kopija baze → čuvanje trenutne verzije (`.prethodna`, slika `dnevnik-server:prethodna`) → zamena fajlova
+  preimenovanjem (`.env` i `podaci` se ne diraju) → `docker compose build` i `up -d` (šema se nadograđuje
+  pri pokretanju, sa kopijom) → provera zdravlja. Ako server ne proradi – vraća prethodnu verziju; ako ni
+  ona ne proradi (šema već nadograđena), uputstvo za vraćanje kopije.
+- **Automatika:** `nadogradi.sh --automatski SS:MM` – systemd tajmer (svaki dan u to vreme, ako postoji
+  novija verzija); podrazumevano isključena; `--automatski iskljuci`. Ishod u `podaci/nadogradnja.log`,
+  `--stanje`. Jedna nadogradnja u isto vreme (zaključavanje folderom).
+- **Mreža:** samo GitHub (spisak izdanja, opis, paket); bez podataka firme, bez tokena. U kontejneru se
+  koriste sertifikati slike (`ssl.create_default_context`), jer `truststore` nije u serverskoj grupi.
+- **Posledice:** radi samo sa **objavljenim izdanjima** (ne sa paketima pojedinačnih CI pokretanja);
+  server ne radi oko minut tokom nadogradnje. Rizik kao ADR-031 (preuzet GitHub nalog vlasnika = izdanje
+  koje server prihvata) – kod automatike niko ne gleda pre primene; dvostepena prijava na GitHub
+  obavezna. Prvi put se paket sa `nadogradi.sh` postavlja ručno. Windows server: za sada samo
+  `dnevnik-server nadogradnja` (provera); zamena i dalje `instaliraj.ps1`.
+- **Provereno:** testovi sa lažnim GitHub-om (izdanje, izmenjen paket, nedozvoljene putanje, nepotpun
+  paket) i `nadogradi.sh` pod `dash` sa lažnim Docker-om (nadogradnja, vraćanje posle neuspešnog
+  pokretanja i neuspešne izrade slike, bez nove verzije, bez kopije, otkazivanje, zaključavanje, tajmer);
+  CI `server`: prava provera izdanja iz kontejnera na probnoj instalaciji. Prava nadogradnja sa izdanja –
+  posle prvog izdanja (proba vlasnika).
+

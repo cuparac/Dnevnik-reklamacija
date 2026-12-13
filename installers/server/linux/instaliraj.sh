@@ -78,5 +78,6 @@ Gotovo. Sledeće (detaljno u UPUTSTVO-SERVER.txt):
     pa uporedite otisak sertifikata sa otiskom iznad;
   * ODMAH sačuvajte van ovog računara: .env, podaci/kljuc/prilozi.kljuc i podaci/sertifikati/ca.key
     (bez ključa priloga se prilozi iz rezervnih kopija ne mogu pročitati);
-  * rezervne kopije baze su u podaci/kopije – redovno ih prenosite van ovog računara.
+  * rezervne kopije baze su u podaci/kopije – redovno ih prenosite van ovog računara;
+  * nove verzije sa GitHub izdanja: sudo ./nadogradi.sh (ili svake noći: sudo ./nadogradi.sh --automatski 03:00).
 KRAJ

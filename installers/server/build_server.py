@@ -87,7 +87,7 @@ def build_linux() -> Path:
     shutil.rmtree(stage.parent, ignore_errors=True)
     app = stage / "app"
     app.mkdir(parents=True)
-    for f in ("Dockerfile", "compose.yaml", "instaliraj.sh"):
+    for f in ("Dockerfile", "compose.yaml", "instaliraj.sh", "nadogradi.sh"):
         shutil.copyfile(HERE / "linux" / f, stage / f)
     for f in ("pyproject.toml", "uv.lock"):
         shutil.copyfile(ROOT / f, app / f)

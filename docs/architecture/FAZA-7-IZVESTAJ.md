@@ -593,3 +593,16 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   slanje koda); lokalno 300, `--api` 278, CI-način 241; pyright 0 (macOS, Windows, Linux); `--gui-smoke`.
 - Nije provereno: pravo slanje preko Gmail-a i otvaranje mejl programa na Windows-u – proba vlasnika.
 
+## Nadogradnja servera sa GitHub izdanja – ADR-037 (13.12.2026)
+
+- `IZDANJE.json`: novi deo `server_paketi` (stari programi ga preskaču); `online_update.check(server=True)`.
+- Kontejner: `dnevnik-server nadogradnja [--preuzmi FOLDER]` – provera izdanja, preuzimanje (veličina,
+  SHA-256), bezbedno raspakivanje; izlazni kod 3 = nema novije verzije.
+- Ubuntu: `nadogradi.sh` (kopija, zamena, slika, pokretanje, zdravlje, vraćanje prethodne verzije),
+  `--proveri`, `--stanje`, `--automatski SS:MM | iskljuci` (systemd tajmer); u paketu servera.
+- Provereno: lokalno 308, `--api` 286, CI-način 249; pyright 0 (macOS, Windows, Linux); `--gui-smoke`;
+  `nadogradi.sh` pod `dash` sa lažnim Docker-om; pravi paket servera prolazi proveru raspakivanja.
+  CI `server` dobija pravu proveru izdanja iz kontejnera.
+- Nije provereno: prava nadogradnja sa objavljenog izdanja (još nema izdanja) i systemd tajmer na
+  pravom Ubuntu-u – proba vlasnika.
+

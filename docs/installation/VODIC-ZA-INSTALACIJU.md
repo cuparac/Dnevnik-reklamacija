@@ -222,6 +222,10 @@ Windows: PowerShell **kao administrator**. Linux: u `/opt/DnevnikServer` ispred 
 | `dnevnik-server zauzece` | zauzeće: baza, prilozi, rezervne kopije, slobodan disk, poslednja provera kopija |
 | `dnevnik-server proveri-kopije` | provera svih kopija (automatski i jednom nedeljno) |
 | `dnevnik-server sertifikat --otisak` | ponovo ispiše otisak sertifikata |
+| `dnevnik-server nadogradnja` | da li na GitHub-u postoji novija verzija servera |
+
+Nadogradnja servera (Linux, iz foldera servera, bez `docker compose exec`): `sudo ./nadogradi.sh`
+(proveri i nadogradi), `sudo ./nadogradi.sh --automatski 03:00` (svake noći), `--stanje` – odeljak 8.
 
 ---
 
@@ -370,8 +374,15 @@ sa kojom je računar povezan) se ne menja.
 
 ## 8. Kasnije
 
-* **Nadogradnja**: prvo server (novi paket, `UPUTSTVO-SERVER.md` §7), pa računari – Podešavanja →
-  Program → **Proveri nadogradnju** (posle v1) ili **Nadogradi iz ZIP fajla…**.
+* **Nadogradnja**: prvo server, pa računari.
+  * **Server (Ubuntu):** jednom ručno postavite paket koji ima `nadogradi.sh` (raspakujte preko foldera
+    servera, `sudo docker compose up -d --build`). Posle toga bez prenošenja fajlova – kada je na GitHub-u
+    objavljeno novo izdanje: `sudo ./nadogradi.sh` (pita pa nadogradi), ili jednom
+    `sudo ./nadogradi.sh --automatski 03:00` i server se nadograđuje sam svake noći. Šta je bilo:
+    `sudo ./nadogradi.sh --stanje`. Ako nova verzija ne proradi, skripta sama vraća prethodnu.
+  * **Računari:** Podešavanja → Program → **Proveri nadogradnju** ili **Nadogradi iz ZIP fajla…**.
+  * Nadogradnja sa GitHub-a radi samo sa **objavljenim izdanjem** (`IZDANJE-PROGRAMA.md`); paketi iz
+    pojedinačnih pokretanja CI-ja (Actions → Artifacts) i dalje se prenose ručno.
 * **Rezervne kopije servera**: podrazumevano svaki dan, čuva se 14 (menja se:
   `dnevnik-server podesi-kopije`); svih kopija se proverava jednom nedeljno. Najmanje jednom nedeljno
   prenesite **ceo folder kopija** van servera (spoljni disk, drugi računar).

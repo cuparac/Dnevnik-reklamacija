@@ -39,7 +39,8 @@ Zaštita zato zavisi od vašeg GitHub naloga: ko ga preuzme, mogao bi da napravi
 5. Posao potom proveri da oznaka odgovara verziji programa, napravi `IZDANJE.json` (veličina i
    SHA-256 svakog paketa programa), proveri ga sa paketima i **objavi** izdanje: pet ZIP-ova programa,
    dva paketa servera, `IZDANJE.json` i `KONTROLNI-ZBIROVI.txt` (SHA-256 svih paketa, za ručnu proveru).
-   Program za online nadogradnju koristi samo svoj ZIP; server se nadograđuje ručno (UPUTSTVO-SERVER §7).
+   Program za online nadogradnju koristi samo svoj ZIP; Linux server preuzima svoj paket
+   (`nadogradi.sh`, ADR-037 – `IZDANJE.json` ima i `server_paketi`), Windows server ručno.
    Ako bilo šta ne uspe – ništa se ne objavljuje.
 
 Od tog trenutka „Proveri nadogradnju“ na računarima nudi novu verziju. Ako izdanje odbijete

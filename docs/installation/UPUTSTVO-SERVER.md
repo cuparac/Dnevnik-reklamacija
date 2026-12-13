@@ -153,8 +153,19 @@ upisuje sadržaj priloga. Ako je ključ priloga izgubljen, podaci se vraćaju, a
 Novi paket je u novom izdanju na GitHub-u (Releases). Prvo nadogradite server, pa računare (ako
 server traži noviju verziju programa, računari to kažu i nude nadogradnju).
 
-* Linux: raspakujte novi paket preko postojećeg foldera (`.env` i `podaci` ostaju), pa
-  `sudo docker compose up -d --build`. Šema baze se nadograđuje pri pokretanju, sa kopijom pre toga.
+* Linux – **sa GitHub izdanja** (ADR-037), iz foldera servera:
+  * `sudo ./nadogradi.sh` – proveri, pa uz potvrdu nadogradi: kopija baze, zamena programa (`.env` i
+    `podaci` ostaju), nova slika, pokretanje i provera; ako nova verzija ne proradi, vraća prethodnu;
+  * `sudo ./nadogradi.sh --proveri` – samo provera; `--stanje` – automatika i poslednji zapisi;
+  * `sudo ./nadogradi.sh --automatski 03:00` – svake noći u 03:00 (ako postoji novija verzija);
+    `--automatski iskljuci`. Ishod: `podaci/nadogradnja.log`.
+
+  Radi samo sa objavljenim izdanjima (`IZDANJE-PROGRAMA.md`). Ako `nadogradi.sh` vrati prethodnu
+  verziju, a ni ona ne proradi (šema baze već nadograđena): `sudo docker compose run --rm server
+  dnevnik-server vrati /podaci/kopije/<kopija pre nadogradnje>`, pa `sudo docker compose up -d`.
+* Linux – ručno (paket bez interneta, ili prvi put kada stari paket nema `nadogradi.sh`): raspakujte
+  novi paket preko postojećeg foldera (`.env` i `podaci` ostaju), pa `sudo docker compose up -d --build`.
+  Šema baze se nadograđuje pri pokretanju, sa kopijom pre toga.
 * Windows: raspakujte novi paket i ponovo pokrenite `instaliraj.ps1` kao administrator – zaustavlja
   stari server, menja program, nadograđuje šemu (sa kopijom) i ponovo pokreće server. Lozinke, ključ,
   sertifikat i kopije ostaju.

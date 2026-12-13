@@ -142,7 +142,8 @@ def check(manifest_path: Path, zips: Path | None) -> int:
     print(("Potpis je ispravan.\n" if signed else "Izdanje bez potpisa (program ga prihvata samo od CI-ja).\n")
           + _summary(m))
     bad = 0
-    for target, p in m.packages.items() if zips else ():
+    files = [*m.packages.items(), *((f"server {t}", p) for t, p in m.server_packages.items())]
+    for target, p in files if zips else ():
         assert zips is not None
         f = zips / p.name
         ok = f.is_file() and f.stat().st_size == p.size and release.sha256_file(f) == p.sha256

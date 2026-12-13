@@ -411,6 +411,30 @@ def cmd_restore(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_update(args: argparse.Namespace) -> int:
+    """Provera i preuzimanje nove verzije servera (ADR-037); zamenu radi nadogradi.sh na računaru."""
+    from pathlib import Path
+
+    from reklamacije import __version__
+    from reklamacije.infrastructure import server_update
+    from reklamacije.infrastructure.update import UpdateError
+
+    try:
+        offer = server_update.prepare(Path(args.preuzmi)) if args.preuzmi else server_update.check()
+    except UpdateError as exc:
+        print(f"Nadogradnja NIJE moguća: {exc}")
+        return 1
+    if offer is None:
+        print(f"Server je na najnovijoj verziji ({__version__}).")
+        return server_update.NO_UPDATE
+    print(f"Novija verzija servera: {offer.version} (sada {__version__}; izdanje {offer.published}).")
+    if offer.notes:
+        print(offer.notes)
+    if args.preuzmi:
+        print(f"Paket je preuzet, proveren (veličina i SHA-256) i raspakovan: {args.preuzmi}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -478,6 +502,8 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("podesi-kopije", help="raspored automatskih kopija (bez opcija – prikazuje trenutni)")
     r.add_argument("--svakih-dana", type=int, help="automatska kopija na svakih N dana (1–90)")
     r.add_argument("--cuvaj", type=int, help="koliko automatskih kopija se čuva (1–365)")
+    n = sub.add_parser("nadogradnja", help="proverava novu verziju servera na GitHub izdanjima (ADR-037)")
+    n.add_argument("--preuzmi", metavar="FOLDER", help="preuzima i raspakuje paket (koristi ga nadogradi.sh)")
     v = sub.add_parser("vrati", help="vraća bazu iz rezervne kopije (zamenjuje trenutne podatke)")
     v.add_argument("fajl")
     s = sub.add_parser("pokreni", help="pokreće server")
@@ -500,6 +526,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_certificate(args)
     if args.komanda == "kopija":
         return cmd_backup(args)
+    if args.komanda == "nadogradnja":
+        return cmd_update(args)
     if args.komanda == "vrati":
         return cmd_restore(args)
     if args.komanda == "zauzece":

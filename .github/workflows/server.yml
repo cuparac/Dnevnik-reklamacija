@@ -47,6 +47,12 @@ jobs:
           sudo ls -l podaci/kopije
           sudo docker compose restart server && cekaj
           sudo docker compose up -d --build && cekaj
+          # ADR-037: prava provera GitHub izdanja iz kontejnera (HTTPS, sertifikati slike); bez novijeg
+          # izdanja nadogradnja ne menja ništa, server i dalje radi
+          sudo ./nadogradi.sh --proveri
+          sudo ./nadogradi.sh --da
+          sudo ./nadogradi.sh --stanje
+          cekaj
           sudo docker compose ps
           sudo docker compose down
       - uses: actions/upload-artifact@v5
