@@ -21,6 +21,7 @@ from reklamacije import __version__
 from reklamacije.core.errors import ValidationError
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+DEFAULT_PORT = "8443"  # port servera iz instalacije
 PROBE_TIMEOUT = 4.0  # brza provera da li adresa uopšte odgovara, pre prelaska na nju (ADR-035)
 
 
@@ -60,6 +61,50 @@ def fetch_ca(base_url: str, timeout: float = 10.0) -> tuple[str, str]:
     last = chain[-1]
     der = last if isinstance(last, bytes) else last.public_bytes(ssl._ssl.ENCODING_DER)  # type: ignore[attr-defined]
     return ssl.DER_cert_to_PEM_cert(der), fingerprint(der)
+
+
+def server_url(address: str, port: str = DEFAULT_PORT) -> str:
+    """Adresa iz posebnih polja: IP adresa, ime ili link (``192.168.1.50``, ``server.firma.rs``,
+    ``https://server.firma.rs``) i port. Port napisan u samoj adresi (``…:9000``) ima prednost;
+    prazan port – standardni HTTPS (443)."""
+    text = address.strip().rstrip("/")
+    if not text:
+        raise ValidationError("Unesite adresu servera (IP adresu ili ime, npr. 192.168.1.50).")
+    port = port.strip()
+    if port and not (port.isdigit() and 1 <= int(port) <= 65535):
+        raise ValidationError("Port mora biti broj od 1 do 65535 (podrazumevano 8443).")
+    url = text if "://" in text else "https://" + text
+    parts = urlsplit(url)
+    try:
+        explicit = parts.port
+    except ValueError:
+        raise ValidationError("Adresa servera nije ispravna (primer: 192.168.1.50).") from None
+    if explicit is None and port and parts.hostname:
+        netloc = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+        url = f"{parts.scheme}://{netloc}:{port}{parts.path}"
+    return normalize_url(url)
+
+
+def server_urls(text: str, port: str = DEFAULT_PORT) -> list[str]:
+    """Više adresa (jedna po redu ili zarezom), svaka sa istim portom ako ga nema u adresi."""
+    out: list[str] = []
+    for line in text.replace(",", "\n").splitlines():
+        if line.strip():
+            u = server_url(line, port)
+            if u not in out:
+                out.append(u)
+    return out
+
+
+def split_url(url: str) -> tuple[str, str]:
+    """Za prikaz u poljima: adresa bez ``https://`` i porta, i port (prazno – 443)."""
+    parts = urlsplit(normalize_url(url))
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    if parts.scheme == "http":
+        host = "http://" + host
+    return host, str(parts.port) if parts.port else ""
 
 
 def normalize_url(url: str) -> str:

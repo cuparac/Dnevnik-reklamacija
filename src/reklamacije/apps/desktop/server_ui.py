@@ -24,7 +24,15 @@ from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
 from reklamacije.infrastructure.remote.connection import Registered, ServerConnection
-from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport, UntrustedCertificate, fetch_ca
+from reklamacije.infrastructure.remote.http import (
+    DEFAULT_PORT,
+    ConnectionLost,
+    HttpTransport,
+    UntrustedCertificate,
+    fetch_ca,
+    server_url,
+    split_url,
+)
 from reklamacije.infrastructure.remote.mode import REVOKED_MESSAGE, ServerMode, Status
 from reklamacije.infrastructure.remote.replica import Replica, SyncProgress
 from reklamacije.infrastructure.remote.services import SERVICES
@@ -84,6 +92,24 @@ def connect(parent: wx.Window | None, url: str) -> ServerConnection:
     return conn
 
 
+ADDRESS_HINT = "192.168.1.50 ili server.firma.rs"
+ADDRESS_NOTE = ("Adresa: IP adresa ili ime servera (može i link https://…); port je poseban (podrazumevano 8443).\n"
+                "Rezervne adrese – npr. javna adresa za rad van firme (program bira onu koja radi).")
+
+
+def address_fields(form: Any, url: str = "") -> None:
+    """Adresa servera, port i rezervne adrese – posebna polja (ADR-035)."""
+    host, port = split_url(url) if url else ("", DEFAULT_PORT)
+    form.text("url", _("Adresa servera"), host, required=True, width=320, hint=ADDRESS_HINT)
+    form.text("port", _("Port"), port, width=80, hint=DEFAULT_PORT)
+    form.text("alternates", _("Rezervne adrese (opciono, jedna po redu)"), multiline=True, width=320)
+
+
+def read_address(form: Any) -> tuple[str, list[str]]:
+    url = server_url(form.get("url"), form.get("port"))
+    return url, remote_config.parse_alternates(url, form.get("alternates"), form.get("port"))
+
+
 def _split_fp(fp: str) -> str:
     """Otisak u dva reda (lakše poređenje)."""
     half = len(fp) // 2 + 1
@@ -98,7 +124,7 @@ class ServerSetupDialog(FormDialog):
         self.paths, self.keystore = paths, keystore
         self.config: ServerConfig | None = None
         f = self.form
-        f.text("url", _("Adresa servera"), url, required=True, width=320, hint="https://server.firma.rs")
+        address_fields(f, url)
         f.text("name", _("Naziv ovog računara"), required=True, hint=_("npr. Prodavnica Centar – kasa"))
         kind = f.choice("kind", _("Imam"), [("device", _("kod računara (od administratora firme)")),
                                              ("invite", _("poziv za prvog administratora firme"))])
@@ -111,7 +137,7 @@ class ServerSetupDialog(FormDialog):
         self.finish(_("Poveži"), note=_(
             "Kod računara izdaje administrator firme (Podešavanja → Server → Kod za novi računar).\n"
             "Prvi računar nove firme koristi poziv koji izdaje vlasnik platforme – tada se pravi i nalog\n"
-            "administratora firme. Lozinka se ne čuva na ovom računaru."))
+            "administratora firme. Lozinka se ne čuva na ovom računaru.\n") + _(ADDRESS_NOTE))
         self._kind_changed()
 
     def _kind_changed(self) -> None:
@@ -121,7 +147,8 @@ class ServerSetupDialog(FormDialog):
 
     def submit(self) -> bool:
         f = self.form
-        conn = connect(self, f.get("url"))
+        url, alternates = read_address(f)
+        conn = connect(self, url)
         if f.value("kind") == "invite":
             if f.get("password") != f.get("password2"):
                 raise ValidationError(_("Lozinke se ne poklapaju."))
@@ -132,7 +159,7 @@ class ServerSetupDialog(FormDialog):
         else:
             reg = conn.register_device(f.get("code"), f.get("name"))
         cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
-                           device_name=f.get("name"), ca_pem=conn.transport.ca_pem)
+                           device_name=f.get("name"), ca_pem=conn.transport.ca_pem, alternates=alternates)
         remote_config.save(self.paths, cfg, self.keystore, reg.device_token)
         self.config = cfg
         return True
@@ -150,7 +177,7 @@ class MigrateDialog(FormDialog):
         self.state = state
         self.config: ServerConfig | None = None
         f = self.form
-        f.text("url", _("Adresa servera"), required=True, width=320, hint="https://server.firma.rs")
+        address_fields(f)
         f.text("code", _("Kod za prelazak (od vlasnika platforme)"), required=True, hint="XXXX-XXXX-XXXX")
         f.text("name", _("Naziv ovog računara"), required=True, hint=_("npr. Kancelarija – PC1"))
         f.text("password", _(f"Vaša lozinka ({state.username})"), required=True, password=True)
@@ -158,7 +185,7 @@ class MigrateDialog(FormDialog):
             "Svi podaci firme (reklamacije, prilozi, šifarnici, korisnici sa svojim lozinkama) prenose se na\n"
             "server; brojevi reklamacija se nastavljaju. Pre slanja se pravi rezervna kopija. Lokalna baza ostaje\n"
             "na ovom računaru kao arhiva, ali se posle prelaska ne koristi – program radi sa serverom.\n"
-            "Drugi računari firme se zatim povezuju kodom računara (Podešavanja → Server)."))
+            "Drugi računari firme se zatim povezuju kodom računara (Podešavanja → Server).\n") + _(ADDRESS_NOTE))
 
     def submit(self) -> bool:
         f, st = self.form, self.state
@@ -166,7 +193,8 @@ class MigrateDialog(FormDialog):
         # ista provera kao otključavanje (brojač pogrešnih pokušaja); server proverava ponovo prema izvozu
         if st.auth.login(st.username, f.get("password")) != ctx.user_id:
             raise AuthenticationError(_("Lozinka nije ispravna."))
-        conn = connect(self, f.get("url"))
+        url, alternates = read_address(f)
+        conn = connect(self, url)
         temp = st.store.paths.data / "privremeno"
         temp.mkdir(parents=True, exist_ok=True)
         export = temp / f"prelazak-{uuid.uuid4().hex}.zip"
@@ -180,7 +208,7 @@ class MigrateDialog(FormDialog):
         assert reg.user_id is not None
         cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
                            device_name=f.get("name"), users={st.username: reg.user_id.hex},
-                           ca_pem=conn.transport.ca_pem)
+                           ca_pem=conn.transport.ca_pem, alternates=alternates)
         remote_config.save(st.store.paths, cfg, st.store.keystore, reg.device_token)
         st.transfer.record_moved_to_server(ctx, cfg.url)
         self.config = cfg
@@ -532,16 +560,19 @@ class ServerAddressesDialog(FormDialog):
         super().__init__(parent, _("Adrese servera"), cols=1)
         self.state, self.cfg = state, cfg
         f = self.form
+        port = split_url(cfg.url)[1] or DEFAULT_PORT
         f.text("primary", _("Glavna adresa"), cfg.url, readonly=True, width=360)
-        f.text("alternates", _("Rezervne adrese (jedna po redu)"), "\n".join(cfg.alternates), multiline=True,
-               width=360)
+        f.text("alternates", _("Rezervne adrese (jedna po redu)"), remote_config.alternates_text(cfg, port),
+               multiline=True, width=360, hint="moj-server.duckdns.org")
+        f.text("port", _("Port rezervnih adresa"), port, width=80, hint=DEFAULT_PORT)
         self.finish(_("Sačuvaj"), note=_(
             "Program koristi adresu koja je poslednja radila; ako server na njoj ne odgovara, proba ostale.\n"
-            "Npr. glavna https://192.168.1.50:8443 (u firmi) i rezervna https://moj-server.duckdns.org:8443\n"
-            "(spolja). Svaka adresa mora biti u sertifikatu servera (dnevnik-server sertifikat --ime …)."))
+            "Upišite samo IP adresu ili ime (npr. moj-server.duckdns.org) – port je u posebnom polju; adresa\n"
+            "sa svojim portom (ime:9000) koristi taj port. Svaka adresa mora biti u sertifikatu servera\n"
+            "(dnevnik-server sertifikat --ime …)."))
 
     def submit(self) -> bool:
-        alternates = remote_config.parse_alternates(self.cfg.url, self.form.get("alternates"))
+        alternates = remote_config.parse_alternates(self.cfg.url, self.form.get("alternates"), self.form.get("port"))
         problems = []
         for url in [u for u in alternates if u not in self.cfg.alternates]:
             try:

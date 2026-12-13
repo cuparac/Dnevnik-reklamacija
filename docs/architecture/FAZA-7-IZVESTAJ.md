@@ -564,5 +564,7 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   preskače bez punog čekanja; stari `server.json`. Prozor „Adrese servera“ u pravom wx prozoru.
 - Testovi: lokalno 291, `--pg` 269, `--api` 269, CI-način 236; pyright 0; `--gui-smoke`.
 - Nije provereno: pravi ruter (prosleđivanje porta, veza na javnu adresu iz lokalne mreže), DDNS,
-  mobilni internet, Windows.
+  mobilni internet, Windows.- Dopuna: adresa i port u posebnim poljima (povezivanje računara, prelazak firme, adrese servera);
+  rezervne adrese već pri povezivanju. Provereno u pravim prozorima (sastavljena adresa, prikaz
+  postojeće adrese i porta). Testovi: lokalno 292, `--api` 270, CI-način 237; pyright 0; `--gui-smoke`.
 

@@ -53,17 +53,24 @@ class ServerConfig:
         return AppPaths(paths.root / REPLICA_DIR / user_id.hex)
 
 
-def parse_alternates(primary: str, text: str) -> list[str]:
-    """Rezervne adrese iz polja (jedna po redu): ispravan oblik, bez ponavljanja i bez glavne adrese."""
-    from reklamacije.infrastructure.remote.http import normalize_url
+def parse_alternates(primary: str, text: str, port: str = "8443") -> list[str]:
+    """Rezervne adrese iz polja (jedna po redu; port iz posebnog polja ako ga adresa nema): ispravan
+    oblik, bez ponavljanja i bez glavne adrese."""
+    from reklamacije.infrastructure.remote.http import normalize_url, server_urls
 
-    out: list[str] = []
-    for line in text.replace(",", "\n").splitlines():
-        if line.strip():
-            u = normalize_url(line)
-            if u != normalize_url(primary) and u not in out:
-                out.append(u)
-    return out
+    main = normalize_url(primary)
+    return [u for u in server_urls(text, port) if u != main]
+
+
+def alternates_text(cfg: ServerConfig, port: str) -> str:
+    """Rezervne adrese za prikaz u polju: bez ``https://``, a port samo ako se razlikuje od polja za port."""
+    from reklamacije.infrastructure.remote.http import split_url
+
+    lines = []
+    for u in cfg.alternates:
+        host, p = split_url(u)
+        lines.append(host if p == port else f"{host}:{p or 443}")
+    return "\n".join(lines)
 
 
 def forget_device(paths: AppPaths, keystore: KeyStore, cfg: ServerConfig | None = None) -> None:

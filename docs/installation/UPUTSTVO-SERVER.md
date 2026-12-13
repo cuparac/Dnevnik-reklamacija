@@ -75,7 +75,8 @@ Komande (u novom PowerShell-u kao administrator): `dnevnik-server kod-prelaska`,
 ## 4. Povezivanje računara
 
 1. Na računaru u programu: prvo pokretanje → „Sa serverom firme…“, ili Podešavanja → Server.
-2. Adresa: `https://<adresa servera>:8443` (adresa mora biti jedna od navedenih pri instalaciji).
+2. Adresa servera (IP adresa ili ime, mora biti jedna od navedenih pri instalaciji) i port `8443` – u
+   posebnim poljima; po potrebi i rezervne adrese (npr. javna adresa za rad van firme).
 3. Program prikaže **otisak sertifikata**. Uporedite ga sa zapisanim otiskom – svih 32 para znakova.
    Ako se **ne poklapa**, ne povezujte se (neko se možda predstavlja kao server) i proverite adresu.
 4. Dalje kao i ranije: kod za povezivanje računara (pozivni kod iz programa vlasnika/administratora firme)

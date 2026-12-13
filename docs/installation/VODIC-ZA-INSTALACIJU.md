@@ -84,7 +84,7 @@ program…** → upišite `RESETUJ`.
 
 * Računar je **stalno uključen** i ima **stalnu adresu** u mreži (u ruteru rezervišite IP adresu za
   njega, npr. `192.168.1.50`), ili ime u DNS-u.
-* Zapišite tu adresu – računari se na nju povezuju: `https://192.168.1.50:8443`.
+* Zapišite tu adresu – računari se na nju povezuju (u programu: adresa `192.168.1.50`, port `8443`).
 * **Server na internetu** (iznajmljeni server, VPS): port 8443 ne otvarajte za ceo internet. Najbolje
   **VPN** (npr. WireGuard) – računari se povezuju preko VPN adrese servera; ako VPN nije moguć,
   zaštitni zid servera neka pušta port 8443 samo sa javnih IP adresa firme. Ako je server van Srbije,
@@ -236,7 +236,9 @@ reklamacijama i prilozima.
    platforme → zapišite kod (`XXXX-XXXX-XXXX`).
 3. Na računaru 1: **Podešavanja** → **Rezervne kopije** → okvir „Podaci firme“ → **Prebaci firmu na
    server…**:
-   * **Adresa servera**: `https://<adresa>:8443` (jedna od adresa iz instalacije);
+   * **Adresa servera**: samo IP adresa ili ime (npr. `192.168.1.50`) – jedna od adresa iz instalacije;
+   * **Port**: `8443` (već upisan);
+   * **Rezervne adrese** (opciono): npr. javna adresa za rad van firme (6a);
    * **Kod za prelazak** iz koraka 2;
    * **Naziv ovog računara** (npr. „Kancelarija – PC1“);
    * vaša lozinka administratora.
@@ -253,7 +255,8 @@ reklamacijama i prilozima.
    → zapišite kod (važi 24 sata, jedan kod za jedan računar).
 2. Na **novom računaru**: raspakujte program (odeljak 2, koraci 1–2) → prvo pokretanje → **Sa serverom
    firme…**:
-   * **Adresa servera**, **Naziv ovog računara**;
+   * **Adresa servera** (npr. `192.168.1.50`), **Port** (`8443`), po potrebi **Rezervne adrese** (6a),
+     **Naziv ovog računara**;
    * **Imam**: „kod računara (od administratora firme)“ → **Kod** iz koraka 1 → **Poveži**.
 3. Potvrdite **otisak sertifikata** (kao u odeljku 4, korak 4).
 4. Prijava korisnikom firme. Prvo preuzimanje podataka traje od nekoliko sekundi do par minuta
@@ -327,7 +330,8 @@ zaključavanje posle pogrešnih lozinki, vlasnik platforme spolja odbijen, šifr
    ```
    Otisak ostaje isti – računari ne potvrđuju ponovo.
 4. **U programu** (administrator firme, na svakom računaru koji radi i spolja): Podešavanja → Server →
-   **Adrese servera…** → u „Rezervne adrese“ upišite `https://moj-server.duckdns.org:8443` →
+   **Adrese servera…** → u „Rezervne adrese“ upišite `moj-server.duckdns.org` (port je u posebnom
+   polju, `8443`) →
    **Sačuvaj**. Ako ste u firmi, program kaže da javna adresa „sada ne odgovara“ – to je očekivano;
    potvrdite čuvanje.
 5. **Provera:** laptop van firme (npr. preko mobilnog interneta) → prijava → dole u statusnoj traci
@@ -346,7 +350,7 @@ sa kojom je računar povezan) se ne menja.
 
 | Problem | Rešenje |
 |---|---|
-| „Server nije dostupan na toj adresi“ | Da li server radi (3.2 korak 7 / 3.3 korak 5); da li je adresa tačna, sa `https://` i `:8443`; isti mrežni opseg ili VPN; Windows mreža „Privatna“ (3.2); zaštitni zid / ruter. Brza provera u pregledaču: `https://<adresa>:8443/api/v1/zdravlje` (pregledač će upozoriti na sertifikat – to je očekivano). |
+| „Server nije dostupan na toj adresi“ | Da li server radi (3.2 korak 7 / 3.3 korak 5); da li su adresa i port (8443) tačni; isti mrežni opseg ili VPN; Windows mreža „Privatna“ (3.2); zaštitni zid / ruter. Brza provera u pregledaču: `https://<adresa>:8443/api/v1/zdravlje` (pregledač će upozoriti na sertifikat – to je očekivano). |
 | „Sertifikat servera nije pouzdan (proverite adresu servera…)“ | Najčešće računar koristi adresu koja nije navedena pri instalaciji – koristite navedenu ili dodajte novu (`UPUTSTVO-SERVER.md` §8, 6a korak 3). |
 | Van firme „Server nije dostupan ni na jednoj adresi“ | Rezervna (javna) adresa nije upisana u programu (6a korak 4), ruter ne prosleđuje port 8443 ili se javna adresa promenila (DDNS). |
 | Otisak se ne poklapa | Ne povezujte se. Proverite adresu (da li je to vaš server) i ponovo ispišite otisak na serveru (3.5). |

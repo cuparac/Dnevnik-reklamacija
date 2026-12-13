@@ -621,5 +621,7 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - Podešavanja → Server → **Adrese servera…** (administrator firme): glavna samo za čitanje, rezervne
   jedna po redu; nove adrese se odmah probaju (nije u sertifikatu / ne odgovara – upozorenje, čuvanje
   uz potvrdu). Statusna traka i panel pokazuju trenutnu adresu kada ih ima više.
-- Javna adresa servera je izbor firme (preporuka i dalje VPN – UPUTSTVO-SERVER §9); vodič §6a.
+- Javna adresa servera je izbor firme (preporuka i dalje VPN – UPUTSTVO-SERVER §9); vodič §6a.- Dopuna (13.12.2026, vlasnik): adresa i port u posebnim poljima (podrazumevano 8443) pri povezivanju
+  računara, prelasku firme i u „Adrese servera…“; rezervne adrese mogu se upisati već pri povezivanju.
+  Port napisan u adresi (`ime:9000`) ima prednost; prazan port – 443.
 

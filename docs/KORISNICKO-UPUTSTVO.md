@@ -317,7 +317,9 @@ Kada firma radi sa serverom (instalira ga vlasnik platforme po `UPUTSTVO-SERVER`
 rade sa istim podacima.
 
 - **Povezivanje računara:** pri prvom pokretanju „Sa serverom firme…“.
-  Upišite adresu servera (npr. `https://server.firma.rs:8443`) i kod koji ste dobili.
+  Upišite adresu servera (npr. `192.168.1.50` ili `server.firma.rs`), port (`8443`, već upisan) i
+  kod koji ste dobili. Rezervne adrese (npr. javna adresa za rad van firme) mogu se upisati odmah ili
+  kasnije u Podešavanja → Server → Adrese servera….
 - **Otisak sertifikata:** ako server koristi sertifikat firme, program prikaže njegov otisak (niz od
   32 para znakova). Uporedite ga sa otiskom koji vam je dao administrator servera i potvrdite samo
   ako se **potpuno** poklapa. Pita se samo jednom po računaru.

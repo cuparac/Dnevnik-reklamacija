@@ -95,3 +95,31 @@ def test_token_stays_bound_to_primary_address():
     key = cfg.token_key
     cfg.alternates, cfg.last_url = ["https://javna.rs:8443"], "https://javna.rs:8443"
     assert cfg.token_key == key and cfg.transport().base_url == "https://javna.rs:8443"
+
+
+def test_address_and_port_in_separate_fields():
+    """Vlasnik: adresa i port u posebnim poljima – ne kuca se 192.168.1.50:8443."""
+    from reklamacije.infrastructure.remote.http import server_url, server_urls, split_url
+
+    assert server_url("192.168.1.50", "8443") == "https://192.168.1.50:8443"
+    assert server_url(" 192.168.1.50/ ", "8443") == "https://192.168.1.50:8443"
+    assert server_url("https://server.firma.rs", "8443") == "https://server.firma.rs:8443"
+    assert server_url("server.firma.rs:9000", "8443") == "https://server.firma.rs:9000"  # port u adresi ima prednost
+    assert server_url("server.firma.rs", "") == "https://server.firma.rs"  # prazan port – 443
+    for bad_port in ("abc", "0", "70000"):
+        with pytest.raises(ValidationError, match="Port"):
+            server_url("192.168.1.50", bad_port)
+    with pytest.raises(ValidationError, match="Unesite adresu"):
+        server_url("  ", "8443")
+    with pytest.raises(ValidationError):
+        server_url("http://javna.rs", "8443")  # samo šifrovano
+    assert server_urls("moj.duckdns.org\n10.0.0.5:9000, moj.duckdns.org", "8443") == [
+        "https://moj.duckdns.org:8443", "https://10.0.0.5:9000"]
+    assert split_url("https://192.168.1.50:8443") == ("192.168.1.50", "8443")
+    assert split_url("https://server.firma.rs") == ("server.firma.rs", "")
+    primary = "https://192.168.1.50:8443"
+    assert parse_alternates(primary, "192.168.1.50\nmoj.duckdns.org", "8443") == ["https://moj.duckdns.org:8443"]
+    cfg = ServerConfig(url=primary, device_id=uuid.uuid4(), tenant_id=uuid.uuid4(),
+                       alternates=["https://moj.duckdns.org:8443", "https://10.0.0.5:9000"])
+    assert remote_config.alternates_text(cfg, "8443") == "moj.duckdns.org\n10.0.0.5:9000"
+    assert parse_alternates(primary, remote_config.alternates_text(cfg, "8443"), "8443") == cfg.alternates
