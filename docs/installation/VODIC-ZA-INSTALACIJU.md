@@ -121,22 +121,68 @@ Mreža i internet → svojstva mreže).
 Program je u `C:\Program Files\DnevnikServer`, podaci, kopije, sertifikati, ključ i logovi u
 `C:\ProgramData\DnevnikServer`.
 
-### 3.3 Linux (Docker)
+### 3.3 Linux (Docker) – primer: Ubuntu Server
 
-1. Instalirajte Docker: https://docs.docker.com/engine/install/ (uz njega dolazi `docker compose`).
-2. Prebacite paket na server i raspakujte ga:
-   ```
-   sudo tar -xzf DnevnikServer-Linux.tar.gz -C /opt
-   cd /opt/DnevnikServer
-   sudo ./instaliraj.sh
-   ```
-3. Skripta gradi server (prvi put nekoliko minuta) i pita **adrese servera** i **nalog vlasnika
-   platforme** – kao u 3.2, korak 5.
-4. Na kraju ispiše **otisak sertifikata** – zapišite ga.
-5. Provera: `sudo docker compose ps` (u `/opt/DnevnikServer`) – rade `baza`, `server` i `kopije`.
+Komande ispod su za **Ubuntu Server** (proba na kućnom serveru); na drugim Linux sistemima razlikuje
+se samo instalacija Docker-a (https://docs.docker.com/engine/install/).
 
-Ako na serveru postoji zaštitni zid (npr. `ufw`), pustite port 8443 samo iz mreže firme ili VPN-a,
-npr. `sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp`.
+**1. Adresa servera.** U ruteru rezervišite stalnu IP adresu za server. Trenutna adresa:
+```bash
+hostname -I
+```
+
+**2. Docker** (sa zvaničnog spiska paketa Docker-a; ako se nešto razlikuje, važi
+https://docs.docker.com/engine/install/ubuntu/):
+```bash
+sudo apt update && sudo apt install -y ca-certificates curl
+```
+```bash
+sudo install -m 0755 -d /etc/apt/keyrings && sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && sudo chmod a+r /etc/apt/keyrings/docker.asc
+```
+```bash
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+```
+```bash
+sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+Provera (ispiše verziju):
+```bash
+sudo docker compose version
+```
+
+**3. Paket na server.** Na svom računaru raspakujte preuzeti artefakt (ZIP u kome je
+`DnevnikServer-Linux.tar.gz`) i prebacite paket na server (korisnik i adresa – vaši):
+```bash
+scp DnevnikServer-Linux.tar.gz korisnik@192.168.1.50:~
+```
+
+**4. Instalacija** (na serveru):
+```bash
+sudo tar -xzf ~/DnevnikServer-Linux.tar.gz -C /opt && cd /opt/DnevnikServer && sudo ./instaliraj.sh
+```
+Skripta gradi server (prvi put nekoliko minuta) i pita:
+* **adrese servera** – IP adresa iz koraka 1, može i ime računara, razdvojeno razmakom
+  (npr. `192.168.1.50 kucni-server`); računari se povezuju samo na ove adrese;
+* **nalog vlasnika platforme** – kao u 3.2, korak 5.
+
+Na kraju ispiše **otisak sertifikata** – zapišite ga.
+
+**5. Provera** (u `/opt/DnevnikServer`) – rade `baza`, `server` i `kopije`:
+```bash
+sudo docker compose ps
+```
+Prva ručna kopija i provera kopija:
+```bash
+sudo docker compose exec server dnevnik-server kopija
+```
+```bash
+sudo docker compose exec server dnevnik-server proveri-kopije
+```
+
+**Zaštitni zid:** Docker otvara port 8443 **mimo pravila `ufw`** – pravilo poput
+`ufw allow from 192.168.1.0/24` ga ne ograničava. Kod kuće ili u firmi iza rutera: u ruteru **ne
+prosleđujte** port 8443 na internet (server je tada dostupan samo u lokalnoj mreži). Za server na
+internetu – VPN ili zaštitni zid ispred servera (3.1).
 
 ### 3.4 Odmah posle instalacije – sačuvajte van servera
 
@@ -149,6 +195,19 @@ Na USB ili drugo sigurno mesto (ne mejlom), odvojeno od kopija baze:
 | sertifikaciono telo | `C:\ProgramData\DnevnikServer\sertifikati\ca.key` i `ca.crt` | `podaci/sertifikati/ca.key` i `ca.crt` |
 
 I zapišite: adresu servera, otisak sertifikata, nalog vlasnika platforme.
+
+**Linux – kako ih preneti:** na serveru spakujte sva četiri fajla u jedan:
+```bash
+sudo tar -czf ~/dnevnik-kljucevi.tar.gz -C /opt/DnevnikServer .env podaci/kljuc/prilozi.kljuc podaci/sertifikati/ca.key podaci/sertifikati/ca.crt && sudo chown $USER ~/dnevnik-kljucevi.tar.gz
+```
+na svom računaru ga preuzmite (pa prebacite na USB):
+```bash
+scp korisnik@192.168.1.50:~/dnevnik-kljucevi.tar.gz .
+```
+i na serveru obrišite paket iz svog foldera:
+```bash
+rm ~/dnevnik-kljucevi.tar.gz
+```
 
 ### 3.5 Komande servera
 
@@ -228,6 +287,16 @@ posle neaktivnosti, telefon/e-mail u pogrešnom polju (K3).
 
 Zatim **O1–O4** (provera nadogradnje).
 
+**Kratak niz odmah posle instalacije servera** (pre unosa pravih podataka):
+1. ručna kopija i provera kopija (3.3 korak 5 / Windows: `dnevnik-server kopija`, `dnevnik-server proveri-kopije`);
+2. nekoliko reklamacija sa fotografijama sa telefona i PDF-om (B2C i B2B);
+3. zauzeće: `dnevnik-server zauzece` (baza, prilozi, kopije, poslednja provera);
+4. rad na računaru bez veze sa serverom (isključite mrežu) – samo pregled; vraćanje veze;
+5. nova ručna kopija – druga kopija je mala (sadrži samo nove priloge).
+
+**Napomena za probu:** brisanje probnih podataka je u ovoj verziji još uključeno (verzija 0.1.0);
+ne unosite podatke koje morate sačuvati bez rezervne kopije.
+
 **Kada nešto ne radi:** zapišite broj stavke i tačnu poruku (ili slika ekrana). Logovi bez ličnih
 podataka: na računaru `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`, na serveru
 `C:\ProgramData\DnevnikServer\logovi` (Linux: `sudo docker compose logs --tail 200 server`).
@@ -252,6 +321,7 @@ podataka: na računaru `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`, na serveru
 
 * **Nadogradnja**: prvo server (novi paket, `UPUTSTVO-SERVER.md` §7), pa računari – Podešavanja →
   Program → **Proveri nadogradnju** (posle v1) ili **Nadogradi iz ZIP fajla…**.
-* **Rezervne kopije servera**: automatski svaki dan, 14 poslednjih. Najmanje jednom nedeljno
-  prenesite kopije van servera (spoljni disk, drugi računar).
+* **Rezervne kopije servera**: podrazumevano svaki dan, čuva se 14 (menja se:
+  `dnevnik-server podesi-kopije`); svih kopija se proverava jednom nedeljno. Najmanje jednom nedeljno
+  prenesite **ceo folder kopija** van servera (spoljni disk, drugi računar).
 * **Vraćanje iz kopije, novi server posle kvara, sertifikat, bezbednost**: `UPUTSTVO-SERVER.md`.
