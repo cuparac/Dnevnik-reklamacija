@@ -40,7 +40,8 @@ def test_chunks_are_encrypted_and_bound_to_their_place(server_db):
         att.get(blob_id)
     other, _d, _s = att.put(b"drugi prilog")
     with server_db.system.engine.begin() as c:
-        c.execute(text("UPDATE blob_chunks SET data = overlay(data placing '\\x00'::bytea from 20 for 1) "
+        # bajt se uvek menja (XOR) – postavljanje na 0 ništa ne menja kad je slučajno već 0 (1 od 256)
+        c.execute(text("UPDATE blob_chunks SET data = set_byte(data, 19, get_byte(data, 19) # 255) "
                        "WHERE blob_id = :b"), {"b": other})
     with pytest.raises(AttachmentError):
         att.get(other)
