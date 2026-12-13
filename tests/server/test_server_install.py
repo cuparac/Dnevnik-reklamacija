@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import stat
+import sys
 import threading
 import uuid
 import time
@@ -439,16 +440,18 @@ def test_program_sends_its_version(server_db, tmp_path):
             time.sleep(0.3)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="provera zastavica ručke postoji samo na POSIX sistemima")
 def test_fsync_uses_writable_handle(tmp_path, monkeypatch):
     """Na Windows-u fsync na ručki samo za čitanje javlja „Bad file descriptor“ (CI 13.12.2026)."""
+    if sys.platform == "win32":  # pyright tada ne proverava ostatak (fcntl postoji samo na POSIX-u)
+        pytest.skip("provera zastavica ručke postoji samo na POSIX sistemima")
     import fcntl
 
+    get_flags, f_getfl, accmode = fcntl.fcntl, fcntl.F_GETFL, os.O_ACCMODE
     modes = []
     real = os.fsync
 
     def check(fd: int) -> None:
-        modes.append(fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE)
+        modes.append(get_flags(fd, f_getfl) & accmode)
         real(fd)
 
     monkeypatch.setattr(backup.os, "fsync", check)
