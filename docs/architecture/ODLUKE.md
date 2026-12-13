@@ -621,7 +621,30 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - Podešavanja → Server → **Adrese servera…** (administrator firme): glavna samo za čitanje, rezervne
   jedna po redu; nove adrese se odmah probaju (nije u sertifikatu / ne odgovara – upozorenje, čuvanje
   uz potvrdu). Statusna traka i panel pokazuju trenutnu adresu kada ih ima više.
-- Javna adresa servera je izbor firme (preporuka i dalje VPN – UPUTSTVO-SERVER §9); vodič §6a.- Dopuna (13.12.2026, vlasnik): adresa i port u posebnim poljima (podrazumevano 8443) pri povezivanju
+- Javna adresa servera je izbor firme (preporuka i dalje VPN – UPUTSTVO-SERVER §9); vodič §6a.
+- Dopuna (13.12.2026, vlasnik): adresa i port u posebnim poljima (podrazumevano 8443) pri povezivanju
   računara, prelasku firme i u „Adrese servera…“; rezervne adrese mogu se upisati već pri povezivanju.
   Port napisan u adresi (`ime:9000`) ima prednost; prazan port – 443.
+
+## ADR-036 Slanje mejla iz programa (kod za novi računar) – P (13.12.2026, odobrio vlasnik)
+
+- **Zahtev:** kodovi bez prepisivanja. Prozor „Kod za novi računar“: Kopiraj kod, Kopiraj poruku
+  (kod, adresa i port), Otvori u mejl programu (`mailto:` – program sam ništa ne šalje), a kad je mejl
+  podešen – polje **Kome** i **Pošalji** (slanje iz programa).
+- **Slanje:** SMTP iz standardne biblioteke (`smtplib`), bez nove zavisnosti. Port 465 – SSL od početka,
+  ostali (587) – STARTTLS obavezno (server bez STARTTLS se odbija; lozinka nikad nešifrovano).
+  Sertifikat mejl servera proverava se sertifikatima sistema (`truststore`, kao veza sa serverom).
+- **Podešavanje** (Podešavanja → Mejl, samo administrator firme) važi za računar: `Config/mejl.json`
+  (server, port, adresa, ime pošiljaoca); **lozinka** u sistemskom skladištu ključeva (Keychain/DPAPI),
+  nikad u bazi, na serveru ili u dnevniku. Gmail: `smtp.gmail.com:587` + **lozinka za aplikacije**
+  (prijava u dva koraka; razmaci iz Google prikaza se uklanjaju); obična lozinka naloga ne radi.
+- **Sadržaj poruke:** kod, rok važenja, adresa(e) i port – **bez otiska sertifikata** (otisak se
+  proverava drugim putem; lažna poruka ne sme moći da podmetne i adresu i otisak).
+- **Evidencija:** „mejl.poslat“ sa vrstom poruke (`kod_racunara`, `probni_mejl`) – bez adrese primaoca i
+  sadržaja; radnju sme samo administrator firme (provera u servisu `AuditService.note_mail_sent`).
+- **Posledice:** mejl se podešava na svakom računaru sa kog se šalje; Gmail ograničava broj poruka
+  (oko 500 dnevno); Google Workspace administrator može zabraniti lozinke za aplikacije. Kod je
+  jednokratan i važi 24 h – presretnut mejl je rizik; za prijavu i dalje treba korisničko ime i lozinka.
+- **Provereno:** lokalni probni SMTP server sa STARTTLS i prijavom (testovi i pravi prozor); pravo slanje
+  preko Gmail-a – proba vlasnika.
 

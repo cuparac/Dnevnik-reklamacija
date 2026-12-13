@@ -77,3 +77,15 @@ class AuditService(ServiceBase):
         with self.store.session() as s:
             return list(s.scalars(select(AuditLog).where(AuditLog.tenant_id == tenant_id)
                                   .order_by(AuditLog.seq.desc()).limit(limit)))
+
+    MAIL_KINDS = frozenset({"kod_racunara", "probni_mejl"})
+
+    def note_mail_sent(self, ctx: AuthContext, kind: str) -> None:
+        """Mejl poslat iz programa (ADR-036): samo vrsta poruke – bez adrese primaoca i sadržaja."""
+        if not ctx.can(Action.MANAGE_USERS):
+            raise PermissionDenied("Slanje mejla iz programa je za administratora firme.")
+        if kind not in self.MAIL_KINDS:
+            raise PermissionDenied("Nepoznata vrsta poruke.")
+        with self.store.session() as s, s.begin():
+            record(s, self.clock(), user_id=ctx.user_id, tenant_id=ctx.tenant_id, action="mejl.poslat",
+                   object_type="mejl", details={"vrsta": kind})

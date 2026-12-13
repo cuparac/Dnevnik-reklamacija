@@ -108,6 +108,16 @@ def test_device_code_registration_and_revocation(api):
     assert api.get(f"{API}/ja", headers=bearer(admin)).status_code == 200  # ostali rade
 
 
+def test_device_code_typed_loosely(api):
+    """Kod nalepljen ili otkucan malim slovima, bez crtica, sa razmacima – prihvata se."""
+    _owner, _firm, reg = firm_with_admin(api)
+    admin = login(api, "admin", reg["token_uredjaja"])["token"]
+    code = api.post(f"{API}/uredjaji/kod", headers=bearer(admin)).json()["kod"]
+    loose = " " + code.replace("-", "").lower()[:6] + " " + code.replace("-", "").lower()[6:] + "\n"
+    r = api.post(f"{API}/uredjaji/registracija", json={"kod": loose, "uredjaj": PC})
+    assert r.status_code == 200 and r.json()["token_uredjaja"]
+
+
 def test_device_code_expires(api, clock):
     _owner, _firm, reg = firm_with_admin(api)
     admin = login(api, "admin", reg["token_uredjaja"])["token"]

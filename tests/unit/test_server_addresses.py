@@ -123,3 +123,19 @@ def test_address_and_port_in_separate_fields():
                        alternates=["https://moj.duckdns.org:8443", "https://10.0.0.5:9000"])
     assert remote_config.alternates_text(cfg, "8443") == "moj.duckdns.org\n10.0.0.5:9000"
     assert parse_alternates(primary, remote_config.alternates_text(cfg, "8443"), "8443") == cfg.alternates
+
+
+def test_device_code_message_and_mail_link():
+    """Kod se šalje bez prepisivanja: poruka sa adresom i portom, bez otiska sertifikata."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from reklamacije.apps.desktop.presenters import device_code_message, mailto_link
+
+    subject, body = device_code_message("ABCD-EFGH-JKLM", ["https://192.168.1.50:8443", "https://moj.duckdns.org:8443"])
+    assert "ABCD-EFGH-JKLM" in body and "Adresa servera: 192.168.1.50   Port: 8443" in body
+    assert "Rezervna adresa: moj.duckdns.org   Port: 8443" in body and "24 sata" in body
+    assert "otisak" in body.lower() and ":" not in body.split("Otisak")[1].split("proverite")[0]  # otisak nije u poruci
+    link = mailto_link(subject, body)
+    assert link.startswith("mailto:?subject=")
+    q = parse_qs(urlsplit(link).query)
+    assert q["subject"] == [subject] and q["body"] == [body.replace("\n", "\r\n")]

@@ -548,9 +548,97 @@ class ServerPanel(wx.Panel):
         assert mode is not None
         code = run_action(self, mode.connection.create_device_code)
         if code:
-            wx.MessageBox(_(f"Kod za novi računar: {code}\n\nKod važi 24 sata i može se iskoristiti jednom.\n"
-                            "Na novom računaru: prvo pokretanje → „Sa serverom firme…“ → kod računara."),
-                          _("Kod za novi računar"), wx.OK | wx.ICON_INFORMATION, self)
+            dlg = DeviceCodeDialog(self, code, mode.connection.transport.urls, self.state)
+            dlg.ShowModal()
+            dlg.Destroy()
+
+
+class DeviceCodeDialog(wx.Dialog):
+    """Kod za novi računar: kopiranje i slanje mejlom preko mejl programa korisnika (bez prepisivanja)."""
+
+    def __init__(self, parent: wx.Window, code: str, urls: list[str], state: AppState | None = None) -> None:
+        from reklamacije.apps.desktop import theme
+        from reklamacije.apps.desktop.mail_ui import can_mail, mail_place
+        from reklamacije.apps.desktop.presenters import device_code_message
+        from reklamacije.infrastructure import mail
+
+        super().__init__(parent, title=_("Kod za novi računar"))
+        self.code, self.state = code, state
+        self.to: wx.TextCtrl | None = None
+        self.subject, self.body = device_code_message(code, urls)
+        s = wx.BoxSizer(wx.VERTICAL)
+        big = wx.StaticText(self, label=code)
+        font = big.GetFont()
+        font.SetPointSize(font.GetPointSize() + 8)
+        font.SetWeight(wx.FONTWEIGHT_BOLD)
+        big.SetFont(font)
+        s.Add(big, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL, 16)
+        s.Add(theme.muted(self, _("Kod važi 24 sata i može se iskoristiti jednom. Na novom računaru: prvo "
+                                  "pokretanje → „Sa serverom firme…“ → kod računara.\nOtisak sertifikata ne "
+                                  "šaljite uz kod – neka ga primalac proveri sa vama telefonom.")),
+              0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        copy = wx.Button(self, label=_("Kopiraj kod"))
+        copy.Bind(wx.EVT_BUTTON, lambda _e: self._copy(self.code, _("Kod je kopiran – nalepite ga (Ctrl+V).")))
+        copy_all = wx.Button(self, label=_("Kopiraj poruku"))
+        copy_all.Bind(wx.EVT_BUTTON, lambda _e: self._copy(self.body, _("Poruka (kod, adresa i port) je kopirana.")))
+        mail_app = wx.Button(self, label=_("Otvori u mejl programu…"))
+        mail_app.Bind(wx.EVT_BUTTON, lambda _e: self._mail())
+        close = wx.Button(self, wx.ID_OK, _("Zatvori"))
+        for b in (copy, copy_all, mail_app):
+            row.Add(b, 0, wx.RIGHT, 8)
+        row.AddStretchSpacer()
+        row.Add(close, 0)
+        s.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
+        # slanje iz programa (ADR-036) – kad je mejl podešen na ovom računaru
+        if state is not None and can_mail(state) and mail.load(mail_place(state)[0]) is not None:
+            send_row = wx.BoxSizer(wx.HORIZONTAL)
+            send_row.Add(wx.StaticText(self, label=_("Kome")), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+            self.to = wx.TextCtrl(self, size=wx.Size(280, -1), style=wx.TE_PROCESS_ENTER)
+            self.to.SetHint("kolega@firma.rs")
+            self.to.Bind(wx.EVT_TEXT_ENTER, lambda _e: self._send())
+            send_row.Add(self.to, 1, wx.RIGHT, 8)
+            send = wx.Button(self, label=_("Pošalji"))
+            send.Bind(wx.EVT_BUTTON, lambda _e: self._send())
+            send_row.Add(send, 0)
+            s.Add(send_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
+        self.status = wx.StaticText(self, label="")
+        s.Add(self.status, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
+        self.SetSizerAndFit(s)
+        self.CentreOnParent()
+
+    def _copy(self, text: str, done: str) -> None:
+        if wx.TheClipboard.Open():
+            try:
+                wx.TheClipboard.SetData(wx.TextDataObject(text))
+            finally:
+                wx.TheClipboard.Close()
+            self.status.SetLabel(done)
+        else:
+            self.status.SetLabel(_("Kopiranje nije uspelo – kod prepišite."))
+        self.Layout()
+
+    def _send(self) -> None:
+        from reklamacije.apps.desktop.mail_ui import send_and_note
+
+        assert self.to is not None and self.state is not None
+        to, state = self.to.GetValue(), self.state
+        if run_action(self, lambda: send_and_note(state, to, self.subject, self.body, "kod_racunara")):
+            self.status.SetLabel(_(f"Kod je poslat na {to.strip()}."))
+            self.to.ChangeValue("")
+            self.Layout()
+            self.Fit()
+
+    def _mail(self) -> None:
+        import webbrowser
+
+        from reklamacije.apps.desktop.presenters import mailto_link
+
+        if webbrowser.open(mailto_link(self.subject, self.body)):
+            self.status.SetLabel(_("Otvoren je vaš mejl program sa porukom – upišite primaoca i pošaljite."))
+        else:
+            self.status.SetLabel(_("Mejl program nije podešen na ovom računaru – koristite „Kopiraj poruku“."))
+        self.Layout()
 
 
 class ServerAddressesDialog(FormDialog):

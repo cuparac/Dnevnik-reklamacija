@@ -581,3 +581,15 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   `--api` 272, CI-način 239; pyright 0 (macOS, Windows, Linux); `--gui-smoke`.
 - Nije provereno: stvarno zatvaranje i nadogradnja na Windows-u – proba vlasnika.
 
+## Kod bez prepisivanja i mejl iz programa – ADR-036 (13.12.2026)
+
+- Prozor „Kod za novi računar“: Kopiraj kod, Kopiraj poruku, Otvori u mejl programu (`mailto:`), a kad je
+  mejl podešen – Kome + Pošalji. Unos koda je i ranije prihvatao mala slova, bez crtica i razmake
+  (sada i test preko API-ja).
+- Podešavanja → Mejl (administrator): SMTP (`smtplib`, STARTTLS/SSL obavezno, sertifikati sistema),
+  lozinka u Keychain/DPAPI; probni mejl; evidencija „mejl.poslat“ bez primaoca.
+- Provereno: lokalni probni SMTP server sa STARTTLS i prijavom (pogrešna lozinka, server bez STARTTLS,
+  nepouzdan sertifikat, nedostupan server), evidencija lokalno/`--pg`/`--api`, pravi prozori (podešavanje,
+  slanje koda); lokalno 300, `--api` 278, CI-način 241; pyright 0 (macOS, Windows, Linux); `--gui-smoke`.
+- Nije provereno: pravo slanje preko Gmail-a i otvaranje mejl programa na Windows-u – proba vlasnika.
+

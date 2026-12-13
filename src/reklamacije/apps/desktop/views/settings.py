@@ -12,6 +12,7 @@ from reklamacije.apps.desktop import preferences, theme, update_ui
 from reklamacije.apps.desktop.admin_dialogs import HolidayDialog
 from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
+from reklamacije.apps.desktop.mail_ui import MailPanel, can_mail
 from reklamacije.apps.desktop.server_ui import ServerPanel
 from reklamacije.apps.desktop.presenters import BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
 from reklamacije.apps.desktop.state import AppState
@@ -47,6 +48,8 @@ class SettingsView(wx.Panel):
         if not self.server:
             self.nb.AddPage(self._backups(), _("Rezervne kopije"))
         self.nb.AddPage(self._security(lock_now), _("Bezbednost"))
+        if can_mail(state):
+            self.nb.AddPage(MailPanel(self.nb, state), _("Mejl"))
         self.nb.AddPage(self._program(), _("Program"))
         s.Add(self.nb, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 18)
         self.SetSizer(s)

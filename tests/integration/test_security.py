@@ -300,3 +300,19 @@ def test_unknown_username_costs_a_password_check(world, monkeypatch):
     with pytest.raises(AuthenticationError, match="Pogrešno"):
         world.svc["auth"].login("nepostoji", "nesto")
     assert len(calls) == 1 and calls[0].startswith("scrypt$")
+
+
+def test_mail_sent_is_noted_without_recipient(world):
+    """ADR-036: evidencija beleži samo vrstu poslatog mejla – bez adrese primaoca i sadržaja; samo administrator."""
+    local = AuditService(world.store, world.clock)
+    audit = world.svc.get("audit", local)
+    audit.note_mail_sent(world.admin, "kod_racunara")
+    entry = next(e for e in local.list_for_tenant(world.admin, world.tenant) if e.action == "mejl.poslat")
+    assert entry.details == {"vrsta": "kod_racunara"} and entry.user_id == world.admin_id
+    with pytest.raises(PermissionDenied):
+        audit.note_mail_sent(world.admin, "bilo_sta")
+    clerk = world.svc["users"].create_user(world.admin, "radnik", "Radnik", PASSWORD, Role.OPERATOR)
+    clerk_ctx = world.svc["auth"].context(clerk, world.tenant)
+    with pytest.raises(PermissionDenied):
+        local.note_mail_sent(clerk_ctx, "kod_racunara")
+    assert local.verify_chain() == []

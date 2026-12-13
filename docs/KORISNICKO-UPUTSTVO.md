@@ -339,6 +339,14 @@ rade sa istim podacima.
   poslednja 3 meseca (nove reklamacije i prilozi, sa rezervnim kopijama); potrebne su bar 2 nedelje
   rada. Zauzeće i procena na serveru: komanda `dnevnik-server zauzece`.
 - Rezervne kopije podataka u režimu servera pravi server (ne ovaj računar).
+- **Kod za novi računar** (Podešavanja → Server, administrator firme): kod se ne prepisuje – „Kopiraj
+  kod“, „Kopiraj poruku“ (kod, adresa i port), „Otvori u mejl programu…“ ili, kada je mejl podešen,
+  **Kome** + **Pošalji**. Otisak sertifikata recite telefonom – ne šalje se uz kod.
+- **Mejl iz programa** (Podešavanja → Mejl, administrator firme): mejl adresa, server za slanje, port i
+  lozinka; podešavanje važi za ovaj računar, a lozinka se čuva u zaštićenom skladištu sistema. Za Gmail:
+  server `smtp.gmail.com`, port `587`, a umesto lozinke naloga **lozinka za aplikacije** (Google nalog →
+  Bezbednost → Prijava u dva koraka → Lozinke za aplikacije). Proverite dugmetom „Pošalji probni mejl…“.
+  Program šalje mejl samo kada ga vi pokrenete; u evidenciji se beleži da je mejl poslat (bez adrese).
 
 ## 10. Kada nešto ne radi
 

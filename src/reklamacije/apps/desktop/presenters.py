@@ -365,3 +365,28 @@ def period_preset(key: str, today: date) -> tuple[date, date] | None:
         end = today.replace(day=1) - timedelta(days=1)
         return end.replace(day=1), end
     return None
+
+
+def device_code_message(code: str, urls: list[str]) -> tuple[str, str]:
+    """Poruka sa kodom za novi računar (mejl ili nalepljen tekst): kod, adresa i port – bez otiska
+    sertifikata (otisak se proverava drugim putem, inače bi lažna poruka mogla podmetnuti i lažan otisak)."""
+    from urllib.parse import urlsplit
+
+    lines = [f"Kod za povezivanje računara sa serverom Dnevnika reklamacija: {code}",
+             "Kod važi 24 sata i može se iskoristiti jednom.", ""]
+    for i, url in enumerate(urls):
+        parts = urlsplit(url)
+        label = "Adresa servera" if i == 0 else "Rezervna adresa"
+        lines.append(f"{label}: {parts.hostname}   Port: {parts.port or 443}")
+    lines += ["", "Na novom računaru: prvo pokretanje programa → „Sa serverom firme…“ → „kod računara (od "
+              "administratora firme)“.",
+              "Otisak sertifikata proverite sa administratorom drugim putem (telefonom ili sa servera), "
+              "ne iz ove poruke."]
+    return "Dnevnik reklamacija – kod za novi računar", "\n".join(lines)
+
+
+def mailto_link(subject: str, body: str, to: str = "") -> str:
+    """Link koji otvara mejl program korisnika sa napisanom porukom (program sam ništa ne šalje)."""
+    from urllib.parse import quote
+
+    return f"mailto:{quote(to)}?subject={quote(subject)}&body={quote(body.replace(chr(10), chr(13) + chr(10)))}"

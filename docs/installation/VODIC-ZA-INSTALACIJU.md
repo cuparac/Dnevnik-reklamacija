@@ -252,7 +252,14 @@ reklamacijama i prilozima.
 ## 5. Ostali računari
 
 1. Na **računaru 1** (administrator firme): **Podešavanja** → **Server** → **Kod za novi računar…**
-   → zapišite kod (važi 24 sata, jedan kod za jedan računar).
+   (važi 24 sata, jedan kod za jedan računar). Kod ne morate prepisivati:
+   * **Kopiraj kod** / **Kopiraj poruku** (kod, adresa i port) → nalepite u Viber, WhatsApp, mejl…;
+   * **Otvori u mejl programu…** – otvara vaš mejl program sa napisanom porukom;
+   * **Kome** + **Pošalji** – program sam šalje mejl, ako je podešen (Podešavanja → **Mejl**; za Gmail:
+     `smtp.gmail.com`, port `587` i **lozinka za aplikacije** – Google nalog → Bezbednost → Prijava u dva
+     koraka → Lozinke za aplikacije; proverite dugmetom **Pošalji probni mejl…**).
+
+   Otisak sertifikata ne ide u poruku – recite ga kolegi telefonom.
 2. Na **novom računaru**: raspakujte program (odeljak 2, koraci 1–2) → prvo pokretanje → **Sa serverom
    firme…**:
    * **Adresa servera** (npr. `192.168.1.50`), **Port** (`8443`), po potrebi **Rezervne adrese** (6a),
