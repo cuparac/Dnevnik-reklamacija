@@ -23,7 +23,7 @@ from reklamacije.apps.server.app import create_app
 from reklamacije.core.services.platform import PlatformService
 from reklamacije.infrastructure.database.models import Tenant
 from reklamacije.infrastructure.remote.connection import ServerConnection
-from reklamacije.infrastructure.remote.http import HttpTransport, UntrustedCertificate, fetch_ca
+from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport, UntrustedCertificate, fetch_ca
 from reklamacije.infrastructure.server_db import backup, certificates
 
 from .conftest import PASSWORD
@@ -457,3 +457,64 @@ def test_fsync_uses_writable_handle(tmp_path, monkeypatch):
     backup._fsync_replace(tmp, final)  # noqa: SLF001
     assert modes and all(m != os.O_RDONLY for m in modes)
     assert final.read_bytes() == b"sadrzaj" and not tmp.exists()
+
+
+def test_alternate_server_addresses(server_db, tmp_path):
+    """ADR-035: više adresa istog servera – prelazak samo kad server na adresi ne odgovara."""
+    folder = tmp_path / "sert"
+    certificates.create(folder, ["localhost"], "Probna firma")  # 127.0.0.1 NIJE u sertifikatu
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(create_app(server_db.system, server_db.data), host="127.0.0.1",
+                                           port=port, log_level="warning", ssl_certfile=str(folder / "server.crt"),
+                                           ssl_keyfile=str(folder / "server.key")))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.05)
+    try:
+        good = f"https://localhost:{port}"
+        closed = f"https://localhost:{_free_port()}"  # niko ne sluša
+        not_in_cert = f"https://127.0.0.1:{port}"
+        pem = (folder / "ca.crt").read_text()
+        switched: list[str] = []
+        # glavna ne odgovara → rezervna; zapamti se
+        t = HttpTransport(closed, ca_pem=pem, alternates=[good], on_switch=switched.append)
+        assert ServerConnection(t).health()["status"] == "ok"
+        assert t.base_url == good and switched == [good]
+        assert ServerConnection(t).health()["status"] == "ok" and switched == [good]  # bez novog prelaska
+        # adresa koja nije u sertifikatu se ne prihvata; rezervna radi
+        t = HttpTransport(not_in_cert, ca_pem=pem, alternates=[good])
+        assert ServerConnection(t).health()["status"] == "ok" and t.base_url == good
+        with pytest.raises(UntrustedCertificate):
+            ServerConnection(HttpTransport(not_in_cert, ca_pem=pem)).health()
+        with pytest.raises(UntrustedCertificate):  # nijedna adresa nije u sertifikatu
+            ServerConnection(HttpTransport(not_in_cert, ca_pem=pem, alternates=[not_in_cert + "/"])).health()
+        # odgovor servera (i greška) se ne ponavlja na drugoj adresi
+        t = HttpTransport(good, ca_pem=pem, alternates=[closed], on_switch=switched.append)
+        status, _payload = t.request("GET", "/api/v1/ne-postoji")
+        assert status == 404 and t.base_url == good and switched == [good]
+        # počinje od poslednje adrese koja je radila
+        t = HttpTransport(closed, ca_pem=pem, alternates=[good], current=good)
+        assert t.base_url == good and ServerConnection(t).health()["status"] == "ok"
+        # nijedna ne odgovara
+        with pytest.raises(ConnectionLost, match="ni na jednoj adresi"):
+            ServerConnection(HttpTransport(closed, ca_pem=pem,
+                                           alternates=[f"https://localhost:{_free_port()}"])).health()
+        # sačuvano podešavanje računara
+        from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+        from reklamacije.infrastructure.remote import config as remote_config
+        from reklamacije.infrastructure.remote.config import ServerConfig
+
+        paths = ensure_layout(AppPaths(tmp_path / "racunar"))
+        cfg = ServerConfig(url=closed, device_id=uuid.uuid4(), tenant_id=uuid.uuid4(), ca_pem=pem,
+                           alternates=[good])
+        token_key = cfg.token_key
+        remote_config.save(paths, cfg)
+        loaded = remote_config.load(paths)
+        assert loaded is not None and loaded.alternates == [good] and loaded.token_key == token_key
+        tr = loaded.transport(on_switch=lambda u: setattr(loaded, "last_url", u))
+        assert ServerConnection(tr).health()["status"] == "ok" and loaded.last_url == good
+    finally:
+        server.should_exit = True
+        time.sleep(0.3)

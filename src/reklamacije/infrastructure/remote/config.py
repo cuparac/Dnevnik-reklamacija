@@ -1,6 +1,7 @@
 """Podešavanje rada sa serverom na ovom računaru (ADR-028, 7.4).
 
-``Config/server.json``: adresa servera, ID ovog računara na serveru i firma – bez tajnih podataka.
+``Config/server.json``: adresa servera (i rezervne adrese – ADR-035), ID ovog računara na serveru i
+firma – bez tajnih podataka.
 Token računara (dobijen pri registraciji) čuva se u sistemskom skladištu ključeva (Keychain/DPAPI),
 kao i ključ baze. Lokalne kopije podataka su u ``ServerKopija/<korisnik>/`` – posebno od baze
 lokalnog režima, koja se nikad ne dira.
@@ -12,6 +13,7 @@ import hashlib
 import json
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,9 +33,13 @@ class ServerConfig:
     device_name: str = ""
     users: dict[str, str] = field(default_factory=dict)  # korisničko ime → ID (lokalna kopija za pregled)
     ca_pem: str | None = None  # sertifikat firme čiji je otisak potvrđen pri povezivanju (ADR-030)
+    alternates: list[str] = field(default_factory=list)  # rezervne adrese istog servera (ADR-035)
+    last_url: str | None = None  # adresa koja je poslednja radila
 
-    def transport(self) -> HttpTransport:
-        return HttpTransport(self.url, ca_pem=self.ca_pem)
+    def transport(self, on_switch: Callable[[str], None] | None = None) -> HttpTransport:
+        """``url`` je glavna adresa (za nju je vezan token računara); ``on_switch`` – druga adresa je proradila."""
+        return HttpTransport(self.url, ca_pem=self.ca_pem, alternates=self.alternates, current=self.last_url,
+                             on_switch=on_switch)
 
     @property
     def token_key(self) -> str:
@@ -45,6 +51,19 @@ class ServerConfig:
 
     def replica_paths(self, paths: AppPaths, user_id: uuid.UUID) -> AppPaths:
         return AppPaths(paths.root / REPLICA_DIR / user_id.hex)
+
+
+def parse_alternates(primary: str, text: str) -> list[str]:
+    """Rezervne adrese iz polja (jedna po redu): ispravan oblik, bez ponavljanja i bez glavne adrese."""
+    from reklamacije.infrastructure.remote.http import normalize_url
+
+    out: list[str] = []
+    for line in text.replace(",", "\n").splitlines():
+        if line.strip():
+            u = normalize_url(line)
+            if u != normalize_url(primary) and u not in out:
+                out.append(u)
+    return out
 
 
 def forget_device(paths: AppPaths, keystore: KeyStore, cfg: ServerConfig | None = None) -> None:
@@ -74,7 +93,8 @@ def load(paths: AppPaths) -> ServerConfig | None:
     d = json.loads(f.read_text(encoding="utf-8"))
     return ServerConfig(url=d["adresa"], device_id=uuid.UUID(d["uredjaj_id"]), tenant_id=uuid.UUID(d["firma_id"]),
                         device_name=d.get("naziv_racunara", ""), users=dict(d.get("korisnici", {})),
-                        ca_pem=d.get("sertifikat_firme"))
+                        ca_pem=d.get("sertifikat_firme"), alternates=list(d.get("rezervne_adrese", [])),
+                        last_url=d.get("poslednja_adresa"))
 
 
 def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
@@ -87,6 +107,7 @@ def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps({"adresa": cfg.url, "uredjaj_id": str(cfg.device_id), "firma_id": str(cfg.tenant_id),
                                "naziv_racunara": cfg.device_name, "korisnici": cfg.users,
-                               "sertifikat_firme": cfg.ca_pem},
+                               "sertifikat_firme": cfg.ca_pem, "rezervne_adrese": cfg.alternates,
+                               "poslednja_adresa": cfg.last_url},
                               ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(f)

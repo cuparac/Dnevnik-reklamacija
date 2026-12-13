@@ -84,6 +84,10 @@ Komande (u novom PowerShell-u kao administrator): `dnevnik-server kod-prelaska`,
 
 Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne menjaju otisak.
 
+**Više adresa (ADR-035):** računar može imati i rezervne adrese istog servera (npr. javnu adresu ili VPN
+za rad van firme) – Podešavanja → Server → **Adrese servera…**. Svaka adresa mora biti u sertifikatu
+(§8). Postupak: `VODIC-ZA-INSTALACIJU.md` §6a.
+
 ## 5. Rezervne kopije
 
 * Automatski po **rasporedu** – podrazumevano svaki dan, čuva se poslednjih **14** automatskih

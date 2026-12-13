@@ -553,3 +553,16 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Testovi: lokalno 284, `--pg` 262, `--api` 262, CI-način 231; pyright 0; `--gui-smoke`.
 - Nije provereno: izlaz greške zadatka u Planeru zadataka na Windows-u.
 
+## Više adresa servera (ADR-035, 13.12.2026)
+
+- Rezervne adrese na računaru, prelazak samo kad server na adresi ne odgovara; Podešavanja → Server →
+  Adrese servera…; vodič §6a (javna adresa, DDNS, sertifikat, VPN).
+- Provereno sa pravim HTTPS serverom: glavna adresa zatvorena → rezervna i pamćenje; adresa koja nije u
+  sertifikatu se odbija, rezervna radi; greška servera (404) se ne ponavlja na drugoj adresi; početak od
+  poslednje adrese koja je radila; nijedna ne odgovara – poruka; sačuvano podešavanje i token vezan za
+  glavnu adresu. Bez mreže: zahtev poslat pa istek vremena – ne ponavlja se; nedostupna adresa se
+  preskače bez punog čekanja; stari `server.json`. Prozor „Adrese servera“ u pravom wx prozoru.
+- Testovi: lokalno 291, `--pg` 269, `--api` 269, CI-način 236; pyright 0; `--gui-smoke`.
+- Nije provereno: pravi ruter (prosleđivanje porta, veza na javnu adresu iz lokalne mreže), DDNS,
+  mobilni internet, Windows.
+

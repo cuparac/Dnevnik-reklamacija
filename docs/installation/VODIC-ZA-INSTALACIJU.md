@@ -303,12 +303,52 @@ podataka: na računaru `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`, na serveru
 
 ---
 
+## 6a. Pristup van lokalne mreže (dve adrese)
+
+Računar koji se nosi (laptop) u firmi koristi lokalnu adresu servera, a spolja javnu. Mnogi ruteri iz
+lokalne mreže ne propuštaju vezu na sopstvenu javnu adresu, pa program pamti **više adresa istog
+servera** i sam bira onu koja radi (ADR-035).
+
+**Preporuka:** za prave podatke firme – **VPN** (server nije izložen internetu; vodič 3.1). Javna
+adresa je jednostavnija, ali port 8443 je tada dostupan celom internetu (automatski skeneri ga nađu
+za nekoliko sati); zaštite servera: povezivanje novog računara samo kodom administratora,
+zaključavanje posle pogrešnih lozinki, vlasnik platforme spolja odbijen, šifrovana veza sa otiskom.
+
+**Javna adresa – koraci:**
+1. **Ime umesto IP adrese:** kućna/poslovna javna adresa se često menja – napravite besplatno DDNS ime
+   (npr. `moj-server.duckdns.org`) i podesite da ga ruter ili server osvežava (uputstvo DDNS servisa).
+2. **Ruter:** prosledite TCP port **8443** na lokalnu IP adresu servera (port forwarding).
+3. **Sertifikat:** dodajte novu adresu – navedite **sve** adrese (stari spisak se zamenjuje), npr.:
+   ```bash
+   cd /opt/DnevnikServer && sudo docker compose exec server dnevnik-server sertifikat --ime 192.168.1.50 --ime moj-server.duckdns.org
+   ```
+   ```bash
+   sudo docker compose restart server
+   ```
+   Otisak ostaje isti – računari ne potvrđuju ponovo.
+4. **U programu** (administrator firme, na svakom računaru koji radi i spolja): Podešavanja → Server →
+   **Adrese servera…** → u „Rezervne adrese“ upišite `https://moj-server.duckdns.org:8443` →
+   **Sačuvaj**. Ako ste u firmi, program kaže da javna adresa „sada ne odgovara“ – to je očekivano;
+   potvrdite čuvanje.
+5. **Provera:** laptop van firme (npr. preko mobilnog interneta) → prijava → dole u statusnoj traci
+   „Na vezi sa serverom (moj-server.duckdns.org:8443)“. U firmi ponovo lokalna adresa.
+
+Program koristi adresu koja je poslednja radila; ako server na njoj ne odgovara (nekoliko sekundi),
+proba ostale. Kada je zahtev već poslat serveru, ne ponavlja ga na drugoj adresi. Glavna adresa (ona
+sa kojom je računar povezan) se ne menja.
+
+**VPN umesto javne adrese:** isti postupak, samo je rezervna adresa VPN adresa servera (npr. Tailscale
+`100.x.y.z` ili WireGuard) – i nju dodajte u sertifikat (korak 3).
+
+---
+
 ## 7. Česti problemi
 
 | Problem | Rešenje |
 |---|---|
 | „Server nije dostupan na toj adresi“ | Da li server radi (3.2 korak 7 / 3.3 korak 5); da li je adresa tačna, sa `https://` i `:8443`; isti mrežni opseg ili VPN; Windows mreža „Privatna“ (3.2); zaštitni zid / ruter. Brza provera u pregledaču: `https://<adresa>:8443/api/v1/zdravlje` (pregledač će upozoriti na sertifikat – to je očekivano). |
-| „Sertifikat servera nije pouzdan (proverite adresu servera…)“ | Najčešće računar koristi adresu koja nije navedena pri instalaciji – koristite navedenu ili dodajte novu (`UPUTSTVO-SERVER.md` §8). |
+| „Sertifikat servera nije pouzdan (proverite adresu servera…)“ | Najčešće računar koristi adresu koja nije navedena pri instalaciji – koristite navedenu ili dodajte novu (`UPUTSTVO-SERVER.md` §8, 6a korak 3). |
+| Van firme „Server nije dostupan ni na jednoj adresi“ | Rezervna (javna) adresa nije upisana u programu (6a korak 4), ruter ne prosleđuje port 8443 ili se javna adresa promenila (DDNS). |
 | Otisak se ne poklapa | Ne povezujte se. Proverite adresu (da li je to vaš server) i ponovo ispišite otisak na serveru (3.5). |
 | „Kod nije ispravan, već je iskorišćen ili je istekao“ | Napravite novi kod (kod računara važi 24 h, kod za prelazak 7 dana). |
 | Prijava vlasnika platforme sa drugog računara odbijena | Namerno – samo sa samog servera ili odobrenih adresa (`UPUTSTVO-SERVER.md` §9). Za rad u firmi koristite korisnike firme. |

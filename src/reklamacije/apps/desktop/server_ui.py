@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import wx
 
@@ -237,7 +238,7 @@ class ServerLoginDialog(FormDialog):
         token = self.cfg.device_token(self.keystore)
         if not token:
             raise AuthenticationError(_("Ovaj računar nije povezan sa serverom (nedostaje token računara)."))
-        conn = ServerConnection(self.cfg.transport())
+        conn = ServerConnection(self.cfg.transport(on_switch=self._address_switched))
         try:
             ctx = conn.login(username, password, token)
         except ConnectionLost:
@@ -257,6 +258,14 @@ class ServerLoginDialog(FormDialog):
             remote_config.save(self.paths, self.cfg)
         self.result = ServerSignIn(username, ctx, replica, True, conn, token)
         return True
+
+    def _address_switched(self, url: str) -> None:
+        """Proradila je druga adresa servera (ADR-035) – sledeći put se ona proba prva."""
+        self.cfg.last_url = url
+        try:
+            remote_config.save(self.paths, self.cfg)
+        except OSError:
+            pass  # samo redosled probanja; adresa se ponovo nađe
 
     def _offline(self, conn: ServerConnection, username: str, password: str, token: str) -> ServerSignIn:
         uid = self.cfg.users.get(username)
@@ -442,11 +451,13 @@ def status_text(state: AppState) -> str:
     if mode is None:
         return ""
     progress = mode.progress if mode.syncing else None
+    transport = mode.connection.transport
+    where = f" ({urlsplit(transport.base_url).netloc})" if len(transport.urls) > 1 and mode.online else ""
     if progress is not None:
-        return f"●  {_(mode.status.value)} – " + _(progress.text)
+        return f"●  {_(mode.status.value)}{where} – " + _(progress.text)
     last = mode.last_sync
     when = fmt_datetime(last) if last else _("još nije")
-    return f"●  {_(mode.status.value)} – " + _(f"poslednja sinhronizacija: {when}")
+    return f"●  {_(mode.status.value)}{where} – " + _(f"poslednja sinhronizacija: {when}")
 
 
 # ---------------------------------------------------------------------- Podešavanja → Server
@@ -466,8 +477,11 @@ class ServerPanel(wx.Panel):
             code.Bind(wx.EVT_BUTTON, lambda _e: self._code())
             devices = wx.Button(self, label=_("Računari firme…"))
             devices.Bind(wx.EVT_BUTTON, lambda _e: DevicesDialog(self, state).ShowAndDestroy())
+            addresses = wx.Button(self, label=_("Adrese servera…"))
+            addresses.Bind(wx.EVT_BUTTON, lambda _e: self._addresses())
             row.Add(code, 0, wx.RIGHT, 8)
-            row.Add(devices, 0)
+            row.Add(devices, 0, wx.RIGHT, 8)
+            row.Add(addresses, 0)
         s.Add(row, 0)
         self.SetSizer(s)
         self.refresh()
@@ -476,7 +490,20 @@ class ServerPanel(wx.Panel):
         mode = self.state.server
         if mode is None or self.cfg is None:
             return
-        self.info.SetLabel(_(f"Server: {self.cfg.url}\nOvaj računar: {self.cfg.device_name}\n") + status_text(self.state))
+        current = mode.connection.transport.base_url
+        server = self.cfg.url if current == self.cfg.url else _(f"{current} (glavna adresa: {self.cfg.url})")
+        others = len(self.cfg.alternates)
+        extra = _(f"\nRezervnih adresa: {others}") if others else ""
+        self.info.SetLabel(_(f"Server: {server}{extra}\nOvaj računar: {self.cfg.device_name}\n")
+                           + status_text(self.state))
+
+    def _addresses(self) -> None:
+        if self.cfg is None:
+            return
+        dlg = ServerAddressesDialog(self, self.state, self.cfg)
+        dlg.ShowModal()
+        dlg.Destroy()
+        self.refresh()
 
     def _sync(self) -> None:
         mode = self.state.server
@@ -496,6 +523,46 @@ class ServerPanel(wx.Panel):
             wx.MessageBox(_(f"Kod za novi računar: {code}\n\nKod važi 24 sata i može se iskoristiti jednom.\n"
                             "Na novom računaru: prvo pokretanje → „Sa serverom firme…“ → kod računara."),
                           _("Kod za novi računar"), wx.OK | wx.ICON_INFORMATION, self)
+
+
+class ServerAddressesDialog(FormDialog):
+    """Rezervne adrese servera na ovom računaru (ADR-035), npr. javna adresa za rad van firme."""
+
+    def __init__(self, parent: wx.Window, state: AppState, cfg: ServerConfig) -> None:
+        super().__init__(parent, _("Adrese servera"), cols=1)
+        self.state, self.cfg = state, cfg
+        f = self.form
+        f.text("primary", _("Glavna adresa"), cfg.url, readonly=True, width=360)
+        f.text("alternates", _("Rezervne adrese (jedna po redu)"), "\n".join(cfg.alternates), multiline=True,
+               width=360)
+        self.finish(_("Sačuvaj"), note=_(
+            "Program koristi adresu koja je poslednja radila; ako server na njoj ne odgovara, proba ostale.\n"
+            "Npr. glavna https://192.168.1.50:8443 (u firmi) i rezervna https://moj-server.duckdns.org:8443\n"
+            "(spolja). Svaka adresa mora biti u sertifikatu servera (dnevnik-server sertifikat --ime …)."))
+
+    def submit(self) -> bool:
+        alternates = remote_config.parse_alternates(self.cfg.url, self.form.get("alternates"))
+        problems = []
+        for url in [u for u in alternates if u not in self.cfg.alternates]:
+            try:
+                ServerConnection(HttpTransport(url, ca_pem=self.cfg.ca_pem, timeout=8)).health(timeout=8)
+            except UntrustedCertificate:
+                problems.append(_(f"{url} – adresa nije u sertifikatu servera; dodajte je na serveru "
+                                  "(dnevnik-server sertifikat --ime …), inače neće raditi"))
+            except ConnectionLost:
+                problems.append(_(f"{url} – sada ne odgovara (to je očekivano za javnu adresu iz firme)"))
+        if problems and wx.MessageBox(
+                _("Provera novih adresa:\n\n") + "\n".join(problems) + _("\n\nSačuvati ipak?"),
+                _("Adrese servera"), wx.YES_NO | wx.ICON_QUESTION, self) != wx.YES:
+            return False
+        self.cfg.alternates = alternates
+        if self.cfg.last_url not in (self.cfg.url, *alternates):
+            self.cfg.last_url = None
+        mode = self.state.server
+        if mode is not None:
+            mode.connection.transport.set_alternates(alternates)
+            remote_config.save(AppPaths(mode.replica.paths.root.parent.parent), self.cfg)  # <podaci>/ServerKopija/<k>
+        return True
 
 
 class DevicesDialog(wx.Dialog):

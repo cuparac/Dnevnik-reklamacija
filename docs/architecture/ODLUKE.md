@@ -605,3 +605,21 @@ Vlasnik: „sve novo da se spoji u jedan fajl … da sam korisnik izabere koliko
   problema provera se ponavlja dnevno, a zadatak završava sa greškom (vidi se u Planeru zadataka).
   Ručno: `dnevnik-server proveri-kopije`.
 
+## ADR-035 Više adresa istog servera na računaru (rezervne adrese) – P (13.12.2026, odobrio vlasnik)
+Vlasnik: računar u firmi koristi lokalnu adresu, a van firme javnu; „trebalo bi da ima 2 i da proba
+prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju vezu na sopstvenu javnu adresu.
+- `Config/server.json`: `adresa` (glavna – za nju je vezan token računara, ne menja se), nova polja
+  `rezervne_adrese` i `poslednja_adresa`. Stari fajl bez njih radi kao ranije.
+- `HttpTransport`: prvo adresa koja je poslednja radila; ako ima više adresa, pre adrese koja u ovom
+  pokretanju još nije odgovorila brza TCP provera (4 s, ništa se ne šalje). Prelazak na sledeću adresu
+  samo kad zahtev **nije stigao do servera** (veza nije uspostavljena – `URLError` iz `urllib`, ili
+  sertifikat nije za tu adresu). Odgovor servera (i greška, npr. 401/404) se ne ponavlja; ako je zahtev
+  poslat, a odgovor nije stigao (istek vremena, prekid) – ne ponavlja se na drugoj adresi (izmena bi
+  mogla biti upisana dvaput), ConnectionLost kao i ranije. Uspešna druga adresa se pamti (`on_switch`).
+- Bezbednost: sve adrese se proveravaju istim potvrđenim sertifikatom firme (ADR-030); adresa koja nije u
+  sertifikatu servera se odbija (`dnevnik-server sertifikat --ime …` dodaje adresu, otisak isti).
+- Podešavanja → Server → **Adrese servera…** (administrator firme): glavna samo za čitanje, rezervne
+  jedna po redu; nove adrese se odmah probaju (nije u sertifikatu / ne odgovara – upozorenje, čuvanje
+  uz potvrdu). Statusna traka i panel pokazuju trenutnu adresu kada ih ima više.
+- Javna adresa servera je izbor firme (preporuka i dalje VPN – UPUTSTVO-SERVER §9); vodič §6a.
+

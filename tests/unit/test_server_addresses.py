@@ -1,0 +1,97 @@
+"""ADR-035: rezervne adrese servera – podešavanje i pravila prelaska (bez mreže)."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import uuid
+
+import pytest
+
+from reklamacije.core.errors import ValidationError
+from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+from reklamacije.infrastructure.remote import config as remote_config
+from reklamacije.infrastructure.remote import http
+from reklamacije.infrastructure.remote.config import ServerConfig, parse_alternates
+
+
+def test_parse_alternates():
+    primary = "https://192.168.1.50:8443"
+    text = "moj-server.duckdns.org:8443\n\nhttps://192.168.1.50:8443\nhttps://moj-server.duckdns.org:8443/, 10.0.0.5:8443"
+    assert parse_alternates(primary, text) == ["https://moj-server.duckdns.org:8443", "https://10.0.0.5:8443"]
+    assert parse_alternates(primary, "") == []
+    with pytest.raises(ValidationError):
+        parse_alternates(primary, "http://javna.adresa.rs:8443")  # samo šifrovano
+
+
+def test_old_config_without_alternates_still_loads(tmp_path):
+    paths = ensure_layout(AppPaths(tmp_path))
+    remote_config.config_file(paths).write_text(json.dumps({
+        "adresa": "https://192.168.1.50:8443", "uredjaj_id": str(uuid.uuid4()), "firma_id": str(uuid.uuid4())}))
+    cfg = remote_config.load(paths)
+    assert cfg is not None and cfg.alternates == [] and cfg.last_url is None
+    t = cfg.transport()
+    assert t.urls == ["https://192.168.1.50:8443"] and t.base_url == cfg.url
+
+
+def test_no_retry_on_other_address_after_request_was_sent(monkeypatch):
+    """Ako je zahtev poslat, a odgovor nije stigao, ne ponavlja se na drugoj adresi (dupli upis)."""
+    tried: list[str] = []
+    monkeypatch.setattr(http, "_reachable", lambda url: True)
+
+    def sent_then_timeout(req, timeout, context):  # noqa: ANN001, ARG001
+        tried.append(req.full_url)
+        raise TimeoutError
+
+    monkeypatch.setattr(http.urllib.request, "urlopen", sent_then_timeout)
+    t = http.HttpTransport("https://a.firma.rs", alternates=["https://b.firma.rs"])
+    with pytest.raises(http.ConnectionLost):
+        t.request("POST", "/api/v1/x", {"a": 1})
+    assert tried == ["https://a.firma.rs/api/v1/x"]
+
+    tried.clear()
+
+    def not_connected(req, timeout, context):  # noqa: ANN001, ARG001
+        tried.append(req.full_url)
+        if "a.firma" in req.full_url:
+            raise urllib.error.URLError(ConnectionRefusedError())
+        raise TimeoutError
+
+    monkeypatch.setattr(http.urllib.request, "urlopen", not_connected)
+    with pytest.raises(http.ConnectionLost):
+        http.HttpTransport("https://a.firma.rs", alternates=["https://b.firma.rs"]).request("GET", "/x")
+    assert tried == ["https://a.firma.rs/x", "https://b.firma.rs/x"]
+
+
+def test_unreachable_address_skipped_without_full_timeout(monkeypatch):
+    tried: list[str] = []
+    monkeypatch.setattr(http, "_reachable", lambda url: "b.firma" in url)
+
+    class Resp:
+        status = 200
+
+        def __enter__(self):  # noqa: ANN204
+            return self
+
+        def __exit__(self, *a):  # noqa: ANN002, ANN204
+            return False
+
+        def read(self) -> bytes:
+            return b'{"status": "ok"}'
+
+    def ok(req, timeout, context):  # noqa: ANN001, ARG001
+        tried.append(req.full_url)
+        return Resp()
+
+    monkeypatch.setattr(http.urllib.request, "urlopen", ok)
+    t = http.HttpTransport("https://a.firma.rs", alternates=["https://b.firma.rs"])
+    assert t.request("GET", "/z") == (200, {"status": "ok"}) and tried == ["https://b.firma.rs/z"]
+    t.set_alternates([])
+    assert t.urls == ["https://a.firma.rs"] and t.base_url == "https://a.firma.rs"
+
+
+def test_token_stays_bound_to_primary_address():
+    cfg = ServerConfig(url="https://192.168.1.50:8443", device_id=uuid.uuid4(), tenant_id=uuid.uuid4())
+    key = cfg.token_key
+    cfg.alternates, cfg.last_url = ["https://javna.rs:8443"], "https://javna.rs:8443"
+    assert cfg.token_key == key and cfg.transport().base_url == "https://javna.rs:8443"
