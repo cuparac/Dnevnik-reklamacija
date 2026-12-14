@@ -281,7 +281,7 @@ class SellersDialog(FormDialog):
                        multiline=True, width=320)
         self.finish(note=_("Posle prijave ovim nalogom program pita „Ko radi?“, a ime izabranog prodavca\n"
                            "upisuje se uz reklamaciju i istoriju. Ime bira sam prodavac, bez lozinke.\n"
-                           "Prazno – lični nalog (bez izbora prodavca)."))
+                           "Jedno ime – bira se samo, bez pitanja. Prazno – lični nalog (bez izbora prodavca)."))
 
     def submit(self) -> bool:
         self.state.users.set_sellers(self.state.user, self.user_id, self.form.get("names").splitlines())

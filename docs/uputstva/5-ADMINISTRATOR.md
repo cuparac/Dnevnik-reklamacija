@@ -39,7 +39,7 @@ kontrola“.
 
 **Nalog prodavnice** (prodavci bez svog naloga): napravite jedan nalog za prodavnicu (šablon
 „Prodavac / operater“, opseg te prodavnice), pa **Prodavci…** i upišite imena. Posle prijave program
-pita „Ko radi?“, a ime prodavca se upisuje uz reklamaciju i istoriju. Ime bira sam prodavac, bez
+pita „Ko radi?“ (sa samo jednim upisanim imenom ne pita – bira ga sam), a ime prodavca se upisuje uz reklamaciju i istoriju. Ime bira sam prodavac, bez
 lozinke – za odgovornost je sigurniji lični nalog svakog prodavca.
 
 Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.

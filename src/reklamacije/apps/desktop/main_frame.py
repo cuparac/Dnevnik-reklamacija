@@ -192,6 +192,10 @@ class MainFrame(wx.Frame):
         """„Ko radi?“ – izbor prodavca pod nalogom prodavnice (bez odjave, i pri smeni)."""
         if not self.sellers:
             return
+        if len(self.sellers) == 1:  # samo jedan prodavac – bira se sam, bez pitanja
+            run_action(self, lambda: self.state.choose_seller(self.sellers[0]))
+            self._show_seller()
+            return
         current = self.state.user.seller
         while True:
             dlg = wx.SingleChoiceDialog(self, _("Izaberite svoje ime:"), _("Ko radi?"), self.sellers)
@@ -216,7 +220,7 @@ class MainFrame(wx.Frame):
         on = bool(getattr(self, "sellers", []))
         self.seller_label.SetLabel(_(f"Prodavac: {seller}") if seller else _("Prodavac: nije izabran"))
         self.seller_label.Show(on)
-        self.seller_btn.Show(on)
+        self.seller_btn.Show(len(getattr(self, "sellers", [])) > 1)
         self.seller_label.GetParent().Layout()
 
     def _server_changed(self) -> None:

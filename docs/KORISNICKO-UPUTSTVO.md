@@ -95,7 +95,8 @@ prodavnice. U **Korisnici** dodajte radnike.
   „Prodavac / operater“, opseg te prodavnice) i u Korisnici → **Prodavci…** upiše imena prodavaca,
   jedno po redu. Posle prijave tim nalogom program pita **„Ko radi?“**; izabrano ime piše levo dole
   („Prodavac: …“), a pri smeni drugi prodavac klikne **Promeni prodavca** – bez odjave. Ime izabranog
-  prodavca upisuje se uz novu reklamaciju („Primio (prodavac)“) i uz svaku promenu u istoriji. Bez
+  prodavca upisuje se uz novu reklamaciju („Primio (prodavac)“) i uz svaku promenu u istoriji. Ako je
+  upisan samo jedan prodavac, program ga bira sam (bez pitanja i bez dugmeta „Promeni prodavca“). Bez
   izabranog prodavca takav nalog ne može da unese reklamaciju niti promeni status. Napomena: ime bira
   sam prodavac, bez lozinke – za odgovornost je sigurniji lični nalog svakog prodavca.
 - Pravilo za lozinke bira administrator: Podešavanja → „Najmanja dužina lozinke“ (1 = bilo koja

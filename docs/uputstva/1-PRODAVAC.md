@@ -9,7 +9,8 @@ poslovođa, referent ili rukovodilac.
 - Upišite korisničko ime, Enter, lozinku, Enter.
 - **Nalog prodavnice:** ako se prijavljujete zajedničkim nalogom prodavnice, program pita
   **„Ko radi?“** – izaberite **svoje** ime. Vaše ime piše levo dole („Prodavac: …“) i upisuje se uz
-  svaku reklamaciju koju primite i svaku promenu koju uradite.
+  svaku reklamaciju koju primite i svaku promenu koju uradite. Ako u prodavnici radi samo jedan
+  prodavac, program ga izabere sam, bez pitanja.
 - **Smena:** kolega koji preuzima kasu klikne **Promeni prodavca** (levo dole) i izabere svoje
   ime – odjava nije potrebna. Nikad ne radite pod tuđim imenom.
 - Program se sam zaključa posle neaktivnosti – unesite lozinku za nastavak.
