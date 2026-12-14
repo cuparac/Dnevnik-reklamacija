@@ -65,13 +65,14 @@ class ComplaintDetailDialog(wx.Dialog):
         self.subtitle = theme.muted(root, "")
         s.Add(self.subtitle, 0, wx.LEFT | wx.BOTTOM, 16)
 
-        self.actions = wx.WrapSizer(wx.HORIZONTAL)
+        self.actions = wx.WrapSizer(wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES)  # dugme u novom redu se ne razvlači
         self.btn = {
             "status": button(root, _("Promeni status…"), lambda _e: self._dialog(cd.StatusDialog)),
             "response": button(root, _("Odgovor…"), lambda _e: self._dialog(cd.ResponseDialog)),
             "reply": button(root, _("Izjašnjenje potrošača…"), lambda _e: self._dialog(cd.ConsumerReplyDialog)),
             "extend": button(root, _("Produži rok…"), lambda _e: self._dialog(cd.ExtendDialog)),
             "resolve": button(root, _("Rešeno…"), lambda _e: self._dialog(cd.ResolveDialog)),
+            "inspection": button(root, _("Pregled robe…"), lambda _e: self._dialog(cd.InspectionDialog)),
             "edit": button(root, _("Izmeni…"), lambda _e: self._dialog(cd.EditDetailsDialog)),
             "attach": button(root, _("Dodaj prilog…"), self._add_attachment),
             "documents": button(root, _("Dokumenti / štampa…"), lambda _e: self._documents()),
@@ -174,7 +175,11 @@ class ComplaintDetailDialog(wx.Dialog):
             if h.from_status == h.to_status:  # zapis bez promene statusa (npr. obrisan artikal)
                 return ["", _("(bez promene)")]
             return [status_label(h.from_status) if h.from_status else "", status_label(h.to_status)]
-        self.history.set_rows([(h, [fmt_timestamp(h.changed_at), *statuses(h), users.get(h.user_id, ""),
+        def who(h: Any) -> str:  # nalog prodavnice: i izabrani prodavac (ADR-038)
+            name = users.get(h.user_id, "")
+            seller = getattr(h, "seller_name", None)
+            return f"{name} ({seller})" if seller else name
+        self.history.set_rows([(h, [fmt_timestamp(h.changed_at), *statuses(h), who(h),
                                     h.note or ""]) for h in d["history"]])
         kinds = dict(cd.ATTACHMENT_KINDS)
         self.docs.set_rows([(doc, [doc.filename, str(kinds.get(doc.kind, doc.kind)), f"{doc.size / 1024:.0f} KB",
@@ -186,8 +191,11 @@ class ComplaintDetailDialog(wx.Dialog):
         kw = {"business_entity_id": c.business_entity_id, "store_id": c.store_id, "module": c.module}
         can_edit = self.state.can(Action.EDIT, **kw) and not final
         self.btn["status"].Enable(bool(cd.allowed_statuses(self.state, c)))
-        for key in ("response", "extend", "resolve", "edit", "attach"):
+        for key in ("response", "extend", "resolve", "edit", "attach", "inspection"):
             self.btn[key].Enable(can_edit)
+        out = c.inspection_sent_on is not None and c.inspection_returned_on is None
+        self.btn["inspection"].SetLabel(_("Vraćeno sa pregleda…") if out else _("Poslato na pregled…"))
+        self.btn["inspection"].InvalidateBestSize()
         self.btn["reply"].Show(c.module == "B2C")
         self.btn["reply"].Enable(can_edit and c.response_delivered_at is not None)
         self.btn["extend"].Enable(can_edit and c.extension_until is None)
@@ -356,16 +364,21 @@ def info_lines(c: Complaint) -> list[str]:
                   ("Isporuka", fmt_date(c.delivery_date))),
             f"Ugovoreni rokovi: odgovor {c.agreed_response_days or '–'}, rešavanje "
             f"{c.agreed_resolution_days or '–'} dana",
-            _join(("Ugovorni uslovi", c.contract_terms))])
+            _join(("Ugovorni uslovi", c.contract_terms)), _join(("Primio (prodavac)", c.seller_name))])
     else:
         req = f"{_label(REQUEST_LABELS, ConsumerRequest, c.consumer_request)} {c.consumer_request_note or ''}"
         block("PRIJEM", [
             _join(("Način prijema", _label(RECEIPT_LABELS, ReceiptMethod, c.receipt_method))),
             _join(("Dokaz kupovine", c.proof_of_purchase), ("Datum kupovine", fmt_date(c.purchase_date))),
-            _join(("Zahtev potrošača", req)), _join(("Izjava potrošača", c.consumer_statement))])
+            _join(("Zahtev potrošača", req)), _join(("Izjava potrošača", c.consumer_statement)),
+            _join(("Primio (prodavac)", c.seller_name))])
     block("NEDOSTATAK", [
         _join(("Vrsta robe", _label(CATEGORY_LABELS, GoodsCategory, c.goods_category))),
         _join(("Opis", c.defect_description)), _join(("Napomena zaposlenog", c.employee_note))])
+    if c.inspection_sent_on:
+        back = (f"vraćena {fmt_date(c.inspection_returned_on)}" if c.inspection_returned_on
+                else "još nije vraćena")
+        block("PREGLED ROBE", [f"Poslata: {c.inspection_place}, {fmt_date(c.inspection_sent_on)} – {back}"])
 
     tok = [_join(("Odluka", label(DECISION_LABELS, Decision, c.decision))),
            _join(("Odgovor poslat", fmt_date(c.response_sent_at)),

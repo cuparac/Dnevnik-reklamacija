@@ -186,13 +186,15 @@ class UsersView(wx.Panel):
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(theme.heading(self, _("Korisnici i ovlašćenja")), 0, wx.ALL, 18)
         self.list = SimpleList(self, [(_("Ime i prezime"), 200), (_("Korisničko ime"), 140), (_("Prava"), 240),
-                                      (_("Status"), 90), (_("Opseg"), 360)])
+                                      (_("Status"), 90), (_("Opseg"), 300),
+                                      (_("Prodavci"), 200)])
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
         s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Izmeni…"), self._edit),
                               (_("Prava…"), self._role), (_("Opseg…"), self._add_scope),
                               (_("Cela firma"), self._clear_scopes), (_("Nova lozinka…"), self._reset)]),
               0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
-        row = _toolbar(self, [(_("Aktiviraj / deaktiviraj"), self._toggle), (_("Obriši…"), self._delete)])
+        row = _toolbar(self, [(_("Prodavci…"), self._sellers), (_("Aktiviraj / deaktiviraj"), self._toggle),
+                              (_("Obriši…"), self._delete)])
         self.show_inactive = wx.CheckBox(self, label=_("Prikaži i neaktivne"))
         self.show_inactive.Bind(wx.EVT_CHECKBOX, lambda _e: self.refresh_all())
         row.Add(self.show_inactive, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
@@ -206,7 +208,8 @@ class UsersView(wx.Panel):
         if not self.show_inactive.GetValue():
             rows = [r for r in rows if r.active]
         self.list.set_rows([(r, [r.display_name, r.username, role_text(r.role, r.actions),
-                                 "aktivan" if r.active else "neaktivan", describe_scopes(self.state, r.scopes)])
+                                 "aktivan" if r.active else "neaktivan", describe_scopes(self.state, r.scopes),
+                                 ", ".join(r.sellers)])
                             for r in rows])
 
     def _sel(self) -> UserRow | None:
@@ -226,6 +229,15 @@ class UsersView(wx.Panel):
         if r is None:
             return
         dlg = ad.EditUserDialog(self, self.state, r)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _sellers(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None:
+            return
+        dlg = ad.SellersDialog(self, self.state, r)
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()

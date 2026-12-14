@@ -436,3 +436,63 @@ def test_year_filter_and_other_years_warning(world):
     assert svc.open_in_other_years(world.admin, world.entity, Module.B2C, None, 2026) == 1
     assert svc.open_in_other_years(world.admin, world.entity, Module.B2C, None, 2025) == 1
     assert old.complaint_id
+
+
+def test_store_account_sellers_and_inspection(world):
+    """ADR-038: nalog prodavnice – prodavac se bira, upisuje uz reklamaciju i istoriju; bez izbora nema
+    unosa. Slanje robe na pregled i povratak."""
+    from dataclasses import replace
+
+    from reklamacije.core.complaints.status import Status
+    from reklamacije.core.errors import ValidationError
+    from reklamacije.core.security.permissions import Role, Scope
+
+    users, auth, cs = world.svc["users"], world.svc["auth"], world.svc["complaints"]
+    uid = users.create_user(world.admin, "prodavnica1", "Prodavnica 1", "Probna-lozinka-2026", Role.OPERATOR)
+    users.set_scopes(world.admin, uid, [Scope(business_entity_id=world.entity, store_id=world.store_a,
+                                              module="B2C")])
+    users.set_sellers(world.admin, uid, [" Marko  Marković", "Ana Anić", "marko marković", ""])
+    row = next(u for u in users.list_users(world.admin) if u.user_id == uid)
+    assert row.sellers == ("Marko Marković", "Ana Anić")
+    ctx = auth.context(uid, world.tenant)
+    assert users.my_sellers(ctx) == ["Marko Marković", "Ana Anić"]
+    assert users.my_sellers(world.admin) == []  # lični nalog
+    with pytest.raises(ValidationError):
+        users.check_seller(ctx, "Neko Treći")
+
+    def create(c):  # noqa: ANN001, ANN202
+        return cs.create_b2c(c, B2CInput(
+            store_id=world.store_a, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
+            received_at=RECEIVED, proof_of_purchase="Račun 1", purchase_date=date(2026, 11, 20),
+            consumer_request=ConsumerRequest.OPRAVKA, defect_description="Ne radi.",
+            items=[ItemInput(name="Usisivač")]))
+
+    with pytest.raises(ValidationError, match="prodavca"):
+        create(ctx)
+    marko = replace(ctx, extra={"prodavac": users.check_seller(ctx, "Marko Marković")})
+    r = create(marko)
+    ana = replace(ctx, extra={"prodavac": "Ana Anić"})
+    cs.change_status(ana, r.complaint_id, Status.U_OBRADI)
+    # roba na pregled pa nazad
+    world.clock.advance(days=1)
+    today = world.clock().date()
+    with pytest.raises(ValidationError):
+        cs.inspection_returned(ana, r.complaint_id, today)
+    cs.send_to_inspection(ana, r.complaint_id, "Servis Elektro", today, "kutija oštećena")
+    with pytest.raises(ValidationError, match="već na pregledu"):
+        cs.send_to_inspection(ana, r.complaint_id, "Magacin", today)
+    with pytest.raises(ValidationError):
+        cs.send_to_inspection(marko, r.complaint_id, "", today)
+    cs.inspection_returned(marko, r.complaint_id, today)
+    got = cs.get(world.admin, r.complaint_id)
+    c = got["complaint"]
+    assert c.seller_name == "Marko Marković"
+    assert (c.inspection_place, c.inspection_sent_on, c.inspection_returned_on) == ("Servis Elektro", today, today)
+    hist = [(h.seller_name, h.note) for h in got["history"]]
+    assert ("Marko Marković", "") in hist and ("Ana Anić", "") in hist
+    assert ("Ana Anić", f"Roba poslata na pregled: Servis Elektro ({today:%d.%m.%Y}). kutija oštećena") in hist
+    assert any(s == "Marko Marković" and n.startswith("Roba vraćena sa pregleda") for s, n in hist)
+    # bez prodavaca – lični nalog radi kao i do sada
+    users.set_sellers(world.admin, uid, [])
+    assert users.my_sellers(ctx) == []
+    create(ctx)

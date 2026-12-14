@@ -83,7 +83,10 @@ class MainFrame(wx.Frame):
         self.user_label = wx.StaticText(self.sidebar, label="")
         logout = wx.Button(self.sidebar, label=_("Odjava"))
         logout.Bind(wx.EVT_BUTTON, lambda _e: self.relogin())
-        self.sidebar.add_footer(self.user_label, logout)
+        self.seller_label = wx.StaticText(self.sidebar, label="")
+        self.seller_btn = wx.Button(self.sidebar, label=_("Promeni prodavca"))
+        self.seller_btn.Bind(wx.EVT_BUTTON, lambda _e: self.choose_seller())
+        self.sidebar.add_footer(self.user_label, logout, (self.seller_label, self.seller_btn))
         outer.Add(self.sidebar, 0, wx.EXPAND)
 
         right = wx.BoxSizer(wx.VERTICAL)
@@ -166,6 +169,10 @@ class MainFrame(wx.Frame):
         self.sidebar.show_item("organization", st.can(Action.MANAGE_ORG))
         self.sidebar.show_item("users", st.can(Action.MANAGE_USERS))
         self.sidebar.show_item("reports", st.can_role(Action.EXPORT))
+        self.sellers: list[str] = run_action(self, lambda: st.users.my_sellers(st.user)) or []
+        self._show_seller()
+        if self.sellers:
+            self.choose_seller(first=True)
         self.reload_selection()
         start = "dashboard"
         if not self.entities and st.can(Action.MANAGE_ORG):
@@ -179,6 +186,38 @@ class MainFrame(wx.Frame):
                 self.background = BackgroundSync(self, self.state, self._server_changed)
             self.background.start()
         self.update_status()
+
+    # ---------------------------------------------------------------- nalog prodavnice (ADR-038)
+    def choose_seller(self, first: bool = False) -> None:
+        """„Ko radi?“ – izbor prodavca pod nalogom prodavnice (bez odjave, i pri smeni)."""
+        if not self.sellers:
+            return
+        current = self.state.user.seller
+        while True:
+            dlg = wx.SingleChoiceDialog(self, _("Izaberite svoje ime:"), _("Ko radi?"), self.sellers)
+            if current in self.sellers:
+                dlg.SetSelection(self.sellers.index(current))
+            ok = dlg.ShowModal() == wx.ID_OK
+            name = self.sellers[dlg.GetSelection()] if ok else None
+            dlg.Destroy()
+            if name is not None:
+                picked = name
+                if run_action(self, lambda: self.state.choose_seller(picked) or True):
+                    break
+                continue
+            if not first or current:
+                break
+            show_info(self, _("Pod ovim nalogom radi više prodavaca – izaberite svoje ime da bi se znalo ko je "
+                              "primio reklamaciju."))
+        self._show_seller()
+
+    def _show_seller(self) -> None:
+        seller = self.state.user.seller if self.state.ctx is not None else None
+        on = bool(getattr(self, "sellers", []))
+        self.seller_label.SetLabel(_(f"Prodavac: {seller}") if seller else _("Prodavac: nije izabran"))
+        self.seller_label.Show(on)
+        self.seller_btn.Show(on)
+        self.seller_label.GetParent().Layout()
 
     def _server_changed(self) -> None:
         """Promena veze ili kraj sinhronizacije (poziva se u glavnoj niti)."""

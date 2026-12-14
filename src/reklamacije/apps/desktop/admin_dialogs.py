@@ -271,6 +271,23 @@ class EditUserDialog(FormDialog):
         return True
 
 
+class SellersDialog(FormDialog):
+    """Nalog prodavnice (ADR-038): prodavci koji rade pod jednim nalogom i biraju svoje ime."""
+
+    def __init__(self, parent: wx.Window, state: AppState, row: UserRow) -> None:
+        super().__init__(parent, _(f"Prodavci – {row.display_name}"), cols=1)
+        self.state, self.user_id = state, row.user_id
+        self.form.text("names", _("Ime i prezime prodavca (jedno po redu)"), "\n".join(row.sellers),
+                       multiline=True, width=320)
+        self.finish(note=_("Posle prijave ovim nalogom program pita „Ko radi?“, a ime izabranog prodavca\n"
+                           "upisuje se uz reklamaciju i istoriju. Ime bira sam prodavac, bez lozinke.\n"
+                           "Prazno – lični nalog (bez izbora prodavca)."))
+
+    def submit(self) -> bool:
+        self.state.users.set_sellers(self.state.user, self.user_id, self.form.get("names").splitlines())
+        return True
+
+
 class RightsDialog(FormDialog):
     """Izmena šablona i pojedinačnih prava postojećeg korisnika."""
 

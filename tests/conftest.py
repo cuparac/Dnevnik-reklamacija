@@ -204,13 +204,14 @@ def _remote_services(store, clock, local: dict, signed_in) -> dict:
     tokens: dict[tuple, str] = {}
 
     def token_for(ctx) -> str:
-        key = (ctx.user_id, ctx.tenant_id)
+        key = (ctx.user_id, ctx.tenant_id, ctx.seller)  # prodavac (ADR-038) važi za prijavu
         if key not in tokens:
             tokens[key] = secrets.token_urlsafe(32)
             with store.session() as s, s.begin():
                 s.add(ApiSession(token_hash=hashlib.sha256(tokens[key].encode()).hexdigest(),
                                  user_id=ctx.user_id, tenant_id=ctx.tenant_id, device_id=None,
-                                 created_at=clock(), expires_at=datetime(2100, 1, 1, tzinfo=UTC)))
+                                 created_at=clock(), expires_at=datetime(2100, 1, 1, tzinfo=UTC),
+                                 seller_name=ctx.seller))
         return tokens[key]
 
     def transport(path, body, token):

@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import exists, select, update
@@ -268,8 +268,17 @@ class ServerAccessService(ServiceBase):
             if d is not None:
                 d.last_seen_at = now
             sess.last_used_at = now
-            user_id, tenant_id = sess.user_id, sess.tenant_id
-        return AuthService(self.store, self.clock).context(user_id, tenant_id)
+            user_id, tenant_id, seller = sess.user_id, sess.tenant_id, sess.seller_name
+        ctx = AuthService(self.store, self.clock).context(user_id, tenant_id)
+        return replace(ctx, extra={"prodavac": seller}) if seller else ctx
+
+    def set_seller(self, token: str, name: str) -> None:
+        """Izabrani prodavac za ovu prijavu (ADR-038); ime je već provereno sa spiska naloga."""
+        with self.store.session() as s, s.begin():
+            sess = s.scalar(select(ApiSession).where(ApiSession.token_hash == _hash(token)))
+            if sess is None or sess.revoked_at is not None:
+                raise SessionExpired("Prijava je istekla ili je opozvana. Prijavite se ponovo.")
+            sess.seller_name = name or None
 
     def logout(self, token: str) -> None:
         with self.store.session() as s, s.begin():

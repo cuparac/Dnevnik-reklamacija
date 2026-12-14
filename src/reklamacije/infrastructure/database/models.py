@@ -103,6 +103,8 @@ class TenantUser(SyncMixin, Base):
     # pojedinačna prava, npr. „create,edit,export“; NULL = prava šablona (ADR-032)
     permissions: Mapped[str | None] = mapped_column(String(200), nullable=True, default=None)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # nalog prodavnice (ADR-038): imena prodavaca koji rade pod ovim nalogom, jedno po redu; NULL = lični nalog
+    sellers: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_tenant_user"),
                       UniqueConstraint("tenant_id", "id", name="uq_tenant_users_tid"))
 
@@ -293,6 +295,11 @@ class Complaint(SyncMixin, Base):
     consumer_request: Mapped[str | None] = mapped_column(String(20))
     consumer_request_note: Mapped[str] = mapped_column(Text, default="")
     employee_note: Mapped[str] = mapped_column(Text, default="")
+    seller_name: Mapped[str | None] = mapped_column(String(200))  # prodavac koji je primio (nalog prodavnice)
+    # roba poslata na pregled (servis / magacin) – ADR-038
+    inspection_place: Mapped[str | None] = mapped_column(String(200))
+    inspection_sent_on: Mapped[date | None] = mapped_column(Date)
+    inspection_returned_on: Mapped[date | None] = mapped_column(Date)
     # snimci podataka u trenutku prijema (istorija se ne menja izmenom šifarnika)
     entity_snapshot: Mapped[dict[str, Any]] = mapped_column(default=dict)
     store_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON)
@@ -371,6 +378,7 @@ class ComplaintStatusHistory(Base):
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str] = mapped_column(Text, default="")
+    seller_name: Mapped[str | None] = mapped_column(String(200))  # izabrani prodavac (nalog prodavnice)
     __table_args__ = (tenant_fk("complaint_id", "complaints", "fk_hist_complaint"),
                       Index("ix_hist_complaint", "complaint_id"))
 

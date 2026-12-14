@@ -69,4 +69,5 @@ class ApiSession(ServerBase):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seller_name: Mapped[str | None] = mapped_column(String(200))  # izabrani prodavac (ADR-038)
     __table_args__ = (Index("ix_api_sessions_user", "user_id"), Index("ix_api_sessions_device", "device_id"))

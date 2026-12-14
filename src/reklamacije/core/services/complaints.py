@@ -27,7 +27,7 @@ from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
-    ComplaintStatusHistory, Customer, Store, User,
+    ComplaintStatusHistory, Customer, Store, TenantUser, User,
 )
 
 MAX_ATTACHMENT = 50 * 1024 * 1024
@@ -270,8 +270,11 @@ class ComplaintService(ServiceBase):
                                 quantity=it.quantity, price=it.price, purchase_price=it.purchase_price,
                                 defect_description=it.defect_description, created_by=ctx.user_id))
         self._add_docs(s, c, blobs, ctx.user_id)
+        self._require_seller(s, ctx)
+        c.seller_name = ctx.seller
         s.add(ComplaintStatusHistory(tenant_id=tid, complaint_id=c.id, from_status=None,
-                                     to_status=c.status, user_id=ctx.user_id, changed_at=self.clock()))
+                                     to_status=c.status, user_id=ctx.user_id, changed_at=self.clock(),
+                                     seller_name=ctx.seller))
         s.flush()
         warnings.extend(deadlines.recompute(s, c, self.clock().date()))
         audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="reklamacija.kreirana",
@@ -393,17 +396,73 @@ class ComplaintService(ServiceBase):
             ensure_transition(old, new)
             if new is Status.STORNIRANA and not note.strip():
                 raise ValidationError("Za storniranje je obavezno obrazloženje.")
+            self._require_seller(s, ctx)
             self._bump(c, ctx, expected_version)
             c.status = new
             if new in DECISIONS:
                 c.decision = new
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=old,
-                                         to_status=new, user_id=ctx.user_id, note=note,
+                                         to_status=new, user_id=ctx.user_id, note=note, seller_name=ctx.seller,
                                          changed_at=self.clock()))
             deadlines.recompute(s, c, self.clock().date())
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action="reklamacija.status", object_type="complaint", object_id=c.id,
                          details={"staro": old.value, "novo": new.value})
+
+    def send_to_inspection(self, ctx: AuthContext, complaint_id: uuid.UUID, place: str, sent_on: date,
+                           note: str = "") -> None:
+        """Roba poslata na pregled – servis ili magacin (ADR-038); beleži se i u istoriji."""
+        place = place.strip()
+        if not place:
+            raise ValidationError("Upišite kuda je roba poslata (npr. „Servis Elektro“ ili „Magacin“).")
+        if sent_on > self.clock().date():
+            raise ValidationError("Datum slanja ne može biti u budućnosti.")
+
+        def apply(s: Session, c: Complaint) -> None:
+            if c.inspection_sent_on is not None and c.inspection_returned_on is None:
+                raise ValidationError("Roba je već na pregledu – prvo upišite da je vraćena.")
+            if sent_on < c.received_at.date():
+                raise ValidationError("Roba ne može biti poslata pre prijema reklamacije.")
+            c.inspection_place, c.inspection_sent_on, c.inspection_returned_on = place[:200], sent_on, None
+            text_ = f"Roba poslata na pregled: {place} ({sent_on:%d.%m.%Y})" + (f". {note.strip()}" if note.strip() else "")
+            self._note(s, ctx, c, text_)
+
+        self._event(ctx, complaint_id, "pregled_poslato", apply)
+
+    def inspection_returned(self, ctx: AuthContext, complaint_id: uuid.UUID, returned_on: date,
+                            note: str = "") -> None:
+        if returned_on > self.clock().date():
+            raise ValidationError("Datum povratka ne može biti u budućnosti.")
+
+        def apply(s: Session, c: Complaint) -> None:
+            if c.inspection_sent_on is None or c.inspection_returned_on is not None:
+                raise ValidationError("Roba nije na pregledu.")
+            if returned_on < c.inspection_sent_on:
+                raise ValidationError("Datum povratka je pre datuma slanja.")
+            c.inspection_returned_on = returned_on
+            text_ = (f"Roba vraćena sa pregleda: {c.inspection_place} ({returned_on:%d.%m.%Y})"
+                     + (f". {note.strip()}" if note.strip() else ""))
+            self._note(s, ctx, c, text_)
+
+        self._event(ctx, complaint_id, "pregled_vraceno", apply)
+
+    @staticmethod
+    def _require_seller(s: Session, ctx: AuthContext) -> None:
+        """Nalog prodavnice (ADR-038): bez izabranog prodavca nema unosa ni promene statusa."""
+        if ctx.seller:
+            return
+        from reklamacije.core.services.users import parse_sellers
+
+        raw = s.scalar(select(TenantUser.sellers).where(TenantUser.tenant_id == ctx.tenant_id,
+                                                        TenantUser.user_id == ctx.user_id))
+        if parse_sellers(raw):
+            raise ValidationError("Izaberite prodavca koji radi (dugme „Promeni prodavca“ levo dole).")
+
+    def _note(self, s: Session, ctx: AuthContext, c: Complaint, text_: str) -> None:
+        self._require_seller(s, ctx)
+        s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
+                                     to_status=c.status, user_id=ctx.user_id, changed_at=self.clock(),
+                                     note=text_[:2000], seller_name=ctx.seller))
 
     def record_receipt_confirmation(self, ctx: AuthContext, complaint_id: uuid.UUID, at: datetime) -> None:
         self._event(ctx, complaint_id, "potvrda_prijema", lambda s, c: setattr(c, "receipt_confirmation_at", at))
@@ -741,7 +800,7 @@ class ComplaintService(ServiceBase):
             row.deleted_at, row.updated_by, row.version = now, ctx.user_id, row.version + 1
             self._bump(c, ctx, expected_version)
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
-                                         to_status=c.status, user_id=ctx.user_id, changed_at=now,
+                                         to_status=c.status, user_id=ctx.user_id, changed_at=now, seller_name=ctx.seller,
                                          note=f"{DELETED_NOTE}{_describe(row)}. {REASON_MARK}{reason}"[:2000]))
             audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.obrisan",
                          object_type="complaint_item", object_id=row.id,
@@ -782,7 +841,7 @@ class ComplaintService(ServiceBase):
             row.deleted_at, row.updated_by, row.version = None, ctx.user_id, row.version + 1
             self._bump(c, ctx, expected_version)
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=c.status,
-                                         to_status=c.status, user_id=ctx.user_id, changed_at=now,
+                                         to_status=c.status, user_id=ctx.user_id, changed_at=now, seller_name=ctx.seller,
                                          note=f"Vraćen obrisan artikal: {_describe(row)}."[:2000]))
             audit.record(s, now, user_id=ctx.user_id, tenant_id=c.tenant_id, action="artikal.vracen",
                          object_type="complaint_item", object_id=row.id, details={"reklamacija": str(c.id)})

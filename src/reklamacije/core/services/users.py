@@ -27,6 +27,7 @@ class UserRow:
     active: bool
     scopes: tuple[Scope, ...]
     actions: frozenset[Action] | None = None  # pojedinačna prava; None = prava šablona
+    sellers: tuple[str, ...] = ()  # nalog prodavnice: imena prodavaca (ADR-038)
 
     @property
     def allowed(self) -> frozenset[Action]:
@@ -47,6 +48,26 @@ def normalize_actions(role: Role, actions: frozenset[Action] | None) -> frozense
 
 USED_ACCOUNT = ("Korisnik se već prijavljivao i ima zapise u istoriji i dnevniku – ne može se obrisati. "
                 "Deaktivirajte ga (neaktivni se ne prikazuju na spisku).")
+
+
+MAX_SELLERS = 50
+
+
+def parse_sellers(raw: str | None) -> tuple[str, ...]:
+    return tuple(x for x in (raw or "").split("\n") if x.strip())
+
+
+def normalize_sellers(names: list[str]) -> list[str]:
+    out: list[str] = []
+    for n in names:
+        n = " ".join(n.split())
+        if n and n.lower() not in {x.lower() for x in out}:
+            if len(n) > 200:
+                raise ValidationError("Ime prodavca je predugačko (najviše 200 znakova).")
+            out.append(n)
+    if len(out) > MAX_SELLERS:
+        raise ValidationError(f"Najviše {MAX_SELLERS} prodavaca po nalogu.")
+    return out
 
 
 class UserService(ServiceBase):
@@ -175,6 +196,33 @@ class UserService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="korisnik.obrisan",
                          object_type="user", object_id=user_id)
 
+    def set_sellers(self, ctx: AuthContext, user_id: uuid.UUID, names: list[str]) -> None:
+        """Nalog prodavnice (ADR-038): prodavci koji rade pod ovim nalogom; prazno = lični nalog.
+        Uklonjeno ime ostaje u već upisanim reklamacijama i istoriji (snimak imena)."""
+        tid = self._admin(ctx)
+        clean = normalize_sellers(names)
+        with self.store.session() as s, s.begin():
+            tu = self._membership(s, tid, user_id)
+            tu.sellers, tu.updated_by = ("\n".join(clean) or None), ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="korisnik.prodavci",
+                         object_type="user", object_id=user_id, details={"broj_prodavaca": len(clean)})
+
+    def my_sellers(self, ctx: AuthContext) -> list[str]:
+        """Prodavci naloga prijavljenog korisnika (prazno – lični nalog)."""
+        if ctx.tenant_id is None:
+            return []
+        with self.store.session() as s:
+            raw = s.scalar(select(TenantUser.sellers).where(TenantUser.tenant_id == ctx.tenant_id,
+                                                            TenantUser.user_id == ctx.user_id))
+        return list(parse_sellers(raw))
+
+    def check_seller(self, ctx: AuthContext, name: str) -> str:
+        """Prodavac mora biti sa spiska naloga (bira se posle prijave i pri smeni)."""
+        name = name.strip()
+        if name not in self.my_sellers(ctx):
+            raise ValidationError("Izaberite prodavca sa spiska ovog naloga.")
+        return name
+
     def list_users(self, ctx: AuthContext) -> list[UserRow]:
         tid = self._admin(ctx)
         with self.store.session() as s:
@@ -186,7 +234,8 @@ class UserService(ServiceBase):
                     select(UserPermission).where(UserPermission.tenant_user_id == tu.id,
                                                  UserPermission.deleted_at.is_(None))))
                 out.append(UserRow(u.id, u.username, u.display_name, Role(tu.role_code),
-                                   tu.is_active and u.is_active, scopes, parse_actions(tu.permissions)))
+                                   tu.is_active and u.is_active, scopes, parse_actions(tu.permissions),
+                                   parse_sellers(tu.sellers)))
             return out
 
     def reset_password(self, ctx: AuthContext, user_id: uuid.UUID, new_password: str) -> None:

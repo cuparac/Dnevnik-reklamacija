@@ -34,6 +34,7 @@ from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.platform import PlatformService
 from reklamacije.core.services.settings import SettingsService
+from reklamacije.core.services.users import UserService
 from reklamacije.core.services.server_access import DeviceInfo, ServerAccessService
 from reklamacije.core.services.server_migration import ServerMigrationService
 from reklamacije.infrastructure.server_db.store import PostgresStore
@@ -162,6 +163,10 @@ class Uredjaj(BaseModel):
 
     def info(self) -> DeviceInfo:
         return DeviceInfo(self.naziv, self.os, self.verzija)
+
+
+class ProdavacZahtev(BaseModel):
+    ime: str = Field(default="", max_length=200)
 
 
 class PrijavaZahtev(BaseModel):
@@ -507,6 +512,18 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             with request_context(ctx.tenant_id, ctx.user_id):
                 result = fn(ctx, *args, **kwargs) if takes_ctx else fn(*args, **kwargs)
             return {"rezultat": codec.encode(result)}
+
+        @app.post(f"{API}/prodavac")
+        def prodavac(z: ProdavacZahtev, token: Annotated[str, Depends(token_of)],
+                     ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+            """Nalog prodavnice (ADR-038): prodavac koji radi – važi za ovu prijavu, server ga upisuje uz
+            reklamacije i istoriju. Ime mora biti sa spiska naloga; prazno – bez prodavca."""
+            name = ""
+            if z.ime.strip():
+                with request_context(ctx.tenant_id, ctx.user_id):
+                    name = UserService(data, clock).check_seller(ctx, z.ime)
+            access.set_seller(token, name)
+            return {"ok": True}
 
         @app.get(f"{API}/ja/kontekst")
         def kontekst(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:

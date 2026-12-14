@@ -71,9 +71,16 @@ class Sidebar(wx.Panel):
         self.sizer.Add(logo, 0, wx.ALL, 18)
         self.SetSizer(self.sizer)
 
-    def add_footer(self, text_label: wx.StaticText, action: wx.Button) -> None:
-        """Dno navigacije: prijavljeni korisnik i odjava."""
+    def add_footer(self, text_label: wx.StaticText, action: wx.Button,
+                   extra: tuple[wx.StaticText, wx.Button] | None = None) -> None:
+        """Dno navigacije: (izabrani prodavac i promena – ADR-038), prijavljeni korisnik i odjava."""
         self.sizer.AddStretchSpacer()
+        if extra is not None:
+            label, button_ = extra
+            label.SetForegroundColour(theme.colour(theme.SIDEBAR_TEXT))
+            label.SetFont(theme.font(11, bold=True))
+            self.sizer.Add(label, 0, wx.LEFT | wx.RIGHT, 18)
+            self.sizer.Add(button_, 0, wx.LEFT | wx.TOP | wx.BOTTOM, 14)
         text_label.SetForegroundColour(theme.colour(theme.SIDEBAR_TEXT))
         self.sizer.Add(text_label, 0, wx.LEFT | wx.RIGHT, 18)
         self.sizer.Add(action, 0, wx.ALL, 14)

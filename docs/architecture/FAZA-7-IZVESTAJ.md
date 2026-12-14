@@ -644,3 +644,22 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Provereno: testovi lokalno 312, `--pg` 290, `--api` 290, CI-način 251; RLS test (druga firma,
   vlasnik, prijavljivan korisnik – 0 redova); sinhronizacija posle ponovne upotrebe imena (pada bez
   ispravke); pyright 0; `--gui-smoke`. Izgled ekrana „Korisnici“ nije pogledan ručno.
+
+## Zahtevi iz probe 14.12.2026 (ADR-038) – deo 2: nalog prodavnice i pregled robe
+
+- **Nalog prodavnice:** `tenant_users.sellers` (imena, jedno po redu). Posle prijave „Ko radi?“; levo
+  dole „Prodavac: …“ i „Promeni prodavca“. Izabrani prodavac je u `AuthContext.extra["prodavac"]`;
+  na serveru se pamti uz prijavu (`api_sessions.seller_name`, `POST /api/v1/prodavac` – ime mora biti
+  sa spiska naloga), pa ga server dodaje u prava svakog zahteva; posle ponovne prijave program ga sam
+  ponovo šalje. Upisuje se u `complaints.seller_name` i `complaint_status_history.seller_name`. Nalog sa
+  prodavcima bez izabranog prodavca ne unosi reklamaciju i ne menja status.
+- **Pregled robe:** `send_to_inspection` / `inspection_returned` (kuda, datumi, napomena; upis u
+  istoriju); dugme „Poslato na pregled…“ / „Vraćeno sa pregleda…“; blok „Pregled robe“ na kartici Podaci.
+- Migracije: lokalna **0006**, serverska **s0008** (kolone se dodaju bez ponovnog pravljenja tabela –
+  okidači istorije ostaju). Format izvoza: nove kolone (IZVOZ-FORMAT).
+- Usput: dugmad u prozoru reklamacije se u novom redu više ne razvlače preko cele širine.
+- Provereno: testovi lokalno 314, `--pg` 292, `--api` 292, CI-način 252; test sa pravim serverom (izbor
+  prodavca, pogrešno ime odbijeno, prodavac ostaje posle ponovne prijave, upis uz reklamaciju); pyright 0
+  (macOS, Windows, Linux); `--gui-smoke`; snimci ekrana na macOS-u (Korisnici sa kolonom Prodavci,
+  „Prodavci“, „Ko radi?“, prodavac levo dole, Podaci reklamacije, „Vraćeno sa pregleda“). Windows – nije
+  probano.

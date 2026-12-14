@@ -90,6 +90,14 @@ prodavnice. U **Korisnici** dodajte radnike.
   korisničko ime važi od sledeće prijave). **Obriši…** briše samo korisnika koji se **nikad nije
   prijavio** (npr. napravljen greškom). Ko je već radio ostaje u istoriji reklamacija i dnevniku – njega
   **deaktivirajte**; neaktivni se ne prikazuju na spisku (štiklirajte „Prikaži i neaktivne“).
+- **Nalog prodavnice (više prodavaca, jedna prijava):** za prodavce kojima je lakše da ne pamte
+  svoj nalog, administrator napravi jedan nalog za prodavnicu (npr. „Prodavnica Centar“, šablon
+  „Prodavac / operater“, opseg te prodavnice) i u Korisnici → **Prodavci…** upiše imena prodavaca,
+  jedno po redu. Posle prijave tim nalogom program pita **„Ko radi?“**; izabrano ime piše levo dole
+  („Prodavac: …“), a pri smeni drugi prodavac klikne **Promeni prodavca** – bez odjave. Ime izabranog
+  prodavca upisuje se uz novu reklamaciju („Primio (prodavac)“) i uz svaku promenu u istoriji. Bez
+  izabranog prodavca takav nalog ne može da unese reklamaciju niti promeni status. Napomena: ime bira
+  sam prodavac, bez lozinke – za odgovornost je sigurniji lični nalog svakog prodavca.
 - Pravilo za lozinke bira administrator: Podešavanja → „Najmanja dužina lozinke“ (1 = bilo koja
   lozinka). Važi za nove lozinke i promene lozinki.
 - Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku
@@ -169,6 +177,11 @@ i program to jasno kaže.
   čitaju). Uspravna fotografija ostaje uspravna; podaci o telefonu i GPS lokaciji se ne čuvaju. PNG,
   PDF i ostali fajlovi se ne menjaju. Administrator menja ili isključuje smanjivanje: Podešavanja →
   Opšte → „Smanjivanje fotografija“ (0 = bez smanjivanja; tada se čuva original).
+- **Poslato na pregled…** – roba je poslata u servis ili magacin: kuda, datum slanja i napomena. Dok je
+  roba na pregledu, isto dugme se zove **Vraćeno sa pregleda…** (datum povratka). Oba upisa se vide na
+  kartici **Podaci** („Pregled robe“) i u **Istoriji**.
+- **Zatvaranje:** odbijena reklamacija se zatvara kada kupac preuzme robu (**Promeni status…** →
+  **Zatvorena**); realizovana takođe. Zatvorene su na kontrolnoj tabli među **Završenim**.
 - **Dokumenti / štampa…** – vidi odeljak 6.
 
 ### Obaveštenja

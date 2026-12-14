@@ -34,7 +34,7 @@ READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
                 "suggest_products"},
     "org": {"document_style", "get_business_entity", "get_logo", "get_store", "list_business_entities",
             "list_stores", "sequence_of"},
-    "users": {"list_users"},
+    "users": {"list_users", "my_sellers", "check_seller"},
     "settings": {"get_int", "get_text", "legal_rules", "list_holidays", "notifications"},
     "documents": {"kinds", "prepare", "preview_style", "render", "with_name"},
     "reports": {"build", "document", "excel_report", "kinds"},

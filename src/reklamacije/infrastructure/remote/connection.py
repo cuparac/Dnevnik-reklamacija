@@ -47,6 +47,7 @@ class ServerConnection:
     def __init__(self, transport: HttpTransport) -> None:
         self.transport = transport
         self.token: str | None = None
+        self.seller = ""
         self.services = {name: RemoteService(name, transport, self._token_for, self._current_token)
                          for name in SERVICES}
 
@@ -131,6 +132,14 @@ class ServerConnection:
         r = self._call("POST", "/prijava", {"korisnicko_ime": username, "lozinka": password,
                                             "token_uredjaja": device_token}, auth=False)
         self.token = r["token"]
+        if self.seller:  # nova prijava (npr. posle isteka) – isti prodavac radi dalje
+            self._call("POST", "/prodavac", {"ime": self.seller})
+        return self.context()
+
+    def choose_seller(self, name: str) -> AuthContext:
+        """Nalog prodavnice (ADR-038): prodavac koji radi; vraća prava sa izabranim prodavcem."""
+        self._call("POST", "/prodavac", {"ime": name})
+        self.seller = name
         return self.context()
 
     def context(self) -> AuthContext:

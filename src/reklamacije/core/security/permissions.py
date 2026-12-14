@@ -152,6 +152,11 @@ class AuthContext:
         return effective_actions(self.role, self.actions)
 
     @property
+    def seller(self) -> str | None:
+        """Izabrani prodavac pod nalogom prodavnice (ADR-038) – upisuje se uz reklamaciju i istoriju."""
+        return self.extra.get("prodavac") or None
+
+    @property
     def is_full_admin(self) -> bool:
         """Administrator firme bez ograničenja opsega (kopije, izvoz i uvoz cele firme)."""
         return self.role is Role.TENANT_ADMIN and not self.scopes

@@ -250,6 +250,30 @@ def test_deleted_user_name_reused_syncs(live, tmp_path):
             if u.username == "prodavac"] == [("prodavac", "Prodavac Novi")]
 
 
+def test_store_account_seller_through_server(live, tmp_path):
+    """ADR-038: prodavac se bira na serveru (za prijavu), ime mora biti sa spiska; posle ponovne prijave
+    isti prodavac radi dalje; server ga upisuje uz reklamaciju."""
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    code = a.conn.create_device_code()
+    reg = ServerConnection(HttpTransport(live.url)).register_device(code, "Kasa")
+    uid = a.users.create_user(a.ctx, "kasa1", "Prodavnica Centar", PASSWORD, Role.OPERATOR)
+    a.users.set_sellers(a.ctx, uid, ["Marko Marković", "Ana Anić"])
+    b = computer(live.url, tmp_path, reg.device_token, "kasa1")
+    assert b.users.my_sellers(b.ctx) == ["Marko Marković", "Ana Anić"]
+    with pytest.raises(ValidationError, match="prodavca"):
+        b2c(b, store)
+    with pytest.raises(ValidationError):
+        b.conn.choose_seller("Neko Treći")
+    ctx = b.conn.choose_seller("Ana Anić")
+    assert ctx.seller == "Ana Anić"
+    b.mode.ctx = b.conn.login("kasa1", PASSWORD, reg.device_token)  # npr. otključavanje posle isteka
+    assert b.mode.ctx.seller == "Ana Anić"
+    r = b2c(b, store)
+    assert a.complaints.get(a.ctx, r.complaint_id)["complaint"].seller_name == "Ana Anić"
+
+
 def test_individual_rights_apply_through_server(live, tmp_path):
     """ADR-032: pojedinačna prava koja administrator podesi važe na drugom računaru (proverava server)."""
     from reklamacije.core.security.permissions import Action

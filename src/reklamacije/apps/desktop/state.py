@@ -118,6 +118,21 @@ class AppState:
         self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=minutes))
         self.selection = Selection()
 
+    def choose_seller(self, name: str) -> None:
+        """Nalog prodavnice (ADR-038): prodavac koji radi; upisuje se uz reklamacije i istoriju.
+        U serverskom režimu ga pamti server (za ovu prijavu)."""
+        from dataclasses import replace
+
+        ctx = self.user
+        if self.server is not None:
+            new = self.server.connection.choose_seller(name)
+            self.server.ctx = new
+        else:
+            new = replace(ctx, extra={"prodavac": self.users.check_seller(ctx, name)})
+        self.ctx = new
+        if self.session is not None:
+            self.session.ctx = new
+
     @property
     def authenticator(self) -> AuthService | ServerAuth:
         """Provera lozinke za otključavanje ekrana."""

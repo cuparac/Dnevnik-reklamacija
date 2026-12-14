@@ -40,6 +40,11 @@ blobs/<uuid>              prilozi i logotipi, nešifrovani sadržaj (originalni 
 `"create,edit,export"`; `null` ili bez kolone (stariji izvoz) = prava šablona iz `role_code`. Izvoz
 iz novije verzije (nova kolona, novi šabloni) ne uvozi se u stariju verziju programa.
 
+Od 14.12.2026 (ADR-038): `tenant_users.sellers` (imena prodavaca naloga prodavnice, jedno po redu;
+`null` = lični nalog), `complaints.seller_name`, `complaints.inspection_place`,
+`complaints.inspection_sent_on`, `complaints.inspection_returned_on` i
+`complaint_status_history.seller_name`. Stariji izvoz (bez ovih kolona) uvozi se kao i do sada.
+
 Nisu deo izvoza: globalna podešavanja računara, zakonska pravila i praznici (zajednički za
 sve firme), licence, uređaji, stanje sinhronizacije i obaveštenja (računaju se ponovo).
 

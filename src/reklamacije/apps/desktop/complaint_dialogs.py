@@ -15,7 +15,7 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    CATEGORY_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_decimal, fmt_money, fmt_quantity,
+    CATEGORY_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity,
     parse_date, parse_datetime, parse_decimal, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
@@ -541,6 +541,35 @@ class ExtendDialog(FormDialog):
         assert new_due is not None and consent is not None
         self.state.complaints.extend_deadline(self.state.user, self.c.id, new_due=new_due,
                                               reason=f.get("reason"), consent_on=consent)
+        return True
+
+
+class InspectionDialog(FormDialog):
+    """Roba na pregledu (ADR-038): slanje u servis/magacin, odnosno povratak sa pregleda."""
+
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        self.back = c.inspection_sent_on is not None and c.inspection_returned_on is None
+        super().__init__(parent, _("Povratak robe sa pregleda") if self.back else _("Slanje robe na pregled"),
+                         cols=1)
+        self.state, self.c = state, c
+        if self.back:
+            self.form.date("on", _("Datum povratka"), _today(state), required=True)
+        else:
+            self.form.text("place", _("Kuda je poslata"), hint=_("npr. Servis Elektro, Magacin"), width=320,
+                           required=True)
+            self.form.date("on", _("Datum slanja"), _today(state), required=True)
+        self.form.text("note", _("Napomena"), multiline=True, width=320)
+        self.finish(note=_(f"Na pregledu od {fmt_date(c.inspection_sent_on)}: {c.inspection_place}.")
+                    if self.back else _("Upisuje se u istoriju reklamacije."))
+
+    def submit(self) -> bool:
+        f = self.form
+        on = parse_date(f.get("on"), _("Datum"))
+        assert on is not None
+        if self.back:
+            self.state.complaints.inspection_returned(self.state.user, self.c.id, on, f.get("note"))
+        else:
+            self.state.complaints.send_to_inspection(self.state.user, self.c.id, f.get("place"), on, f.get("note"))
         return True
 
 
