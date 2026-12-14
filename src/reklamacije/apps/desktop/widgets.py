@@ -508,6 +508,18 @@ class SimpleList(wx.ListCtrl):
         i = self.GetFirstSelected()
         return self.data[i] if 0 <= i < len(self.data) else None
 
+    def fit_rows(self, max_rows: int = 6) -> None:
+        """Visina po broju redova (zaglavlje + redovi, najviše ``max_rows``; dalje se lista pomera);
+        prazna lista se ne prikazuje."""
+        n = self.GetItemCount()
+        self.Show(n > 0)
+        if n == 0:
+            return
+        rect = self.GetItemRect(0)
+        row = rect.height or self.GetCharHeight() + 8
+        header = rect.y if rect.y > 0 else row + 6
+        self.SetMinSize(wx.Size(-1, header + min(n, max_rows) * row + 6))
+
 
 def button(parent: wx.Window, label: str, handler: Callable[[wx.CommandEvent], None],
            primary: bool = False) -> wx.Button:

@@ -179,7 +179,6 @@ class _ItemsAndFiles:
         self.sizer.Add(theme.heading(parent, _("Artikli"), 13), 0, wx.TOP | wx.BOTTOM, 6)
         self.item_list = SimpleList(parent, [(_("Naziv"), 220), (_("Šifra"), 90), (_("Serijski broj"), 110),
                                              (_("Količina"), 70), (_("Cena"), 110)])
-        self.item_list.SetMinSize(wx.Size(-1, 110))
         self.sizer.Add(self.item_list, 0, wx.EXPAND)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(button(parent, _("Dodaj artikal…"), self._add_item), 0, wx.RIGHT, 6)
@@ -189,7 +188,6 @@ class _ItemsAndFiles:
         self.sizer.Add(row, 0, wx.TOP, 6)
         self.sizer.Add(theme.heading(parent, _("Fotografije i dokumentacija"), 13), 0, wx.TOP | wx.BOTTOM, 6)
         self.file_list = SimpleList(parent, [(_("Fajl"), 260), (_("Vrsta"), 160), (_("Veličina"), 90)])
-        self.file_list.SetMinSize(wx.Size(-1, 90))
         self.sizer.Add(self.file_list, 0, wx.EXPAND)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(button(parent, _("Dodaj fajlove…"), self._add_files), 0, wx.RIGHT, 6)
@@ -202,6 +200,10 @@ class _ItemsAndFiles:
         kinds = dict(ATTACHMENT_KINDS)
         self.file_list.set_rows([(a, [a.filename, kinds.get(a.kind, a.kind), f"{len(a.data) / 1024:.0f} KB"])
                                  for a in self.files])
+        # liste rastu sa dodavanjem (prazne se ne prikazuju), prozor prati sadržaj
+        self.item_list.fit_rows()
+        self.file_list.fit_rows()
+        self.dlg.refit()
 
     def _add_item(self, _evt: wx.CommandEvent) -> None:
         dlg = ItemDialog(self.dlg, self.module, state=self.dlg.state)
@@ -278,11 +280,12 @@ class ComplaintFormDialog(wx.Dialog):
     def __init__(self, parent: wx.Window, state: AppState, module: Module, *,
                  store_id: uuid.UUID | None, entity_id: uuid.UUID) -> None:
         title = _("Nova B2C reklamacija (maloprodaja)") if module is Module.B2C else _("Nova B2B reklamacija (veleprodaja)")
-        super().__init__(parent, title=title, size=wx.Size(1010, 780),
+        super().__init__(parent, title=title, size=wx.Size(1010, 600),
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER | wx.MAXIMIZE_BOX)
         self.state, self.module, self.entity_id, self.store_id = state, module, entity_id, store_id
         self.result: SaveResult | None = None
         panel = scrolled.ScrolledPanel(self)
+        self.panel = panel
         s = wx.BoxSizer(wx.VERTICAL)
         now_d, now_t = default_received_time(state.clock())
 
@@ -364,7 +367,27 @@ class ComplaintFormDialog(wx.Dialog):
         outer.Add(panel, 1, wx.EXPAND)
         outer.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 12)
         self.SetSizer(outer)
+        self.lists.item_list.fit_rows()
+        self.lists.file_list.fit_rows()
+        self.refit()
         self.CentreOnParent()
+
+    def refit(self) -> None:
+        """Visina prozora po sadržaju (sve staje bez pomeranja); klizač samo kad je ekran manji."""
+        self.panel.Layout()
+        need = self.panel.GetSizer().GetMinSize().height
+        buttons = self.GetClientSize().height - self.panel.GetSize().height
+        frame = self.GetSize().height - self.GetClientSize().height
+        idx = wx.Display.GetFromWindow(self)
+        area = wx.Display(idx if idx != wx.NOT_FOUND else 0).GetClientArea()
+        height = max(420, min(need + buttons + frame, area.height - 20))
+        if height != self.GetSize().height:
+            self.SetSize(wx.Size(self.GetSize().width, height))
+            pos = self.GetPosition()
+            if pos.y + height > area.bottom:  # prozor ne izlazi ispod ekrana
+                self.Move(wx.Point(pos.x, max(area.top, area.bottom - height)))
+        self.Layout()
+        self.panel.FitInside()
 
     # ---- partneri (B2B)
     def _load_partners(self, select: uuid.UUID | None = None) -> None:
