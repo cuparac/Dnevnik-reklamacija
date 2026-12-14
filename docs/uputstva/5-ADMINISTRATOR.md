@@ -1,0 +1,83 @@
+# Dnevnik reklamacija – uputstvo za administratora firme
+
+Administrator firme ima sva prava: korisnici, organizacija, podešavanja, rezervne kopije,
+nadogradnja, izvoz i uvoz. Celo uputstvo sa svim detaljima je `UPUTSTVO.txt` u folderu programa;
+ovde su poslovi administratora redom.
+
+## 1. Organizacija (jednom, pa po potrebi)
+
+Meni **Organizacija**:
+- **Pravno lice:** naziv, PIB, matični broj, adresa, **logo** (Izmeni… → „Izaberi logo (PNG/JPEG)…“ –
+  pojavljuje se na dokumentima), pismo dokumenata (latinica/ćirilica), **Šablon dokumenata…**
+  (izgled dokumenata).
+- **Prodavnice:** naziv, šifra, adresa – podaci se sami upisuju u svaku B2C reklamaciju.
+- **Numeracija** (u prozoru prodavnice, odnosno pravnog lica): početni broj, prefiks, format,
+  početak od 1 svake godine – posebno po prodavnici (B2C) i po pravnom licu (B2B).
+- **Poslovni partneri** (B2B) i meni **Artikli**: uvoz iz Excel-a (**Sačuvaj primer Excel fajla…**,
+  pa **Uvezi iz Excel-a…**).
+
+## 2. Korisnici
+
+Meni **Korisnici**:
+
+| Dugme | Šta radi |
+|---|---|
+| **Novi korisnik…** | ime, korisničko ime, lozinka, šablon (radno mesto) |
+| **Izmeni…** | ime i prezime, korisničko ime |
+| **Prava…** | šablon ili pojedinačna prava („Vrati na šablon“) |
+| **Opseg…** | šta korisnik vidi: pravno lice, prodavnica, B2C/B2B – novi opseg **zamenjuje** ili se **dodaje** |
+| **Cela firma** | uklanja opseg – korisnik vidi celu firmu |
+| **Nova lozinka…** | zaboravljena lozinka |
+| **Prodavci…** | imena prodavaca za nalog prodavnice (jedno po redu) |
+| **Aktiviraj / deaktiviraj** | korisnik koji više ne radi – ostaje u istoriji |
+| **Obriši…** | samo korisnik koji se **nikad nije prijavio** (napravljen greškom) |
+
+**Koji šablon kome:** prodavac → „Prodavac / operater“ + opseg njegove prodavnice; poslovođa →
+„Poslovođa prodavnice“ + opseg prodavnice; direktor → „Rukovodilac“ bez opsega; komercijalista →
+„Komercijalista“ + opseg B2B; servis/magacin → „Magacin / servis“; knjigovodstvo → „Knjigovodstvo /
+kontrola“.
+
+**Nalog prodavnice** (prodavci bez svog naloga): napravite jedan nalog za prodavnicu (šablon
+„Prodavac / operater“, opseg te prodavnice), pa **Prodavci…** i upišite imena. Posle prijave program
+pita „Ko radi?“, a ime prodavca se upisuje uz reklamaciju i istoriju. Ime bira sam prodavac, bez
+lozinke – za odgovornost je sigurniji lični nalog svakog prodavca.
+
+Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
+
+## 3. Podešavanja
+
+- **Opšte:** upozorenje pre roka, zaključavanje posle neaktivnosti, najmanja dužina lozinke,
+  smanjivanje fotografija, automatske kopije, izgled programa.
+- **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“.
+- **Praznici:** unosite ih vi (za računanje rokova u radnim danima).
+- **Zakonska pravila:** samo pregled.
+
+## 4. Rad sa serverom
+
+- **Podešavanja → Server:** kod za novi računar („Kopiraj kod“, „Kopiraj poruku“, slanje mejlom).
+  Otisak sertifikata recite telefonom.
+- **Podešavanja → Mejl:** slanje mejla iz programa (za Gmail lozinka za aplikacije).
+- Status veze i sinhronizacije je u statusnoj traci. Bez veze program radi samo za pregled
+  (najviše 7 dana).
+- Rezervne kopije u radu sa serverom pravi server.
+
+## 5. Rezervne kopije i podaci (lokalni režim)
+
+- Podešavanja → **Rezervne kopije:** automatska kopija, **Napravi kopiju sada**, **Proveri izabranu**,
+  **Izvezi na spoljni disk…** (bar jednom nedeljno), **Vrati iz izabrane…**.
+- **Ključ za oporavak** čuvajte van računara – bez njega se kopija ne otvara na drugom računaru.
+- **Podaci firme – izvoz i uvoz:** sve reklamacije, prilozi, šifarnici i korisnici u jednom fajlu
+  (fajl nije šifrovan – čuvajte ga kao poverljiv).
+
+## 6. Nadogradnja programa
+
+Podešavanja → **Program** → **Proveri nadogradnju…** (preko interneta) ili **Nadogradi iz ZIP
+fajla…**. Program pre nadogradnje sam napravi rezervnu kopiju. Nadogradnju radi samo administrator –
+i na računarima prodavaca (prijavite se tamo kao administrator). U radu sa serverom server i
+program treba da budu iste verzije: prvo server, pa računari.
+
+## 7. Kada nešto ne radi
+
+Dnevnik rada programa je u folderu `Logs` (Windows: `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`) –
+ne sadrži lične podatke kupaca i može se poslati podršci. Ostalo: odeljak „Kada nešto ne radi“ u
+`UPUTSTVO.txt`.
