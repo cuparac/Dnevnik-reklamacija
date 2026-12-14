@@ -172,7 +172,7 @@ class SettingsService(ServiceBase):
     # ---------------------------------------------------------------- obaveštenja
     def notifications(self, ctx: AuthContext, today: date, limit: int = 200) -> list[Notification]:
         """Aktivni podsetnici (dospeli, nepročitani) za reklamacije koje korisnik sme da vidi."""
-        if ctx.tenant_id is None or not ctx.can(Action.VIEW, now=self.clock()):
+        if ctx.tenant_id is None or not ctx.can_any(Action.VIEW, now=self.clock()):
             return []
         q = (select(Notification).join(Complaint, Complaint.id == Notification.complaint_id)
              .where(Notification.tenant_id == ctx.tenant_id, Notification.remind_on <= today,
@@ -199,11 +199,14 @@ class SettingsService(ServiceBase):
         return sorted(latest.values(), key=lambda n: (n.due_date, n.remind_on))[:limit]
 
     def mark_read(self, ctx: AuthContext, notification_id: uuid.UUID) -> None:
-        if ctx.tenant_id is None or not ctx.can(Action.VIEW, now=self.clock()):
+        if ctx.tenant_id is None or not ctx.can_any(Action.VIEW, now=self.clock()):
             raise PermissionDenied("Nemate pristup podacima ove firme.")
         with self.store.session() as s, s.begin():
             n = s.get(Notification, notification_id)
-            if n is None or n.tenant_id != ctx.tenant_id:
+            c = s.get(Complaint, n.complaint_id) if n is not None else None
+            if (n is None or c is None or n.tenant_id != ctx.tenant_id
+                    or not ctx.can(Action.VIEW, business_entity_id=c.business_entity_id, store_id=c.store_id,
+                                   module=c.module, now=self.clock())):
                 raise NotFound("Obaveštenje nije pronađeno.")
             # Pročitano važi i za ranije podsetnike istog roka (da se ne bi ponovo pojavili).
             for other in s.scalars(select(Notification).where(

@@ -606,3 +606,15 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Nije provereno: prava nadogradnja sa objavljenog izdanja (još nema izdanja) i systemd tajmer na
   pravom Ubuntu-u – proba vlasnika.
 
+
+## Korisnik sa opsegom prodavnice (prijava vlasnika, 14.12.2026)
+
+- Operater ograničen na jednu prodavnicu: „nema pristup ničemu“, ne može da štampa dokumente.
+- Uzrok: opšta provera prava bez mesta (`ctx.require(Action.VIEW)` – pravna lica, prodavnice, šifarnik,
+  obaveštenja, izdavanje dokumenta) odbijala je svakog korisnika sa opsegom (opseg ne pokriva „bez mesta“).
+- Ispravka: `AuthContext.can_any/require_any` – pravo bar u delu firme, za zajedničke podatke firme; za
+  podatke reklamacije i dalje provera sa njenim mestom (izdavanje dokumenta: `add_attachment`). Označavanje
+  obaveštenja pročitanim sada proverava i mesto reklamacije. Uprava firme (MANAGE_ORG/USERS) bez izmene.
+- Provereno: test (pada na starom kodu) lokalno, `--pg`, `--api`; lokalno 309, `--pg` 287, `--api` 287,
+  CI-način 250; pyright 0 (macOS, Windows, Linux); `--gui-smoke`. Provera je i na serveru – potrebna
+  nadogradnja servera i programa.

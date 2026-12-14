@@ -126,7 +126,7 @@ class OrgService(ServiceBase):
     def document_style(self, ctx: AuthContext, entity_id: uuid.UUID) -> DocumentStyle:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             e = self._entity(s, ctx.tenant_id, entity_id)
             return stored_style(e.document_style)
@@ -151,7 +151,7 @@ class OrgService(ServiceBase):
     def get_logo(self, ctx: AuthContext, entity_id: uuid.UUID) -> bytes | None:
         if ctx.tenant_id is None:
             return None
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             e = s.get(BusinessEntity, entity_id)
             if e is None or e.tenant_id != ctx.tenant_id or not e.logo_ref:
@@ -162,14 +162,14 @@ class OrgService(ServiceBase):
     def get_business_entity(self, ctx: AuthContext, entity_id: uuid.UUID) -> BusinessEntity:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             return self._entity(s, ctx.tenant_id, entity_id)
 
     def get_store(self, ctx: AuthContext, store_id: uuid.UUID) -> Store:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             st = s.get(Store, store_id)
             if st is None or st.tenant_id != ctx.tenant_id:
@@ -193,7 +193,7 @@ class OrgService(ServiceBase):
     def list_business_entities(self, ctx: AuthContext) -> list[BusinessEntity]:
         if ctx.tenant_id is None:
             return []
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             return list(s.scalars(select(BusinessEntity).where(
                 BusinessEntity.tenant_id == ctx.tenant_id, BusinessEntity.archived_at.is_(None))
@@ -238,7 +238,7 @@ class OrgService(ServiceBase):
     def list_stores(self, ctx: AuthContext, entity_id: uuid.UUID) -> list[Store]:
         if ctx.tenant_id is None:
             return []
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             return list(s.scalars(select(Store).where(Store.tenant_id == ctx.tenant_id,
                                                       Store.business_entity_id == entity_id)

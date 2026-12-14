@@ -59,7 +59,7 @@ class ItemDialog(FormDialog):
         self.item: ItemInput | None = None
         self.product_code = item.code if item and item.product_id else ""
         self.finish(_("Sačuvaj") if item else _("Dodaj"))
-        if state is not None and state.can(Action.VIEW):
+        if state is not None and state.can_any(Action.VIEW):
             self._catalog_row()
 
     def _catalog_row(self) -> None:

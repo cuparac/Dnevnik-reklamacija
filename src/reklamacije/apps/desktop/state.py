@@ -154,5 +154,9 @@ class AppState:
         """Uloga uopšte ima pravo (bez obzira na opseg) – za prikaz stavki menija."""
         return self.ctx is not None and action in self.ctx.allowed
 
+    def can_any(self, action: Action) -> bool:
+        """Pravo bar u delu firme – za zajedničke podatke (šifarnik, pravna lica i prodavnice)."""
+        return self.ctx is not None and self.ctx.can_any(action, now=self.clock())
+
     def can(self, action: Action, **kw: object) -> bool:
         return self.ctx is not None and self.ctx.can(action, now=self.clock(), **kw)  # type: ignore[arg-type]

@@ -173,6 +173,18 @@ class AuthContext:
             return True
         return any(s.covers(business_entity_id, store_id, module) for s in self.scopes)
 
+    def can_any(self, action: Action, *, now: datetime | None = None) -> bool:
+        """Pravo bar u delu firme (opseg nije bitan) – za opšte podatke firme: pravna lica, prodavnice,
+        podešavanja, spisak obaveštenja (koji se posle sužava po opsegu). Za podatke jedne reklamacije
+        uvek ``can`` sa njenim mestom (pravno lice, prodavnica, B2B/B2C)."""
+        if self.role is None or not self.scopes:
+            return self.can(action, now=now)
+        return action in self.allowed
+
+    def require_any(self, action: Action, *, now: datetime | None = None) -> None:
+        if not self.can_any(action, now=now):
+            raise PermissionDenied("Nemate ovlašćenje za ovu radnju.")
+
     def require(self, action: Action, **kw: object) -> None:
         if not self.can(action, **kw):  # type: ignore[arg-type]
             raise PermissionDenied("Nemate ovlašćenje za ovu radnju.")

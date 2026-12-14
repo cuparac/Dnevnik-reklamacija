@@ -72,7 +72,7 @@ class DocumentService(ServiceBase):
 
     def preview_style(self, ctx: AuthContext, entity_id: uuid.UUID, style: DocumentStyle) -> Document:
         """Primer dokumenta sa šablonom (pre uvoza) – sa podacima i logom pravnog lica, u njegovom pismu."""
-        ctx.require(Action.VIEW)
+        ctx.require_any(Action.VIEW)
         with self.store.session() as s:
             e = s.get(BusinessEntity, entity_id)
             if e is None or e.tenant_id != ctx.tenant_id:
@@ -90,7 +90,7 @@ class DocumentService(ServiceBase):
 
     def issue(self, ctx: AuthContext, complaint_id: uuid.UUID, doc: Document, pdf: bytes) -> uuid.UUID:
         """Čuva izdati dokument uz reklamaciju (šifrovano) i beleži izdavanje."""
-        ctx.require(Action.EDIT)
+        ctx.require_any(Action.EDIT)  # tačan opseg (prodavnica reklamacije) proverava add_attachment
         stamp = self.clock().astimezone().strftime("%Y%m%d-%H%M")
         name = doc.filename.removesuffix(".pdf") + f"-{stamp}.pdf"
         doc_id = self.complaints.add_attachment(ctx, complaint_id, AttachmentInput(

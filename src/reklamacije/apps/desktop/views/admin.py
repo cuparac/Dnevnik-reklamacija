@@ -289,7 +289,7 @@ class PartnersView(wx.Panel):
                                  str(p.agreed_resolution_days or "")]) for p in rows])
 
     def _new(self, _evt: wx.CommandEvent) -> None:
-        if not self.state.can(Action.CATALOG):
+        if not self.state.can_any(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
         dlg = ad.PartnerDialog(self, self.state)
@@ -376,7 +376,7 @@ class ProductsView(wx.Panel):
         self.Layout()
 
     def _new(self, _evt: wx.CommandEvent) -> None:
-        if not self.state.can(Action.CATALOG):
+        if not self.state.can_any(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
         dlg = ad.ProductDialog(self, self.state)

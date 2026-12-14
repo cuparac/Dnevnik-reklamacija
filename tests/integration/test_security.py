@@ -316,3 +316,40 @@ def test_mail_sent_is_noted_without_recipient(world):
     with pytest.raises(PermissionDenied):
         local.note_mail_sent(clerk_ctx, "kod_racunara")
     assert local.verify_chain() == []
+
+
+def test_store_scoped_operator_sees_firm_structure_and_works_in_own_store(world):
+    """Prijava vlasnika (14.12.2026): operater ograničen na jednu prodavnicu nije video pravna lica ni
+    prodavnice („nema pristup ničemu“), ni šifarnik, ni obaveštenja, i nije mogao da izda (odštampa)
+    dokument – opšta provera prava bez mesta odbijala je svakog korisnika sa opsegom."""
+    users, auth = world.svc["users"], world.svc["auth"]
+    op = users.create_user(world.admin, "operater1", "Operater", PASSWORD, Role.OPERATOR)
+    users.set_scopes(world.admin, op, [Scope(business_entity_id=world.entity, store_id=world.store_a, module="B2C")])
+    ctx = auth.context(op, world.tenant)
+    org, cat, docs, st = world.svc["org"], world.svc["catalog"], world.svc["documents"], world.svc["settings"]
+    # struktura firme (glavni prozor: izbor pravnog lica i prodavnice)
+    assert [e.id for e in org.list_business_entities(ctx)] == [world.entity]
+    assert {s.id for s in org.list_stores(ctx, world.entity)} == {world.store_a, world.store_b}
+    assert org.get_store(ctx, world.store_a).id == world.store_a
+    assert org.get_business_entity(ctx, world.entity).id == world.entity
+    org.document_style(ctx, world.entity)
+    # šifarnik je zajednički za firmu
+    cat.create_product(ctx, "Usisivač X1", "U-1")
+    assert cat.search_products(ctx, "Usis")
+    # rad u svojoj prodavnici: unos, dokument (izdavanje = štampa), obaveštenja
+    own = b2c(world, store=world.store_a)
+    other = b2c(world, store=world.store_b)
+    doc = docs.prepare(ctx, own.complaint_id, "potvrda_prijema")
+    assert docs.issue(ctx, own.complaint_id, doc, docs.render(doc))
+    with pytest.raises(PermissionDenied):  # tuđa prodavnica – i dalje odbijeno
+        docs.prepare(ctx, other.complaint_id, "potvrda_prijema")
+    today = world.clock().date()
+    mine = st.notifications(ctx, today)
+    assert mine and {n.complaint_id for n in mine} == {own.complaint_id}
+    st.mark_read(ctx, mine[0].id)
+    theirs = [n for n in st.notifications(world.admin, today) if n.complaint_id == other.complaint_id]
+    with pytest.raises(NotFound):
+        st.mark_read(ctx, theirs[0].id)
+    # uprava firme ostaje samo administratoru
+    with pytest.raises(PermissionDenied):
+        org.create_store(ctx, world.entity, StoreData(name="Nova", code="P9"))

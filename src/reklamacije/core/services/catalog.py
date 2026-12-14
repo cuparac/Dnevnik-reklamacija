@@ -64,7 +64,7 @@ class CatalogService(ServiceBase):
     def _tid(self, ctx: AuthContext, action: Action = Action.CATALOG) -> uuid.UUID:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
-        ctx.require(action)
+        ctx.require_any(action)  # šifarnik je zajednički za celu firmu (i korisniku sa opsegom prodavnice)
         return ctx.tenant_id
 
     def create_partner(self, ctx: AuthContext, d: PartnerData) -> uuid.UUID:
