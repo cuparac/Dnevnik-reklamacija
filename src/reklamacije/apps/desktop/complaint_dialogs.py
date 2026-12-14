@@ -20,7 +20,7 @@ from reklamacije.apps.desktop.presenters import (
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import (
-    Form, FormDialog, SimpleList, button, confirm, run_action, show_error, show_info,
+    Form, FormDialog, SimpleList, button, confirm, on_search, run_action, show_error, show_info,
 )
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
@@ -70,8 +70,7 @@ class ItemDialog(FormDialog):
         self.lookup = wx.SearchCtrl(self.body, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.lookup.SetDescriptiveText(_("Kucajte šifru ili deo naziva"))
         self.lookup.Bind(wx.EVT_TEXT, lambda _e: self._suggest_later())
-        self.lookup.Bind(wx.EVT_TEXT_ENTER, lambda _e: self._pick_product())
-        self.lookup.Bind(wx.EVT_SEARCHCTRL_SEARCH_BTN, lambda _e: self._pick_product())
+        on_search(self.lookup, self._pick_product)
         self.lookup.Bind(wx.EVT_KEY_DOWN, self._lookup_key)
         row.Add(self.lookup, 1)
         box.Add(row, 0, wx.EXPAND)

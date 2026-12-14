@@ -224,6 +224,12 @@ class Replica:
             t.name = firm["naziv"]
         for u in shared["korisnici"]:
             uid = codec.decode(u["id"], allow_orm=False)
+            # korisničko ime je jedinstveno: ako ga drži drugi (obrisan ili preimenovan) zapis u kopiji,
+            # on dobija privremeno ime (ADR-038 – izmena i brisanje korisnika)
+            other = s.scalar(select(User).where(User.username == u["korisnicko_ime"], User.id != uid))
+            if other is not None:
+                other.username = f"~{other.id.hex}"
+                s.flush()
             row = s.get(User, uid)
             if row is None:
                 s.add(User(id=uid, username=u["korisnicko_ime"], display_name=u["ime"], is_active=u["aktivan"],

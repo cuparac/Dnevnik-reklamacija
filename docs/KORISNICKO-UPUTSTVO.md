@@ -83,9 +83,13 @@ prodavnice. U **Korisnici** dodajte radnike.
   delimično prihvaćena / odbijena; *Izveštaji* = pregled i izvoz u PDF/Excel. Pregled imaju svi.
   Korisnike, organizaciju, podešavanja i kopije ima samo **Administrator firme** (uvek sva prava).
   Sopstvena prava niko ne menja sam – to radi drugi administrator.
-- **Opseg – šta korisnik vidi** (Korisnici → **Dodaj opseg…**): jedno pravno lice, jedna
+- **Opseg – šta korisnik vidi** (Korisnici → **Opseg…**; ako korisnik već ima opseg, program pita da li novi **zamenjuje** postojeći ili se **dodaje** uz njega): jedno pravno lice, jedna
   prodavnica ili samo B2C/B2B (može više opsega). Npr. prodavac: šablon „Prodavac / operater“ +
   opseg njegove prodavnice – reklamacije drugih prodavnica ne vidi. Bez opsega – cela firma.
+- **Izmena i brisanje korisnika:** Korisnici → **Izmeni…** menja ime i prezime i korisničko ime (novo
+  korisničko ime važi od sledeće prijave). **Obriši…** briše samo korisnika koji se **nikad nije
+  prijavio** (npr. napravljen greškom). Ko je već radio ostaje u istoriji reklamacija i dnevniku – njega
+  **deaktivirajte**; neaktivni se ne prikazuju na spisku (štiklirajte „Prikaži i neaktivne“).
 - Pravilo za lozinke bira administrator: Podešavanja → „Najmanja dužina lozinke“ (1 = bilo koja
   lozinka). Važi za nove lozinke i promene lozinki.
 - Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku

@@ -509,3 +509,22 @@ def button(parent: wx.Window, label: str, handler: Callable[[wx.CommandEvent], N
         b.SetDefault()
     b.Bind(wx.EVT_BUTTON, handler)
     return b
+
+
+def on_search(ctrl: wx.SearchCtrl, fn: Callable[[], None]) -> None:
+    """Pretraga na Enter i na dugme lupe. Na Windows-u Enter u polju pretrage šalje samo događaj
+    pretrage (wxEVT_SEARCH), ne i Enter u tekstu (prijava vlasnika, 14.12.2026); na macOS-u stižu oba –
+    jedan pritisak pokreće pretragu samo jednom."""
+    pending = {"on": False}
+
+    def run() -> None:
+        pending["on"] = False
+        fn()
+
+    def handler(evt: wx.CommandEvent) -> None:
+        if not pending["on"]:
+            pending["on"] = True
+            wx.CallAfter(run)
+
+    ctrl.Bind(wx.EVT_TEXT_ENTER, handler)
+    ctrl.Bind(wx.EVT_SEARCH, handler)

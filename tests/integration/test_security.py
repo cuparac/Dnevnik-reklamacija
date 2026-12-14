@@ -353,3 +353,37 @@ def test_store_scoped_operator_sees_firm_structure_and_works_in_own_store(world)
     # uprava firme ostaje samo administratoru
     with pytest.raises(PermissionDenied):
         org.create_store(ctx, world.entity, StoreData(name="Nova", code="P9"))
+
+
+def test_admin_edits_and_deletes_users(world):
+    """ADR-038: izmena imena i korisničkog imena; brisanje samo korisnika koji se nikad nije prijavio."""
+    users, auth = world.svc["users"], world.svc["auth"]
+    typo = users.create_user(world.admin, "prodavac1", "Prodavac Jedan", PASSWORD, Role.OPERATOR)
+    worked = users.create_user(world.admin, "prodavac2", "Prodavac Dva", PASSWORD, Role.OPERATOR)
+    users.update_user(world.admin, typo, "Marko.M", "  Marko Marković ")
+    row = next(u for u in users.list_users(world.admin) if u.user_id == typo)
+    assert (row.username, row.display_name) == ("marko.m", "Marko Marković")
+    with pytest.raises(ConflictError):
+        users.update_user(world.admin, worked, "marko.m", "Prodavac Dva")
+    with pytest.raises(ValidationError):
+        users.update_user(world.admin, worked, "prodavac2", "  ")
+    # korisnik koji je radio se ne briše (samo deaktivira); nikad prijavljen – briše se sa opsegom
+    assert auth.login("prodavac2", PASSWORD) == worked
+    with pytest.raises(ValidationError, match="Deaktivirajte"):
+        users.delete_user(world.admin, worked)
+    users.set_scopes(world.admin, typo, [Scope(business_entity_id=world.entity, store_id=world.store_a,
+                                               module="B2C")])
+    users.delete_user(world.admin, typo)
+    assert typo not in {u.user_id for u in users.list_users(world.admin)}
+    with pytest.raises(AuthenticationError):
+        auth.login("marko.m", PASSWORD)
+    # korisničko ime je ponovo slobodno
+    users.create_user(world.admin, "marko.m", "Marko Marković", PASSWORD, Role.OPERATOR)
+    with pytest.raises(PermissionDenied):
+        users.delete_user(world.admin, world.admin_id)
+    # samo administrator
+    op_ctx = auth.context(worked, world.tenant)
+    with pytest.raises(PermissionDenied):
+        users.update_user(op_ctx, worked, "prodavac2", "Hakovano")
+    kinds = {e.action for e in AuditService(world.store, world.clock).list_for_tenant(world.admin, world.tenant)}
+    assert {"korisnik.izmenjen", "korisnik.obrisan"} <= kinds

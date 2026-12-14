@@ -62,7 +62,7 @@ Server **ne radi** na Windows ARM i nije predviđen za macOS (Docker Desktop na 
    * **Organizacija** → **pravno lice** (naziv, PIB, adresa, telefon, e-mail, logo) i **prodavnice**;
    * **Korisnici** → radnici: svako svoje korisničko ime; **šablon prava** po radnom mestu
      (npr. Poslovođa prodavnice, Prodavac / operater, Knjigovodstvo) – prava se popune sama, a po
-     potrebi se štikliraju pojedinačno; **Dodaj opseg…** ograničava šta vidi (npr. samo svoju
+     potrebi se štikliraju pojedinačno; **Opseg…** ograničava šta vidi (npr. samo svoju
      prodavnicu). Tabela šablona: `docs/KORISNICKO-UPUTSTVO.md`, odeljak 3;
    * **Podešavanja** → **Rezervne kopije**: automatska kopija je podrazumevano uključena (na 24 sata
      dok program radi); povremeno je prenesite na USB („Izvezi na spoljni disk…“);

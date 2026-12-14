@@ -20,6 +20,7 @@ from reklamacije.core.security.permissions import (
 )
 from reklamacije.core.services.catalog import PartnerData, ProductRow
 from reklamacije.core.services.org import EntityData, NumberingSettings, StoreData
+from reklamacije.core.services.users import UserRow
 from reklamacije.infrastructure.database.models import BusinessEntity, Customer, NumberingSequence, Product, Store
 
 ENTITY_LABELS = {"name": "Naziv firme", "full_name": "Puno poslovno ime", "pib": "PIB",
@@ -254,6 +255,22 @@ class UserDialog(FormDialog):
         return True
 
 
+class EditUserDialog(FormDialog):
+    """Ime i prezime i korisničko ime (ADR-038); prava, opseg i lozinka – posebna dugmad."""
+
+    def __init__(self, parent: wx.Window, state: AppState, row: UserRow) -> None:
+        super().__init__(parent, _(f"Izmena korisnika – {row.display_name}"), cols=1)
+        self.state, self.user_id = state, row.user_id
+        self.form.text("display", _("Ime i prezime"), row.display_name, required=True)
+        self.form.text("username", _("Korisničko ime"), row.username, required=True)
+        self.finish(note=_("Novo korisničko ime važi od sledeće prijave tog korisnika."))
+
+    def submit(self) -> bool:
+        self.state.users.update_user(self.state.user, self.user_id, self.form.get("username"),
+                                     self.form.get("display"))
+        return True
+
+
 class RightsDialog(FormDialog):
     """Izmena šablona i pojedinačnih prava postojećeg korisnika."""
 
@@ -273,7 +290,7 @@ class ScopeDialog(FormDialog):
     """Jedan opseg ovlašćenja; više opsega se dodaje ponovljenim izborom."""
 
     def __init__(self, parent: wx.Window, state: AppState) -> None:
-        super().__init__(parent, _("Dodaj opseg ovlašćenja"), cols=1)
+        super().__init__(parent, _("Opseg ovlašćenja"), cols=1)
         self.state = state
         ents = state.org.list_business_entities(state.user)
         self.form.choice("entity", _("Pravno lice"), [(None, _("Sva pravna lica"))] + [(e.id, e.name) for e in ents])

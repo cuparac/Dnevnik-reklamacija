@@ -13,7 +13,7 @@ from reklamacije.apps.desktop.presenters import (
     deadline_state, fmt_datetime, fmt_deadline, other_years_text, parse_date, status_label, year_choices,
 )
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import Column, DateInput, StatCard, VirtualTable, button, run_action
+from reklamacije.apps.desktop.widgets import Column, DateInput, StatCard, VirtualTable, button, on_search, run_action
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.security.permissions import Action
@@ -74,7 +74,7 @@ class ComplaintsView(wx.Panel):
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Broj, kupac, artikal, šifra, serijski broj…"))
         self.search.ShowCancelButton(True)
-        self.search.Bind(wx.EVT_TEXT_ENTER, lambda _e: self.apply_filters())
+        on_search(self.search, self.apply_filters)
         self.search.Bind(wx.EVT_SEARCH_CANCEL, lambda _e: (self.search.SetValue(""), self.apply_filters()))
         self.status = wx.Choice(self, choices=[_("Svi statusi")] + [status_label(st) for st in Status])
         self.status.SetSelection(0)

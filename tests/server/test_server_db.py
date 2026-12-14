@@ -82,9 +82,27 @@ def test_app_role_cannot_change_shared_tables(server_db):
                    Holiday(day=date(2026, 12, 25), name="Probni praznik")])
         owner_id, ua_id, ub_id = owner.id, ua.id, ub.id
 
-    # korisnici: bez oznake vlasnika, bez tuđih naloga, bez brisanja
+    # korisnici: bez oznake vlasnika, bez tuđih naloga; brisanje (s0007, ADR-038) samo nikad prijavljenog
+    # korisnika koji nije član druge firme
     denied(a, ua_id, "UPDATE users SET is_platform_owner = true WHERE id = :u", u=ua_id)
-    denied(a, ua_id, "DELETE FROM users WHERE id = :u", u=ub_id)
+    denied(a, ua_id, "UPDATE users SET last_login_at = NULL WHERE id = :u", u=ua_id)
+    assert affected(a, ua_id, "DELETE FROM users WHERE id = :u", u=ub_id) == 0  # član druge firme
+    assert affected(a, ua_id, "DELETE FROM users WHERE id = :u", u=owner_id) == 0
+    assert affected(a, ua_id, "UPDATE users SET username = 'x1' WHERE id = :u", u=ub_id) == 0
+    assert affected(a, ua_id, "UPDATE users SET display_name = 'Ana A.' WHERE id = :u", u=ua_id) == 1
+    with server_db.system.session() as s, s.begin():
+        used, fresh = (User(username="radio", display_name="R", password_hash="x"),
+                       User(username="greska", display_name="G", password_hash="x"))
+        s.add_all([used, fresh])
+        s.flush()
+        used.last_login_at = s.execute(text("SELECT now()")).scalar_one()
+        s.add_all([TenantUser(tenant_id=a, user_id=used.id, role_code="operator"),
+                   TenantUser(tenant_id=a, user_id=fresh.id, role_code="operator")])
+        used_id, fresh_id = used.id, fresh.id
+    assert affected(a, ua_id, "DELETE FROM tenant_users WHERE user_id = :u", u=used_id) == 1
+    assert affected(a, ua_id, "DELETE FROM users WHERE id = :u", u=used_id) == 0  # prijavljivao se
+    assert affected(a, ua_id, "DELETE FROM tenant_users WHERE user_id = :u", u=fresh_id) == 1
+    assert affected(b, ub_id, "DELETE FROM users WHERE id = :u", u=fresh_id) == 1
     denied(a, ua_id, "INSERT INTO users (id, username, display_name, password_hash, is_platform_owner, is_active, "
                      "failed_logins, created_at, updated_at, version) VALUES (gen_random_uuid(), 'uljez', 'U', 'x', "
                      "true, true, 0, now(), now(), 1)")

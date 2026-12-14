@@ -236,6 +236,20 @@ def test_recomputed_deadlines_sync_to_second_computer(live, tmp_path):
     assert after and before.isdisjoint({d.id for d in after.values()})  # zaista novi redovi
 
 
+def test_deleted_user_name_reused_syncs(live, tmp_path):
+    """ADR-038: obrisan korisnik pa novi sa istim korisničkim imenom – kopija na računaru ne puca
+    (korisničko ime je jedinstveno i u kopiji)."""
+    a = first_admin(live, tmp_path)
+    old = a.users.create_user(a.ctx, "prodavac", "Prodavac Stari", PASSWORD, Role.OPERATOR)
+    a.mode.sync()
+    a.users.delete_user(a.ctx, old)
+    new = a.users.create_user(a.ctx, "prodavac", "Prodavac Novi", PASSWORD, Role.OPERATOR)
+    a.users.update_user(a.ctx, new, "prodavac", "Prodavac Novi")
+    a.mode.sync()
+    assert [(u.username, u.display_name) for u in a.mode.local["users"].list_users(a.ctx)
+            if u.username == "prodavac"] == [("prodavac", "Prodavac Novi")]
+
+
 def test_individual_rights_apply_through_server(live, tmp_path):
     """ADR-032: pojedinačna prava koja administrator podesi važe na drugom računaru (proverava server)."""
     from reklamacije.core.security.permissions import Action

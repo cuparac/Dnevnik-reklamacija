@@ -12,7 +12,7 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, role_text
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_info
+from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, run_action, show_info
 from reklamacije.core.security.permissions import Action, Scope
 from reklamacije.core.services.users import UserRow
 
@@ -188,16 +188,23 @@ class UsersView(wx.Panel):
         self.list = SimpleList(self, [(_("Ime i prezime"), 200), (_("Korisničko ime"), 140), (_("Prava"), 240),
                                       (_("Status"), 90), (_("Opseg"), 360)])
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
-        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Prava…"), self._role),
-                              (_("Dodaj opseg…"), self._add_scope), (_("Cela firma"), self._clear_scopes),
-                              (_("Nova lozinka…"), self._reset), (_("Aktiviraj / deaktiviraj"), self._toggle)]),
-              0, wx.ALL, 18)
+        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Izmeni…"), self._edit),
+                              (_("Prava…"), self._role), (_("Opseg…"), self._add_scope),
+                              (_("Cela firma"), self._clear_scopes), (_("Nova lozinka…"), self._reset)]),
+              0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
+        row = _toolbar(self, [(_("Aktiviraj / deaktiviraj"), self._toggle), (_("Obriši…"), self._delete)])
+        self.show_inactive = wx.CheckBox(self, label=_("Prikaži i neaktivne"))
+        self.show_inactive.Bind(wx.EVT_CHECKBOX, lambda _e: self.refresh_all())
+        row.Add(self.show_inactive, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
+        s.Add(row, 0, wx.ALL, 18)
         s.Add(theme.muted(self, _("Bez opsega korisnik vidi celu firmu u okviru svoje uloge. Sa opsegom vidi samo\n"
                                   "navedena pravna lica / prodavnice / module.")), 0, wx.LEFT | wx.BOTTOM, 18)
         self.SetSizer(s)
 
     def refresh_all(self) -> None:
         rows: list[UserRow] = run_action(self, lambda: self.state.users.list_users(self.state.user)) or []
+        if not self.show_inactive.GetValue():
+            rows = [r for r in rows if r.active]
         self.list.set_rows([(r, [r.display_name, r.username, role_text(r.role, r.actions),
                                  "aktivan" if r.active else "neaktivan", describe_scopes(self.state, r.scopes)])
                             for r in rows])
@@ -214,6 +221,25 @@ class UsersView(wx.Panel):
             self.refresh_all()
         dlg.Destroy()
 
+    def _edit(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None:
+            return
+        dlg = ad.EditUserDialog(self, self.state, r)
+        if dlg.ShowModal() == wx.ID_OK:
+            self.refresh_all()
+        dlg.Destroy()
+
+    def _delete(self, _evt: wx.CommandEvent) -> None:
+        r = self._sel()
+        if r is None or not confirm(self, _(f"Obrisati korisnika {r.display_name} ({r.username})?\n\n"
+                                            "Brisanje je moguće samo ako se korisnik nikad nije prijavio. "
+                                            "Ko je već radio, ostaje u istoriji – njega deaktivirajte.")):
+            return
+        if run_action(self, lambda: self.state.users.delete_user(self.state.user, r.user_id) or True):
+            show_info(self, _("Korisnik je obrisan."))
+        self.refresh_all()
+
     def _role(self, _evt: wx.CommandEvent) -> None:
         r = self._sel()
         if r is None:
@@ -228,11 +254,25 @@ class UsersView(wx.Panel):
         if r is None:
             return
         dlg = ad.ScopeDialog(self, self.state)
-        if dlg.ShowModal() == wx.ID_OK and dlg.scope is not None:
-            run_action(self, lambda: self.state.users.set_scopes(self.state.user, r.user_id,
-                                                                 [*r.scopes, dlg.scope]))  # type: ignore[list-item]
-            self.refresh_all()
+        ok = dlg.ShowModal() == wx.ID_OK and dlg.scope is not None
+        scope = dlg.scope
         dlg.Destroy()
+        if not ok or scope is None:
+            return
+        scopes = [scope]
+        if r.scopes:  # već ima opseg: novi ga zamenjuje (npr. premeštaj u drugu prodavnicu) ili se dodaje
+            ask = wx.MessageDialog(self, _(f"{r.display_name} već ima opseg: {describe_scopes(self.state, r.scopes)}.\n\n"
+                                           "Da li novi opseg zamenjuje postojeći ili se dodaje uz njega?"),
+                                   _("Opseg"), wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
+            ask.SetYesNoCancelLabels(_("Zameni"), _("Dodaj uz postojeći"), _("Odustani"))
+            answer = ask.ShowModal()
+            ask.Destroy()
+            if answer == wx.ID_CANCEL:
+                return
+            if answer == wx.ID_NO:
+                scopes = [*r.scopes, scope]
+        run_action(self, lambda: self.state.users.set_scopes(self.state.user, r.user_id, scopes))
+        self.refresh_all()
 
     def _clear_scopes(self, _evt: wx.CommandEvent) -> None:
         r = self._sel()
@@ -270,7 +310,7 @@ class PartnersView(wx.Panel):
         s.Add(theme.heading(self, _("Poslovni partneri (B2B)")), 0, wx.ALL, 18)
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Naziv ili PIB…"))
-        self.search.Bind(wx.EVT_TEXT_ENTER, lambda _e: self.refresh_all())
+        on_search(self.search, self.refresh_all)
         s.Add(self.search, 0, wx.LEFT | wx.BOTTOM, 18)
         self.list = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Mesto"), 130), (_("Kontakt"), 160),
                                       (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100)])
@@ -345,8 +385,7 @@ class ProductsView(wx.Panel):
         s.Add(theme.heading(self, _("Artikli (šifarnik)")), 0, wx.ALL, 18)
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Šifra ili naziv…"))
-        self.search.Bind(wx.EVT_TEXT_ENTER, lambda _e: self.refresh_all())
-        self.search.Bind(wx.EVT_SEARCHCTRL_SEARCH_BTN, lambda _e: self.refresh_all())
+        on_search(self.search, self.refresh_all)
         top = wx.BoxSizer(wx.HORIZONTAL)
         top.Add(self.search, 0, wx.RIGHT, 12)
         self.count = theme.muted(self, "")

@@ -630,3 +630,17 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
   pomeren). Menja se samo program na računarima – server ne.
 - Provereno: test sa pravim serverom (pada na starom kodu istom greškom); lokalno 310, `--pg` 288,
   CI-način 250; pyright 0 (macOS, Windows, Linux).
+
+## Zahtevi iz probe 14.12.2026 (ADR-038) – deo 1
+
+- Enter u pretrazi: na Windows-u Enter u polju pretrage šalje samo događaj pretrage – `widgets.on_search`
+  (Enter i lupa, jedan pritisak = jedna pretraga) u sva četiri polja. Na Windows-u nije probano.
+- Opseg: dugme „Opseg…“ – ako korisnik već ima opseg, pitanje „Zameni / Dodaj uz postojeći“.
+- Izmena korisnika (ime, korisničko ime) i brisanje samo nikad prijavljenog korisnika; ostali –
+  deaktivacija, spisak bez neaktivnih („Prikaži i neaktivne“). Server: migracija **s0007** (UPDATE
+  `username`, `display_name`; DELETE nad `users` uz RLS: nije vlasnik, nikad prijavljen, nije član druge
+  firme – provera funkcijom sa pravima vlasnika šeme). Kopija na računaru: korisničko ime obrisanog
+  korisnika se oslobađa (novi korisnik istog imena ne ruši sinhronizaciju).
+- Provereno: testovi lokalno 312, `--pg` 290, `--api` 290, CI-način 251; RLS test (druga firma,
+  vlasnik, prijavljivan korisnik – 0 redova); sinhronizacija posle ponovne upotrebe imena (pada bez
+  ispravke); pyright 0; `--gui-smoke`. Izgled ekrana „Korisnici“ nije pogledan ručno.

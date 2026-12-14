@@ -45,6 +45,10 @@ def normalize_actions(role: Role, actions: frozenset[Action] | None) -> frozense
     return custom
 
 
+USED_ACCOUNT = ("Korisnik se već prijavljivao i ima zapise u istoriji i dnevniku – ne može se obrisati. "
+                "Deaktivirajte ga (neaktivni se ne prikazuju na spisku).")
+
+
 class UserService(ServiceBase):
     def _admin(self, ctx: AuthContext) -> uuid.UUID:
         if ctx.tenant_id is None or not ctx.can(Action.MANAGE_USERS):
@@ -125,6 +129,51 @@ class UserService(ServiceBase):
                          action="korisnik.aktiviran" if active else "korisnik.deaktiviran",
                          object_type="user", object_id=user_id)
 
+
+    def update_user(self, ctx: AuthContext, user_id: uuid.UUID, username: str, display_name: str) -> None:
+        """Ime i prezime i korisničko ime korisnika svoje firme (ADR-038)."""
+        tid = self._admin(ctx)
+        uname = _validate_username(username)
+        name = display_name.strip()
+        if not name:
+            raise ValidationError("Ime i prezime je obavezno.")
+        with self.store.session() as s, s.begin():
+            self._membership(s, tid, user_id)
+            u = s.get(User, user_id)
+            if u is None or u.is_platform_owner:
+                raise PermissionDenied("Ovaj nalog se ne menja kroz administraciju firme.")
+            if uname != u.username and s.scalar(select(exists().where(User.username == uname,
+                                                                      User.id != user_id))):
+                raise ConflictError("Korisničko ime je zauzeto.")
+            changed = [k for k, old, new in (("korisnicko_ime", u.username, uname), ("ime", u.display_name, name))
+                       if old != new]
+            if not changed:
+                return
+            u.username, u.display_name, u.updated_by = uname, name, ctx.user_id
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="korisnik.izmenjen",
+                         object_type="user", object_id=user_id, details={"polja": ",".join(changed)})
+
+    def delete_user(self, ctx: AuthContext, user_id: uuid.UUID) -> None:
+        """Brisanje samo korisnika koji se nikad nije prijavio (npr. napravljen greškom – ADR-038).
+        Ko je radio ostaje u istoriji i dnevniku: njega administrator deaktivira."""
+        tid = self._admin(ctx)
+        if user_id == ctx.user_id:
+            raise PermissionDenied("Ne možete obrisati sopstveni nalog.")
+        with self.store.session() as s, s.begin():
+            tu = self._membership(s, tid, user_id)
+            u = s.get(User, user_id)
+            if u is None or u.is_platform_owner:
+                raise PermissionDenied("Ovaj nalog se ne briše kroz administraciju firme.")
+            if u.last_login_at is not None:
+                raise ValidationError(USED_ACCOUNT)
+            for p in s.scalars(select(UserPermission).where(UserPermission.tenant_user_id == tu.id)):
+                s.delete(p)
+            s.flush()  # redom: opseg, članstvo, nalog (strani ključevi)
+            s.delete(tu)
+            s.flush()
+            s.delete(u)
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="korisnik.obrisan",
+                         object_type="user", object_id=user_id)
 
     def list_users(self, ctx: AuthContext) -> list[UserRow]:
         tid = self._admin(ctx)

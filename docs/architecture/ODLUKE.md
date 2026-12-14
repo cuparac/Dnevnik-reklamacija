@@ -678,3 +678,28 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   CI `server`: prava provera izdanja iz kontejnera na probnoj instalaciji. Prava nadogradnja sa izdanja –
   posle prvog izdanja (proba vlasnika).
 
+
+## ADR-038 Korisnici: izmena i brisanje, nalog prodavnice sa izborom prodavca, slanje robe na pregled – P (14.12.2026, odobrio vlasnik)
+
+- **Zahtevi vlasnika (proba 14.12.2026):** administrator menja i briše korisnike (ne samo
+  aktivira/deaktivira); prodavci koji se ne bi snašli sa ličnim nalogom rade pod nalogom prodavnice i
+  biraju svoje ime; prodavac beleži kada je roba poslata u servis ili magacin na pregled; uputstvo po
+  poziciji.
+- **Izmena korisnika:** ime i prezime i korisničko ime (jedinstveno). Vlasnički nalog i korisnici drugih
+  firmi se ne menjaju. Audit: „korisnik.izmenjen“ (bez ličnih podataka u detaljima).
+- **Brisanje korisnika:** samo za korisnika koji se **nikad nije prijavio** (npr. napravljen greškom) –
+  briše se nalog, članstvo i opseg. Ko je radio ima zapise u istoriji i dnevniku – samo deaktivacija;
+  spisak podrazumevano ne prikazuje neaktivne („Prikaži i neaktivne“).
+- **Server (izmena ADR-028/s0005, bezbednosno):** uloga aplikacije dobija UPDATE kolona `username`,
+  `display_name` (i `is_active`) tabele `users` i DELETE nad `users` – samo za korisnika svoje firme koji
+  nije vlasnik platforme i nikad se nije prijavio (RLS politika); ostale zabrane iz s0005 ostaju.
+- **Nalog prodavnice:** uz lične naloge, administrator korisniku dodaje spisak **prodavaca** (ime i
+  prezime). Posle prijave takvim nalogom program pita „Ko radi?“; u zaglavlju „Prodavac: …“ sa dugmetom
+  Promeni (bez odjave). Uz novu reklamaciju i svaku promenu statusa upisuje se ime izabranog prodavca
+  (snimak imena). Ime bira prodavac bez lozinke – nije dokaz kao lični nalog (obaveštenje u uputstvu).
+- **Slanje robe na pregled:** radnja na reklamaciji – kuda (servis / magacin + naziv), datum slanja,
+  napomena; kasnije datum povratka. Vidi se u istoriji i na kartici reklamacije.
+- **Završene:** bez izmene – odbijena reklamacija se zatvara kada kupac preuzme robu (Odbijena →
+  Zatvorena), realizovana takođe; obe su tada u „Završene“.
+- **Posledice:** nove migracije (lokalna i serverska) – nadogradnja servera i programa; stariji program
+  ne vidi prodavca ni slanje na pregled.
