@@ -1,7 +1,7 @@
 # Podaci o ličnosti u programu „Dnevnik reklamacija“ – opis za pravnu proveru
 
 > **Ovo nije pravna ocena.** Dokument opisuje šta program tehnički radi sa podacima o ličnosti
-> (stanje koda 11.12.2026) da bi pravnik mogao da proceni usklađenost, pre svega sa Zakonom o zaštiti
+> (stanje koda 14.12.2026) da bi pravnik mogao da proceni usklađenost, pre svega sa Zakonom o zaštiti
 > podataka o ličnosti („Sl. glasnik RS“ br. 87/2018) i Zakonom o zaštiti potrošača („Sl. glasnik RS“
 > br. 35/2026). Pitanja za pravnika su u odeljku 9; pitanja o zakonskim rokovima reklamacija (N1–N7)
 > su u `ZAKONSKI-ROKOVI.md`.
@@ -14,12 +14,18 @@
 - **Proizvođač programa** (MJ, vlasnik proizvoda) ne dobija podatke firmi:
   - **lokalni rad** – podaci su samo na računaru firme;
   - **rad sa serverom** – server instalira firma na svom računaru (Windows ili Linux, ADR-030);
-    računari firme rade sa njim preko lokalne mreže ili VPN-a.
+    računari firme rade sa njim preko lokalne mreže, VPN-a ili – ako firma tako odluči – preko javne
+    adrese servera na internetu (program podržava glavnu i rezervne adrese istog servera).
 - **Vlasnik platforme** (nalog na serveru za upravljanje firmama) **nema** pristup reklamacijama i
   podacima kupaca. Pristup radi podrške moguć je samo ako ga administrator firme odobri, na 1–72 sata,
   samo za pregled, uz upis u evidenciju.
-- **Nadogradnja preko interneta**: program pita javni servis GitHub da li postoji nova verzija; šalju
-  se samo zahtev i verzija programa (GitHub vidi IP adresu firme). Podaci firme se ne šalju.
+- **Nadogradnja preko interneta**: program i server firme pitaju javni servis GitHub da li postoji nova
+  verzija i preuzimaju je; šalju se samo zahtev i verzija programa (GitHub vidi IP adresu firme).
+  Podaci firme se ne šalju. Server firme se može podesiti da se nadograđuje sam, noću.
+- **Mejl iz programa** (od 13.12.2026): administrator firme može podesiti nalog mejla firme (npr. Gmail)
+  da bi iz programa poslao **kod za povezivanje novog računara** kolegi. Poruka sadrži kod, adresu i port
+  servera – ne podatke kupaca. Mejl ide preko mejl servisa koji je firma izabrala (taj servis vidi
+  poruku i adresu primaoca). Program sam ne šalje ništa; šalje samo kada administrator to pokrene.
 
 ## 2. Čiji se podaci obrađuju i koji
 
@@ -35,6 +41,8 @@
 | | **evidencija radnji** – ko je, kada, šta uradio (unos, izmena, status, prilog, izvoz, prijava/odjava, administracija) | evidencija (nepromenljiva) | da (automatski) |
 | **Odgovorna lica** pravnih lica i prodavnica | ime, telefon, e-mail | podaci firme | ne |
 | **Računari** (rad sa serverom) | naziv računara (upisuje korisnik), operativni sistem, verzija programa, vreme poslednje veze | server | da |
+| **Primaoci mejla** iz programa (zaposleni firme) | mejl adresa – samo za slanje; **ne čuva se** (evidencija beleži samo da je mejl poslat i vrstu poruke) | – | – |
+| **Administrator** koji podesi mejl | mejl adresa naloga za slanje (u podešavanju računara); lozinka u sistemskom skladištu ključeva | računar | ne |
 
 Program **ne prikuplja** JMBG, broj lične karte, podatke o plaćanju ni lokaciju. Program ne
 ograničava sadržaj slobodnog teksta i priloga, pa u njih korisnik može da unese bilo šta.
@@ -51,14 +59,14 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 | Mesto | Šta | Napomena |
 |---|---|---|
 | Računar firme, folder podataka programa (Windows `%LOCALAPPDATA%\MJ\DnevnikReklamacija`, macOS `~/Library/Application Support/MJ/DnevnikReklamacija`) | baza i prilozi | šifrovano (odeljak 5) |
-| Rezervne kopije na računaru | iste baze | šifrovane; čuva se 10 automatskih + ručne |
+| Rezervne kopije na računaru | iste baze | šifrovane; čuva se 10 automatskih (firma bira 1–100) + ručne |
 | Kopije izvezene na spoljni disk | iste baze | šifrovane; čuva ih firma |
 | **Izvoz podataka firme** (ZIP) | svi podaci i prilozi firme | **nije šifrovan**; pravi ga administrator, za prelazak ili arhivu |
 | **Izveštaji (PDF, Excel) i dokumenti** koje korisnik sačuva ili odštampa | podaci iz izveštaja/dokumenta | van programa – na mestu koje izabere korisnik |
 | Privremene kopije priloga pri otvaranju | jedan prilog | dešifrovane, u folderu podataka; brišu se pri izlasku i pokretanju |
 | **Server firme** (rad sa serverom) | baza PostgreSQL i prilozi | prilozi šifrovani; baza nije šifrovana na nivou fajla – preporuka šifrovan disk |
-| Rezervne kopije servera | cela baza servera | 14 automatskih + ručne; prilozi u njoj šifrovani |
-| Računari u radu sa serverom | lokalna kopija podataka za koje korisnik ima pravo | šifrovana; bez veze najviše 7 dana pregleda, posle zaključano; brisanje posle opoziva računara |
+| Rezervne kopije servera | baza servera i prilozi (jedan fajl po kopiji) | raspored po izboru firme (podrazumevano svaki dan, čuva se 14) + ručne; prilozi šifrovani; provera svih kopija jednom nedeljno |
+| Računari u radu sa serverom | lokalna kopija podataka za koje korisnik ima pravo (prilozi: otvorene reklamacije i one iz poslednjih 6 meseci; stariji se otvaraju sa servera) | šifrovana; bez veze najviše 7 dana pregleda, posle zaključano; brisanje posle opoziva računara |
 | Dnevnik rada programa i servera (logovi) | tehničke poruke | **bez podataka o ličnosti** (pravilo projekta) |
 
 ## 5. Zaštita (tehničke mere)
@@ -68,6 +76,7 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
   računar) dobija administrator pri prvom pokretanju. Prilozi na serveru – AES-GCM, ključ u posebnom
   fajlu van baze.
 - **Prenos** računar–server: HTTPS; računar pri prvom povezivanju traži potvrdu otiska sertifikata.
+  Mejl iz programa – samo šifrovana veza sa mejl serverom (STARTTLS/SSL, provera sertifikata).
 - **Pristup**: lični nalozi (bez zajedničkih i podrazumevanih lozinki); uloge (administrator,
   menadžer, operater, samo pregled) i opseg po pravnom licu, prodavnici i vrsti (B2B/B2C), proverava
   ih program i server; najmanja dužina lozinke po pravilu firme; zaključavanje naloga na 15 minuta
@@ -80,7 +89,8 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 - **Integritet**: reklamacija se ne prijavljuje kao sačuvana dok podaci i prilozi nisu upisani;
   provera baze i kopija; kopija pre svake nadogradnje.
 - Proizvođač nema skriveni pristup (nema ugrađenih naloga ni „zadnjih vrata“); nadogradnje se
-  prihvataju samo sa potpisom proizvođača.
+  prihvataju samo iz izdanja koje je napravio postupak izdanja proizvođača na GitHub-u (posle odobrenja
+  proizvođača), uz proveru veličine i kontrolnog zbira paketa.
 
 ## 6. Rokovi čuvanja i brisanje – stanje programa
 
@@ -88,8 +98,8 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
   (partner) se ne briše; uklonjen prilog ostaje sačuvan (vidljiv u istoriji).
 - **Nema funkcije** brisanja ili anonimizacije podataka jednog lica, ni brisanja posle isteka roka.
 - Evidencija radnji se čuva trajno.
-- Rezervne kopije se zamenjuju novim (10 na računaru, 14 na serveru); ručne kopije i izvozi ostaju dok
-  ih firma ne obriše.
+- Rezervne kopije se zamenjuju novim (podrazumevano 10 na računaru i 14 na serveru, broj bira firma);
+  ručne kopije i izvozi ostaju dok ih firma ne obriše.
 - Zakon o zaštiti potrošača traži čuvanje evidencije **najmanje dve godine** od podnošenja
   reklamacije (`ZAKONSKI-ROKOVI.md`); najduži rok program ne određuje.
 
@@ -108,7 +118,8 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 - administrator firme – sve podatke firme, korisnike, evidenciju;
 - vlasnik platforme – samo uz vremenski ograničeno odobrenje firme (odeljak 1);
 - proizvođač – ne, osim ako mu firma sama dâ kopiju ili izvoz (npr. radi podrške);
-- treća lica – ne (nema slanja podataka van firme; GitHub vidi samo IP pri proveri nadogradnje).
+- treća lica – ne (nema slanja podataka kupaca van firme; GitHub vidi samo IP pri proveri
+  nadogradnje; mejl servis firme vidi poruke koje administrator pošalje iz programa – kod računara).
 
 ## 9. Pitanja za pravnika
 
@@ -125,6 +136,9 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 | L8 | Izvoz podataka firme nije šifrovan. Da li je dovoljno upozorenje, ili treba šifrovan izvoz? | prenos i arhiva |
 | L9 | Server u oblaku (ako ga firma tako postavi) – prenos podataka van Srbije, ugovor sa pružaocem usluge? | buduća primena |
 | L10 | Da li je potrebna procena uticaja ili evidencija radnji obrade – za firmu (rukovaoca), i šta proizvođač treba da joj dostavi? | dokumentacija za klijente |
+| L11 | Server firme dostupan preko javne adrese na internetu (umesto VPN-a): da li to utiče na obaveze firme (bezbednost obrade, procena rizika)? Treba li program da upozori? | odeljak 1, 5 |
+| L12 | Mejl iz programa preko javnog servisa (Gmail i sl.): poruka ne sadrži podatke kupaca. Ima li obaveza za firmu ili proizvođača? Treba li isto važiti ako se kasnije omogući slanje dokumenata kupcu mejlom? | odeljak 1 |
+| L13 | Automatska nadogradnja servera (noću, sa GitHub-a): treba li za to izričita saglasnost firme u ugovoru, i ko odgovara ako nadogradnja prouzrokuje prekid rada? | ugovori sa klijentima |
 
 ## 10. Šta je moguće dodati u program (po odluci posle pravne provere)
 
