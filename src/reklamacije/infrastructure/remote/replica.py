@@ -87,7 +87,12 @@ def rights_fingerprint(ctx: AuthContext) -> str:
 
 
 def _parents_first(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Upis: nadređeni zapisi pre zavisnih (redosled tabela u ``MODELS``), brisanje obrnuto.
+    """Prvo brisanja (zavisni zapisi pre nadređenih), pa upis (nadređeni pre zavisnih, redosled u ``MODELS``).
+
+    Brisanja idu prva: server zapis zamenjuje novim (npr. preračunati rokovi – stari se brišu, novi imaju
+    novi ID, a ista jedinstvena polja); upis novog pre brisanja starog kršio je jedinstvenost i
+    sinhronizacija je stajala na tom delu (prijava vlasnika, 14.12.2026). U jednom delu je svaki zapis samo
+    jednom (poslednje stanje), a brisanje starijeg zapisa nikad nije u kasnijem delu od upisa novog.
 
     Provera stranih ključeva je odložena do kraja dela, ali dok postoji ijedna privremena povreda,
     SQLite pri svakom upisu nadređenog zapisa pretražuje zavisne tabele – na 50.000 reklamacija to je
@@ -96,7 +101,7 @@ def _parents_first(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     def key(ch: dict[str, Any]) -> tuple[int, int]:
         r = rank.get(ch.get("tabela", ""), len(rank))
-        return (1, -r) if ch.get("obrisano") else (0, r)
+        return (0, -r) if ch.get("obrisano") else (1, r)
 
     return sorted(changes, key=key)  # stabilno: unutar tabele redosled sa servera
 

@@ -618,3 +618,15 @@ prijem tokom 2026 (17.705 sa isteklim rokom). Baza servera 444 MB.
 - Provereno: test (pada na starom kodu) lokalno, `--pg`, `--api`; lokalno 309, `--pg` 287, `--api` 287,
   CI-način 250; pyright 0 (macOS, Windows, Linux); `--gui-smoke`. Provera je i na serveru – potrebna
   nadogradnja servera i programa.
+
+## Sinhronizacija zastala posle preračuna rokova (prijava vlasnika, 14.12.2026)
+
+- Dnevnik programa: „Osvežavanje lokalne kopije nije uspelo – UNIQUE constraint failed: complaint_deadlines“,
+  ponavljano svakog minuta.
+- Uzrok: posle promene statusa server preračunava rokove (stari redovi obrisani, novi sa novim ID-jem);
+  lokalna kopija je u delu izmena upisivala nove pre brisanja starih.
+- Ispravka (`replica._parents_first`): prvo brisanja (zavisni pre nadređenih), pa upis. Zaglavljena kopija
+  se sama oporavlja pri sledećoj sinhronizaciji (deo se primenjuje u jednoj transakciji, kursor nije
+  pomeren). Menja se samo program na računarima – server ne.
+- Provereno: test sa pravim serverom (pada na starom kodu istom greškom); lokalno 310, `--pg` 288,
+  CI-način 250; pyright 0 (macOS, Windows, Linux).

@@ -213,7 +213,27 @@ def test_sync_writes_parents_before_children():
     page = [{"tabela": "complaint_items", "id": 1}, {"tabela": "complaints", "id": 2},
             {"tabela": "customers", "id": 3}, {"tabela": "complaints", "id": 4, "obrisano": True},
             {"tabela": "complaint_items", "id": 5, "obrisano": True}, {"tabela": "complaints", "id": 6}]
-    assert [c["id"] for c in _parents_first(page)] == [3, 2, 6, 1, 5, 4]
+    assert [c["id"] for c in _parents_first(page)] == [5, 4, 3, 2, 6, 1]
+
+
+def test_recomputed_deadlines_sync_to_second_computer(live, tmp_path):
+    """Prijava vlasnika (14.12.2026): posle promene statusa server preračuna rokove (stari redovi obrisani,
+    novi sa novim ID-jem) – drugi računar je upisivao nove pre brisanja starih i sinhronizacija je stala
+    („UNIQUE constraint failed: complaint_deadlines“)."""
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    r = b2c(a, store)
+    code = a.conn.create_device_code()
+    reg = ServerConnection(HttpTransport(live.url)).register_device(code, "Kasa")
+    a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    b.mode.sync()
+    before = {d.id for d in b.mode.local["complaints"].get(b.ctx, r.complaint_id)["deadlines"].values()}
+    a.complaints.change_status(a.ctx, r.complaint_id, Status_.U_OBRADI)
+    b.mode.sync()  # pre ispravke: IntegrityError
+    after = b.mode.local["complaints"].get(b.ctx, r.complaint_id)["deadlines"]
+    assert after and before.isdisjoint({d.id for d in after.values()})  # zaista novi redovi
 
 
 def test_individual_rights_apply_through_server(live, tmp_path):
