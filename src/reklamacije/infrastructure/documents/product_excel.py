@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.complaints.labels import CATEGORY_LABELS
 from reklamacije.core.errors import ValidationError
@@ -59,6 +60,8 @@ def read_products(data: bytes, layout: TableLayout | None = None) -> ExcelProduc
                               "artikla ili koristite primer fajla.")
     out = ExcelProducts([], layout.sheet)
     unknown_cat = numeric_cat = 0
+    allowed = dict(lists.current().categories)  # ono što (i server) prihvata – ADR-040
+    names = {norm(label): value for value, label in allowed.items()}
     for line, rec in iter_records(data, layout):
         name, code, raw_cat = rec.get("name", ""), rec.get("code", ""), rec.get("category", "")
         if not name and not code:
@@ -70,8 +73,8 @@ def read_products(data: bytes, layout: TableLayout | None = None) -> ExcelProduc
         if raw_cat.isdigit():  # šifra grupe iz knjigovodstvenog programa (855, 999…), ne vrsta robe
             numeric_cat += 1
         elif raw_cat:
-            known = CATEGORY_WORDS.get(norm(raw_cat))
-            if known is None:
+            known = names.get(norm(raw_cat)) or CATEGORY_WORDS.get(norm(raw_cat))
+            if known not in allowed:
                 unknown_cat += 1
             else:
                 category = known

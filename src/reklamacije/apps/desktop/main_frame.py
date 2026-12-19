@@ -26,6 +26,7 @@ from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
 from reklamacije.apps.desktop.widgets import Sidebar, display_area, run_action, show_error, show_info
 from reklamacije.core.complaints.enums import Module
+from reklamacije.core.errors import NotSupported
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
@@ -62,6 +63,7 @@ class MainFrame(wx.Frame):
         self.background: BackgroundSync | None = None
         self._asked_relogin = False
         self._revoked_handled = False
+        self._newer_told = False
         apply_icon(self)
         area = display_area(self)
         self.SetMinSize(wx.Size(min(1080, area.width), min(680, area.height)))
@@ -203,7 +205,7 @@ class MainFrame(wx.Frame):
         self.sidebar.show_item("organization", st.can(Action.MANAGE_ORG))
         self.sidebar.show_item("users", st.can(Action.MANAGE_USERS))
         self.sidebar.show_item("reports", st.can_role(Action.EXPORT))
-        self.sellers: list[str] = run_action(self, lambda: st.users.my_sellers(st.user)) or []
+        self.sellers: list[str] = run_action(self, self._my_sellers) or []
         self._show_seller()
         if self.sellers:
             self.choose_seller(first=True)
@@ -248,6 +250,12 @@ class MainFrame(wx.Frame):
             show_info(self, _("Pod ovim nalogom radi više prodavaca – izaberite svoje ime da bi se znalo ko je "
                               "primio reklamaciju."))
         self._show_seller()
+
+    def _my_sellers(self) -> list[str]:
+        try:
+            return self.state.users.my_sellers(self.state.user)
+        except NotSupported:  # stariji server nema naloge prodavnice
+            return []
 
     def _show_seller(self) -> None:
         seller = self.state.user.seller if self.state.ctx is not None else None
@@ -516,7 +524,11 @@ class MainFrame(wx.Frame):
             self.status.SetStatusText(_(f"Korisnik: {self.state.username}"), 1)
             self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
                                       (_(" – MALO PROSTORA!") if disk.low else ""), 2)
-            self.status.SetStatusText(_(f"Računar: {self.server_cfg.device_name if self.server_cfg else ''}"), 3)
+            newer = self.state.server.info.newer_program
+            self.status.SetStatusText(_("Dostupna je nova verzija programa") if newer else
+                                      _(f"Računar: {self.server_cfg.device_name if self.server_cfg else ''}"), 3)
+            if newer:
+                self._newer_program_notice()
             return
         disk = disk_status(self.state.store.paths.root)
         last = self.state.settings.get_text(LAST_AUTO_BACKUP_KEY)
@@ -529,6 +541,20 @@ class MainFrame(wx.Frame):
         self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
                                   (_(" – MALO PROSTORA!") if disk.low else ""), 2)
         self.status.SetStatusText(_(f"Poslednja automatska kopija: {last_txt}"), 3)
+
+    def _newer_program_notice(self) -> None:
+        """Server je iz novijeg izdanja (ADR-040): administratoru poruka, jednom dok je program otvoren;
+        ostalima samo tekst u statusnoj traci. Rad se ne prekida."""
+        if self._newer_told or not self.state.can(Action.MANAGE_ORG):
+            return
+        self._newer_told = True
+        wx.CallAfter(self._tell_newer)
+
+    def _tell_newer(self) -> None:
+        if self:
+            show_info(self, _("Server je nadograđen i postoji nova verzija programa za računare.\n\n"
+                              "Ovaj računar i dalje radi. Nove mogućnosti dobija kada ga nadogradite: "
+                              "Podešavanja → Program."))
 
     def _maybe_check_update(self) -> None:
         """Dnevna provera nadogradnje (ADR-031): samo ako ju je administrator uključio na ovom računaru;

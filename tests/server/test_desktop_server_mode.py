@@ -384,3 +384,67 @@ def test_old_closed_attachments_are_fetched_on_demand(live, tmp_path, monkeypatc
     with pytest.raises(ValidationError, match="nije preuzet na ovaj računar"):
         a.complaints.open_attachment(a.ctx, doc_old)
     live.start()
+
+
+def test_program_reads_lists_and_abilities_from_server(live, tmp_path, monkeypatch):
+    """ADR-040: nova stavka na serveru stiže programu bez nadogradnje; radnja koju server ne ume se prepoznaje."""
+    from reklamacije.core.complaints import lists
+    from reklamacije.core.errors import NotSupported
+    from reklamacije.infrastructure.remote import info
+
+    a = first_admin(live, tmp_path)
+    real = info.payload()
+    try:
+        a.mode.load_info()
+        assert a.mode.info.supports("complaints", "send_to_inspection") and not a.mode.info.newer_program
+        assert lists.current() == lists.BUILTIN
+        # noviji server: nova vrsta robe, jedna radnja manje, noviji program
+        newer = info.payload()
+        newer["liste"]["vrste_robe"].append(["felna", "Felna"])
+        newer["radnje"].remove("complaints.send_to_inspection")
+        newer["revizija"] += 1
+        monkeypatch.setattr(info, "payload", lambda: newer)
+        a.mode.sync()  # stiže uz sinhronizaciju, bez ponovne prijave
+        assert lists.category_name("felna") == "Felna" and a.mode.info.newer_program
+        with pytest.raises(NotSupported, match="nadograditi server"):
+            a.complaints.send_to_inspection(a.ctx, uuid.uuid4(), "Servis", date(2026, 12, 10), "")
+        # bez veze: poslednje zapamćeno
+        live.stop()
+        lists.use(lists.BUILTIN)
+        a.mode.online = False
+        a.mode.load_info()
+        assert lists.category_name("felna") == "Felna" and a.mode.info.newer_program
+        live.start()
+        a.mode.online = True
+        # server pre ADR-040: nema adresu, nepoznata radnja ima jasnu poruku
+        real_request = a.conn.transport.request
+
+        def old(method, path, *args, **kwargs):  # noqa: ANN001, ANN202
+            if path.endswith("/mogucnosti"):
+                return 404, {"detail": "Not Found"}
+            if path.endswith("/my_sellers"):
+                return 404, {"greska": "Nepoznata radnja.", "vrsta": "NotFound"}
+            return real_request(method, path, *args, **kwargs)
+
+        monkeypatch.setattr(a.conn.transport, "request", old)
+        a.mode.refresh_info()
+        assert a.mode.info.actions is None and "akumulator" not in dict(lists.current().categories)
+    finally:
+        monkeypatch.setattr(info, "payload", lambda: real)
+        lists.use(lists.BUILTIN)
+
+
+def test_server_accepts_plain_text_from_list_and_rejects_unknown(live, tmp_path):
+    from dataclasses import replace
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    d = B2CInput(store_id=store, consumer=ConsumerData(name="Petar", phone="060111222"),
+                 received_at=datetime(2026, 12, 9, 10), purchase_date=date(2026, 11, 20), proof_of_purchase="Račun 1",
+                 consumer_request="opravka", receipt_method="licno", goods_category="akumulator",  # type: ignore[arg-type]
+                 defect_description="Ne radi.", items=[ItemInput(name="Akumulator")])
+    r = a.complaints.create_b2c(a.ctx, d)
+    assert a.complaints.get(a.ctx, r.complaint_id)["complaint"].goods_category == "akumulator"
+    with pytest.raises(ValidationError, match="Vrsta robe"):
+        a.complaints.create_b2c(a.ctx, replace(d, goods_category="felna"))  # type: ignore[arg-type]

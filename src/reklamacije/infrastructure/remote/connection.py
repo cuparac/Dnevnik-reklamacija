@@ -15,6 +15,8 @@ from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote import codec
 from reklamacije.infrastructure.remote.client import RemoteService, raise_for
 from reklamacije.infrastructure.remote.http import HttpTransport
+from reklamacije.infrastructure.remote.info import ServerInfo
+from reklamacije.infrastructure.remote.info import parse as parse_info
 from reklamacije.infrastructure.remote.services import SERVICES
 
 API = "/api/v1"
@@ -147,6 +149,15 @@ class ServerConnection:
         if not isinstance(ctx, AuthContext):
             raise AuthenticationError("Server je poslao neispravan odgovor.")
         return ctx
+
+    def server_info(self) -> ServerInfo:
+        """Šta server ume (ADR-040); stariji server nema ovu adresu."""
+        status, payload = self.transport.request("GET", API + "/mogucnosti", None, self._current_token())
+        if status == 404:
+            return ServerInfo()
+        if status != 200:
+            raise_for(status, payload if isinstance(payload, dict) else {})
+        return parse_info(payload)
 
     def logout(self) -> None:
         if self.token is not None:

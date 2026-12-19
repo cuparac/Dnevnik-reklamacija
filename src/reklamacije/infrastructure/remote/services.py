@@ -21,6 +21,7 @@ from reklamacije.core.services.reports import ReportService
 from reklamacije.core.services.settings import SettingsService
 from reklamacije.core.services.users import UserService
 
+UNKNOWN_ACTION = "Nepoznata radnja."  # isti tekst šalju i stariji serveri – program ga prepoznaje (ADR-040)
 SERVICES: dict[str, type] = {
     "complaints": ComplaintService, "catalog": CatalogService, "org": OrgService, "users": UserService,
     "settings": SettingsService, "documents": DocumentService, "reports": ReportService,
@@ -58,5 +59,5 @@ def bind(service: Any, name: str, method: str) -> tuple[Any, bool]:
     if key not in methods():
         from reklamacije.core.errors import NotFound
 
-        raise NotFound("Nepoznata radnja.")
+        raise NotFound(UNKNOWN_ACTION)
     return getattr(service, method), methods()[key]

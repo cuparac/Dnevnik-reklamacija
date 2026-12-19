@@ -73,8 +73,9 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 Podešavanja → **Program** → **Proveri nadogradnju…** (preko interneta) ili **Nadogradi iz ZIP
 fajla…**. Program pre nadogradnje sam napravi rezervnu kopiju. Nadogradnju radi samo administrator –
-i na računarima prodavaca (prijavite se tamo kao administrator). U radu sa serverom server i
-program treba da budu iste verzije: prvo server, pa računari.
+i na računarima prodavaca (prijavite se tamo kao administrator). U radu sa serverom
+prvo nadogradite server, pa računare kada stignete: stariji program radi i dalje, a nove vrste robe i
+nazive dobija sa servera. Kada postoji noviji program, to piše u statusnoj traci.
 
 ## 7. Kada nešto ne radi
 

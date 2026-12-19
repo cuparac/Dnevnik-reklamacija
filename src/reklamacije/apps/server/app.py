@@ -525,6 +525,13 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             access.set_seller(token, name)
             return {"ok": True}
 
+        @app.get(f"{API}/mogucnosti")
+        def mogucnosti(_ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+            """Verzija, radnje i liste za izbor – program po njima prikazuje ekrane (ADR-040)."""
+            from reklamacije.infrastructure.remote.info import payload
+
+            return payload()
+
         @app.get(f"{API}/ja/kontekst")
         def kontekst(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
             """Prava prijavljenog korisnika – program po njima prikazuje menije (proverava ih server)."""

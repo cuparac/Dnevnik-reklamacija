@@ -311,6 +311,11 @@ proveri da li postoji nova verzija i samo javi administratoru; nadogradnja je uv
 U radu sa serverom: ako server traži noviju verziju programa, program to kaže pri prijavi i odmah
 ponudi proveru nadogradnje.
 
+U radu sa serverom program **ne mora uvek biti najnoviji**: vrste robe, zahteve potrošača, načine prijema i
+nazive statusa čita sa servera, pa se nove stavke pojave same (posle sinhronizacije ili prijave). Kada postoji noviji
+program, u statusnoj traci piše „Dostupna je nova verzija programa“, a administrator dobija i poruku; rad
+se ne prekida. Nadogradnja računara je potrebna za nove ekrane, dugmad i ispravke u samom programu.
+
 **Iz ZIP fajla** (bez interneta) – Podešavanja → **Program** → **Nadogradi iz ZIP fajla…** (samo
 administrator firme):
 1. Preuzmite paket za vaš računar (npr. `DnevnikReklamacija-Windows-x64-Portable.zip`; može i ZIP

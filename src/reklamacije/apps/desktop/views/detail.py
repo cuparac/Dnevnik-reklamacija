@@ -15,15 +15,16 @@ from reklamacije.apps.desktop import complaint_dialogs as cd
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    CATEGORY_LABELS, DEADLINE_LABELS, RECEIPT_LABELS, REQUEST_LABELS, fmt_date, fmt_datetime, fmt_timestamp, fmt_deadline,
+    DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp, fmt_deadline,
     fmt_money, fmt_quantity, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, place_dialog, run_action, show_info
-from reklamacije.core.complaints.enums import ConsumerRequest, Module, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
-from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label, legal_category
+from reklamacije.core.complaints import lists
+from reklamacije.core.complaints.enums import Decision, DeliveryMethod, Module
+from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
 from reklamacije.core.complaints.serials import display_serials
-from reklamacije.core.complaints.status import FINAL, Status
+from reklamacije.core.complaints.status import FINAL
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ItemInput
 from reklamacije.infrastructure.database.models import Complaint
@@ -38,9 +39,9 @@ def open_with_system(path: Path) -> None:
 
 def _goods(value: str) -> str:
     """Izabrana vrsta robe, a ako je zakon vodi pod drugim nazivom – i on: „Guma – putnička (po zakonu: ostala roba)“."""
-    legal = legal_category(value)
-    name = _label(CATEGORY_LABELS, GoodsCategory, value)
-    return name if legal == value else f"{name} (po zakonu: {_label(CATEGORY_LABELS, GoodsCategory, legal).lower()})"
+    legal = lists.legal_of(value)
+    name = lists.category_name(value)
+    return name if legal == value else f"{name} (po zakonu: {lists.category_name(legal).lower()})"
 
 
 def _label(mapping: dict, enum: type, value: str | None) -> str:
@@ -194,7 +195,7 @@ class ComplaintDetailDialog(wx.Dialog):
 
     def _update_buttons(self) -> None:
         c = self.c
-        final = Status(c.status) in FINAL
+        final = c.status in FINAL
         kw = {"business_entity_id": c.business_entity_id, "store_id": c.store_id, "module": c.module}
         can_edit = self.state.can(Action.EDIT, **kw) and not final
         self.btn["status"].Enable(bool(cd.allowed_statuses(self.state, c)))
@@ -203,6 +204,7 @@ class ComplaintDetailDialog(wx.Dialog):
         out = c.inspection_sent_on is not None and c.inspection_returned_on is None
         self.btn["inspection"].SetLabel(_("Vraćeno sa pregleda…") if out else _("Poslato na pregled…"))
         self.btn["inspection"].InvalidateBestSize()
+        self.btn["inspection"].Show(self.state.supports("complaints", "send_to_inspection"))
         self.btn["reply"].Show(c.module == "B2C")
         self.btn["reply"].Enable(can_edit and c.response_delivered_at is not None)
         self.btn["extend"].Enable(can_edit and c.extension_until is None)
@@ -373,9 +375,9 @@ def info_lines(c: Complaint) -> list[str]:
             f"{c.agreed_resolution_days or '–'} dana",
             _join(("Ugovorni uslovi", c.contract_terms)), _join(("Primio (prodavac)", c.seller_name))])
     else:
-        req = f"{_label(REQUEST_LABELS, ConsumerRequest, c.consumer_request)} {c.consumer_request_note or ''}"
+        req = f"{lists.request_name(c.consumer_request)} {c.consumer_request_note or ''}"
         block("PRIJEM", [
-            _join(("Način prijema", _label(RECEIPT_LABELS, ReceiptMethod, c.receipt_method))),
+            _join(("Način prijema", lists.receipt_name(c.receipt_method))),
             _join(("Dokaz kupovine", c.proof_of_purchase), ("Datum kupovine", fmt_date(c.purchase_date))),
             _join(("Zahtev potrošača", req)), _join(("Izjava potrošača", c.consumer_statement)),
             _join(("Primio (prodavac)", c.seller_name))])

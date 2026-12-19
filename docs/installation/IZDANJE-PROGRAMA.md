@@ -24,6 +24,8 @@ Zaštita zato zavisi od vašeg GitHub naloga: ko ga preuzme, mogao bi da napravi
 
 1. Povećajte verziju na **dva** mesta (moraju biti iste – proverava test): `version` u
    `pyproject.toml` i `__version__` u `src/reklamacije/__init__.py` (npr. `1.1.0`), pa `uv lock`.
+   Izmena bez nove verzije (npr. probni paket): povećajte `__revision__` u istom fajlu – po njemu program
+   zna da je server noviji (ADR-040).
 2. Ako nova verzija programa ne radi sa starijim serverom ili server sa starijim programom: podignite
    `MIN_CLIENT_VERSION` u `src/reklamacije/apps/server/app.py` i prvo nadogradite server.
 3. Commit i push, pa oznaka verzije **sa opisom izmena** (taj tekst računari prikazuju pre

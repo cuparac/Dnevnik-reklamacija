@@ -12,7 +12,8 @@ from reklamacije.core.complaints.labels import (  # noqa: F401 – ponovni izvoz
     CATEGORY_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS,
     REQUEST_LABELS,
 )
-from reklamacije.core.complaints.status import LABELS, Status
+from reklamacije.core.complaints.lists import status_name
+from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import (
     ROLE_ACTIONS, ROLE_LABELS, Action, Role,
@@ -48,10 +49,7 @@ BACKUP_LABELS = {"rucno": "ručna", "auto": "automatska", "pre-nadogradnje": "pr
 
 
 def status_label(value: str) -> str:
-    try:
-        return LABELS[Status(value)]
-    except ValueError:
-        return value
+    return status_name(value)
 
 
 def fmt_date(d: date | datetime | None) -> str:

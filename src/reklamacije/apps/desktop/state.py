@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
+from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services.audit import AuditService
@@ -102,6 +103,7 @@ class AppState:
         """Druga baza (serverski režim: lokalna kopija drugog korisnika) – servisi se prave ponovo."""
         self.store = store
         self.server, self.server_auth = None, None
+        lists.use(lists.BUILTIN)
         self.__post_init__()
 
     def enter_server_mode(self, mode: ServerMode, username: str, device_token: str) -> None:
@@ -109,6 +111,7 @@ class AppState:
         from datetime import timedelta
 
         self.server = mode
+        mode.load_info()
         self.server_auth = ServerAuth(mode, device_token)
         for name, proxy in mode.proxies.items():
             setattr(self, name, proxy)
@@ -164,6 +167,10 @@ class AppState:
         elif self.ctx is not None:
             self.auth.logout(self.ctx)
         self.ctx, self.session, self.username = None, None, ""
+
+    def supports(self, service: str, method: str) -> bool:
+        """Da li server ume ovu radnju (ADR-040); lokalni režim ume sve."""
+        return self.server is None or self.server.info.supports(service, method)
 
     def can_role(self, action: Action) -> bool:
         """Uloga uopšte ima pravo (bez obzira na opseg) – za prikaz stavki menija."""

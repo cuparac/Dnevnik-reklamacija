@@ -719,3 +719,21 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Prozori:** glavni prozor pamti veličinu i položaj (`Config/prozor.json`, po računaru); prozori ne izlaze
   iz ekrana (`widgets.place_dialog`), dugmad pregleda štampe prelaze u drugi red na uskom ekranu.
 - **Posledice:** nadograditi server, pa računare; stariji program ne poznaje nove vrste robe.
+
+## ADR-040 Program čita liste i mogućnosti sa servera – P (19.12.2026, odobrio vlasnik)
+
+- **Zašto:** nova stavka u listi ili stariji server ne treba da traže istovremenu nadogradnju svih računara.
+- **Server** na `GET /api/v1/mogucnosti` (samo prijavljen računar) šalje verziju, `__revision__`, spisak radnji i
+  liste: vrste robe (i njihovu zakonsku vrstu), zahteve potrošača, načine prijema i nazive statusa. Nema podataka firme.
+- **Program** ih čita pri prijavi i posle svake sinhronizacije i čuva u lokalnoj kopiji za rad bez veze
+  (`infrastructure/remote/info.py`, `core/complaints/lists.py`). Neispravna ili nepotpuna lista zamenjuje se
+  ugrađenom. Lokalni režim koristi samo ugrađene liste.
+- **Radnja koju server ne ume** ne šalje se; dugmad „Izmeni…“, „Prodavci…“, „Obriši…“ (korisnici) i „Poslato na
+  pregled…“ se tada ne prikazuju. Server pre ADR-040 ne javlja spisak: dugmad ostaju, a poruka kaže da server
+  treba nadograditi. Takvom serveru se nude samo prvobitne četiri vrste robe.
+- **Nova verzija programa:** kad server ima veću verziju ili `__revision__`, statusna traka to kaže svima, a
+  administrator dobija poruku jednom po pokretanju. Rad se ne prekida; `MIN_CLIENT_VERSION` (ADR-031) ostaje za
+  slučaj kada stariji program zaista ne sme da radi.
+- **Provera ostaje na serveru:** vrednost koje nema na listi se odbija (`lists.known`).
+- **Ograničenja:** novi ekrani, dugmad i prelazi između statusa i dalje traže novi program. Nove liste vide
+  samo programi od ove verzije nadalje. `__revision__` se povećava uz svaku izmenu koju računari treba da dobiju.

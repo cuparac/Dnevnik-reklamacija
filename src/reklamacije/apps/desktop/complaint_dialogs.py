@@ -15,15 +15,16 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    CATEGORY_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity,
+    DECISION_LABELS, DELIVERY_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity,
     parse_date, parse_datetime, parse_decimal, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
+from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.enums import (
-    ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
+    Decision, DeliveryMethod, GoodsCategory, Module,
 )
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, FINAL, TRANSITIONS, Status
@@ -326,14 +327,14 @@ class ComplaintFormDialog(wx.Dialog):
         f = self.form
         f.date("date", _("Datum prijema"), now_d, required=True)
         f.time("time", _("Vreme prijema"), now_t, required=True)
-        f.choice("category", _("Vrsta robe/usluge"), [(g, _(CATEGORY_LABELS[g])) for g in GoodsCategory],
-                 GoodsCategory.OSTALO)
+        f.choice("category", _("Vrsta robe/usluge"), [(v, _(t)) for v, t in lists.current().categories],
+                 GoodsCategory.OSTALO.value)
         if module is Module.B2C:
-            f.choice("method", _("Način prijema"), [(m, _(RECEIPT_LABELS[m])) for m in ReceiptMethod])
+            f.choice("method", _("Način prijema"), [(v, _(t)) for v, t in lists.current().receipts])
             f.text("proof", _("Račun / dokaz kupovine"), hint=_("broj računa ili opis dokaza"), required=True)
             f.date("purchase", _("Datum kupovine"), required=True)
             f.choice("request", _("Zahtev potrošača"), [(None, _("— izaberite —"))] +
-                     [(r, _(REQUEST_LABELS[r])) for r in ConsumerRequest], required=True)
+                     [(v, _(t)) for v, t in lists.current().requests], required=True)
             f.text("request_note", _("Obrazloženje zahteva"))
             f.text("defect", _("Opis nedostatka"), multiline=True, width=300, required=True)
             f.text("statement", _("Izjava potrošača"), multiline=True, width=300)
@@ -472,6 +473,8 @@ _TOLERANCE = timedelta(minutes=5)
 def allowed_statuses(state: AppState, c: Complaint) -> list[Status]:
     """Prelazi koje korisnik sme da izvrši (provera i u servisu)."""
     out = []
+    if c.status not in TRANSITIONS:  # status iz novije verzije servera – program ga samo prikazuje (ADR-040)
+        return out
     for st in sorted(TRANSITIONS[Status(c.status)], key=list(Status).index):
         action = Action.APPROVE if st in DECISIONS else Action.DELETE if st is Status.STORNIRANA else Action.EDIT
         if state.can(action, business_entity_id=c.business_entity_id, store_id=c.store_id, module=c.module):
@@ -694,7 +697,7 @@ class DeletedItemsDialog(wx.Dialog):
         s.Add(row, 0, wx.EXPAND | wx.ALL, 16)
         self.SetSizerAndFit(s)
         self.Bind(wx.EVT_CLOSE, lambda _e: self.EndModal(wx.ID_OK if self.changed else wx.ID_CANCEL))
-        final = Status(complaint.status) in FINAL
+        final = complaint.status in FINAL
         can = state.can(Action.MANAGE_ORG) and not final
         self.restore_btn.Enable(can)
         self.hint.SetLabel("" if can else _("Zatvorena ili stornirana reklamacija se ne menja.") if final

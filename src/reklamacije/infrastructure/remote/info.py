@@ -1,0 +1,51 @@
+"""Šta server ume: verzija, radnje i liste za izbor (ADR-040).
+
+Program to čita pri prijavi i pri svakoj sinhronizaciji, i čuva u lokalnoj kopiji za rad bez veze.
+Server pre ADR-040 ovo ne javlja: ``actions`` je tada ``None`` (nepoznato), a vrste robe su prvobitne.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from reklamacije import __revision__, __version__
+from reklamacije.core.complaints import lists
+
+
+@dataclass(frozen=True)
+class ServerInfo:
+    version: str = ""
+    revision: int = 0
+    actions: frozenset[str] | None = None
+    lists: lists.Lists = lists.OLD_SERVER
+
+    def supports(self, service: str, method: str) -> bool:
+        return self.actions is None or f"{service}.{method}" in self.actions
+
+    @property
+    def newer_program(self) -> bool:
+        """Server je iz novijeg izdanja – postoji i noviji program za računare."""
+        from reklamacije.infrastructure.update import _version_tuple
+
+        if not self.version:
+            return False
+        return (_version_tuple(self.version), self.revision) > (_version_tuple(__version__), __revision__)
+
+
+def payload() -> dict[str, Any]:
+    """Odgovor servera (``GET /api/v1/mogucnosti``)."""
+    from reklamacije.infrastructure.remote.services import methods
+
+    return {"verzija": __version__, "revizija": __revision__, "liste": lists.to_json(lists.BUILTIN),
+            "radnje": sorted(f"{s}.{m}" for s, m in methods())}
+
+
+def parse(data: Any) -> ServerInfo:
+    if not isinstance(data, dict):
+        return ServerInfo()
+    actions, revision = data.get("radnje"), data.get("revizija")
+    return ServerInfo(version=str(data.get("verzija") or "")[:40],
+                      revision=revision if isinstance(revision, int) else 0,
+                      actions=frozenset(map(str, actions)) if isinstance(actions, list) else None,
+                      lists=lists.from_json(data.get("liste")))

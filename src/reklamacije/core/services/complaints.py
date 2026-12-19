@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -16,6 +16,7 @@ from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
+from reklamacije.core.complaints.lists import known
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
 from reklamacije.core.errors import (
@@ -296,6 +297,9 @@ class ComplaintService(ServiceBase):
     def create_b2c(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
         tid = self._tid(ctx)
         required_b2c(d)
+        d = replace(d, goods_category=known(GoodsCategory, d.goods_category, "Vrsta robe"),
+                    receipt_method=known(ReceiptMethod, d.receipt_method, "Način prijema"),
+                    consumer_request=known(ConsumerRequest, d.consumer_request, "Zahtev potrošača"))
         self._validate_items(d.items)
         warnings = request_warnings(d.consumer_request, d.purchase_date, d.received_at.date(),
                                     d.consumer_request_note)
@@ -341,6 +345,7 @@ class ComplaintService(ServiceBase):
     def create_b2b(self, ctx: AuthContext, d: B2BInput) -> SaveResult:
         tid = self._tid(ctx)
         required_b2b(d)
+        d = replace(d, goods_category=known(GoodsCategory, d.goods_category, "Vrsta robe"))
         self._validate_items(d.items)
         ctx.require(Action.CREATE, business_entity_id=d.business_entity_id, module="B2B")
         with self.store.session() as s:

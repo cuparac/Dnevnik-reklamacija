@@ -35,5 +35,9 @@ class SessionExpired(AuthenticationError):
     """Prijava na server je istekla, opozvana ili je nema – potrebna je nova prijava (ADR-028)."""
 
 
+class NotSupported(ValidationError):
+    """Server je stariji od programa i ne poznaje ovu radnju (ADR-040)."""
+
+
 class UpdateRequired(DomainError):
     """Server ne prihvata ovu verziju programa – potrebna je nadogradnja programa (ADR-031)."""

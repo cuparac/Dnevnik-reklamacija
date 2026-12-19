@@ -9,9 +9,10 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, ROLE_LABELS, parse_date, parse_int
+from reklamacije.apps.desktop.presenters import ROLE_LABELS, parse_date, parse_int
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog
+from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.enums import GoodsCategory, Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.numbering.format import format_number
@@ -392,6 +393,12 @@ class HolidayDialog(FormDialog):
 MODULE_LABELS = {Module.B2B: "B2B – veleprodaja", Module.B2C: "B2C – maloprodaja"}
 
 
+def _categories(value: str) -> list[tuple[str, str]]:
+    """Vrste robe za izbor; vrsta koju artikal već ima ostaje na listi i kad je server više nema."""
+    items = list(lists.current().categories)
+    return items if not value or value in dict(items) else [*items, (value, lists.category_name(value))]
+
+
 class ProductDialog(FormDialog):
     """Artikal kataloga (šifra, naziv, vrsta robe)."""
 
@@ -401,7 +408,7 @@ class ProductDialog(FormDialog):
         f = self.form
         f.text("code", _("Šifra"), product.code if product else "")
         f.text("name", _("Naziv"), product.name if product else "", required=True, width=300)
-        f.choice("category", _("Vrsta robe"), [(k.value, v) for k, v in CATEGORY_LABELS.items()],
+        f.choice("category", _("Vrsta robe"), _categories(product.category if product else ""),
                  product.category if product else GoodsCategory.OSTALO.value)
         self.finish()
 

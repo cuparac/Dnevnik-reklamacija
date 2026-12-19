@@ -10,7 +10,8 @@ import wx
 from reklamacije.apps.desktop import admin_dialogs as ad
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import CATEGORY_LABELS, role_text
+from reklamacije.apps.desktop.presenters import role_text
+from reklamacije.core.complaints.lists import category_name
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, run_action, show_info
 from reklamacije.core.security.permissions import Action, Scope
@@ -189,12 +190,15 @@ class UsersView(wx.Panel):
                                       (_("Status"), 90), (_("Opseg"), 300),
                                       (_("Prodavci"), 200)])
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
-        s.Add(_toolbar(self, [(_("Novi korisnik…"), self._new), (_("Izmeni…"), self._edit),
+        top = _toolbar(self, [(_("Novi korisnik…"), self._new), (_("Izmeni…"), self._edit),
                               (_("Prava…"), self._role), (_("Opseg…"), self._add_scope),
-                              (_("Cela firma"), self._clear_scopes), (_("Nova lozinka…"), self._reset)]),
-              0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
+                              (_("Cela firma"), self._clear_scopes), (_("Nova lozinka…"), self._reset)])
+        s.Add(top, 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
         row = _toolbar(self, [(_("Prodavci…"), self._sellers), (_("Aktiviraj / deaktiviraj"), self._toggle),
                               (_("Obriši…"), self._delete)])
+        # dugmad koja stariji server ne podržava se ne prikazuju (ADR-040)
+        self.by_method = {"update_user": top.GetItem(1).GetWindow(), "set_sellers": row.GetItem(0).GetWindow(),
+                          "delete_user": row.GetItem(2).GetWindow()}
         self.show_inactive = wx.CheckBox(self, label=_("Prikaži i neaktivne"))
         self.show_inactive.Bind(wx.EVT_CHECKBOX, lambda _e: self.refresh_all())
         row.Add(self.show_inactive, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
@@ -204,6 +208,9 @@ class UsersView(wx.Panel):
         self.SetSizer(s)
 
     def refresh_all(self) -> None:
+        for method, btn in self.by_method.items():
+            btn.Show(self.state.supports("users", method))
+        self.Layout()
         rows: list[UserRow] = run_action(self, lambda: self.state.users.list_users(self.state.user)) or []
         if not self.show_inactive.GetValue():
             rows = [r for r in rows if r.active]
@@ -420,8 +427,7 @@ class ProductsView(wx.Panel):
         rows = run_action(self, lambda: self.state.catalog.search_products(u, self.search.GetValue(),
                                                                           limit=self.LIMIT)) or []
         total = run_action(self, lambda: self.state.catalog.count_products(u)) or 0
-        cats = {k.value: v for k, v in CATEGORY_LABELS.items()}
-        self.list.set_rows([(p, [p.code, p.name, cats.get(p.category, p.category)]) for p in rows])
+        self.list.set_rows([(p, [p.code, p.name, category_name(p.category)]) for p in rows])
         shown = _(f"prikazano prvih {len(rows)}") if len(rows) >= self.LIMIT else _(f"prikazano {len(rows)}")
         self.count.SetLabel(_(f"Ukupno artikala: {total} ({shown})"))
         self.Layout()

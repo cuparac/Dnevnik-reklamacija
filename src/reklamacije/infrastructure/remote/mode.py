@@ -11,20 +11,31 @@ je ``ModeProxy``:
 
 from __future__ import annotations
 
+import json
+import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from reklamacije.core.errors import DeviceRevoked, SessionExpired, ValidationError
+from reklamacije.core.complaints import lists
+from reklamacije.core.errors import (
+    DeviceRevoked, DomainError, NotFound, NotSupported, SessionExpired, ValidationError,
+)
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote.connection import ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost
+from reklamacije.infrastructure.remote.info import ServerInfo, parse
 from reklamacije.infrastructure.remote.replica import (
     NOT_DOWNLOADED, OFFLINE_DAYS, OFFLINE_EXPIRED, ProgressFn, Replica, SyncProgress, SyncResult,
 )
+from reklamacije.infrastructure.remote.services import UNKNOWN_ACTION
 from reklamacije.infrastructure.database.attachments import AttachmentError
+
+log = logging.getLogger("reklamacije.server")
+INFO = "server_mogucnosti"  # poslednji odgovor servera, za rad bez veze (ADR-040)
+NOT_SUPPORTED = "Server je starija verzija i ne podržava ovu radnju. Potrebno je nadograditi server."
 
 # Radnje pregleda koje rade i bez veze (iz lokalne kopije)
 READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
@@ -73,6 +84,7 @@ class ServerMode:
         self.needs_login = False
         self.listeners: list[Callable[[], None]] = []
         self._sync_lock = threading.Lock()
+        self.info = ServerInfo()
         self.proxies = {name: ModeProxy(self, name) for name in READ_METHODS}
 
     # ---------------------------------------------------------------- stanje
@@ -91,6 +103,32 @@ class ServerMode:
     @property
     def last_sync(self) -> datetime | None:
         return self.replica.last_sync
+
+    # ---------------------------------------------------------------- šta server ume (ADR-040)
+    def load_info(self) -> None:
+        """Pri prijavi: odgovor servera, a bez veze poslednji zapamćen."""
+        raw = self.replica.meta(INFO)
+        try:
+            self.info = parse(json.loads(raw)) if raw else ServerInfo()
+        except ValueError:
+            self.info = ServerInfo()
+        lists.use(self.info.lists)
+        if self.online:
+            self.refresh_info()
+
+    def refresh_info(self) -> None:
+        """Greška ovde nikad ne zaustavlja rad – ostaje ono što je poslednje poznato."""
+        try:
+            info = self.connection.server_info()
+            self.replica.set_meta(**{INFO: json.dumps(
+                {} if info.actions is None else
+                {"verzija": info.version, "revizija": info.revision, "radnje": sorted(info.actions),
+                 "liste": lists.to_json(info.lists)})})
+        except (ConnectionLost, DomainError, RuntimeError) as exc:  # RuntimeError: greška 5xx na serveru
+            log.info("Mogućnosti servera nisu pročitane: %s", type(exc).__name__)
+            return
+        self.info = info
+        lists.use(info.lists)
 
     def _changed(self) -> None:
         for fn in list(self.listeners):
@@ -151,6 +189,7 @@ class ServerMode:
             self._changed()
             result = self.replica.sync(self.connection, self.ctx, progress=report)
             self.sync_failed = False
+            self.refresh_info()  # server je možda u međuvremenu nadograđen
             return result
         except ConnectionLost:
             self.online = False
@@ -191,8 +230,14 @@ class ModeProxy:
             if mode.revoked:
                 raise DeviceRevoked(REVOKED_MESSAGE)
             if mode.online:
+                if not mode.info.supports(name, method):
+                    raise NotSupported(NOT_SUPPORTED)
                 try:
                     return getattr(remote, method)(*args, **kwargs)
+                except NotFound as exc:  # server pre ADR-040 ne javlja šta ume
+                    if str(exc) == UNKNOWN_ACTION:
+                        raise NotSupported(NOT_SUPPORTED) from exc
+                    raise
                 except DeviceRevoked:
                     mode.mark_revoked()
                     raise
