@@ -3,11 +3,13 @@
 Pokretanje (macOS):  uv run python docs/uputstva/alat/slike.py
 Podaci su izmišljeni i u privremenom folderu – prava baza se ne otvara. Posle izmene ekrana pokrenuti
 ponovo, pogledati slike, pa napraviti PDF-ove (pdf.py).
+Sa ``--readme`` pravi samo slike za README.md (docs/readme), bez crvenih brojeva.
 """
 
 from __future__ import annotations
 
 import secrets
+import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -33,7 +35,9 @@ from reklamacije.core.services.org import EntityData, StoreData
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
-OUT = Path(__file__).resolve().parents[1] / "slike"
+README = "--readme" in sys.argv
+README_SHOTS = {"kontrolna-tabla", "nova-reklamacija", "detalj-rukovodilac", "izvestaji", "potvrda"}
+OUT = Path(__file__).resolve().parents[2] / "readme" if README else Path(__file__).resolve().parents[1] / "slike"
 SCALE = 2
 RED = wx.Colour(200, 30, 45)
 
@@ -47,6 +51,10 @@ class Mark:
 
 
 def shot(win: wx.Window, name: str, marks: list[Mark] | None = None, crop: tuple[int, int] | None = None) -> None:
+    if README:
+        if name not in README_SHOTS:
+            return
+        marks = None
     for _ in range(4):
         win.Update()
         wx.Yield()
@@ -292,6 +300,7 @@ def admin_shots(st: AppState, d: dict, tmp: Path) -> None:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     app = wx.App(False)
+    app.SetAppearance(wx.App.Appearance.Light)  # i kada je sistem u tamnom režimu
     theme.apply(False)
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t) / "privremeno"

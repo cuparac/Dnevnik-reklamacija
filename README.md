@@ -1,33 +1,87 @@
-# Dnevnik reklamacija
+<p align="center">
+  <img src="src/reklamacije/assets/icons/ikonica.png" alt="Logo programa Dnevnik reklamacija" width="112">
+</p>
 
-Program za evidenciju i obradu reklamacija u maloprodaji (B2C) i veleprodaji (B2B), na srpskom jeziku.
-Radi na jednom računaru bez interneta ili na više računara preko servera u firmi.
+<h1 align="center">Dnevnik reklamacija</h1>
 
-> **Stanje: verzija 0.1.0, probni rad.** Zvanično izdanje još nije objavljeno. Rokovi i dokumenti u programu
-> čekaju pravnu proveru ([pitanja](docs/legal/ZAKONSKI-ROKOVI.md)).
+<p align="center">
+  <b>Od prijema robe do odgovora kupcu, sa rokovima pod kontrolom.</b><br>
+  Program za evidenciju i obradu reklamacija u maloprodaji i veleprodaji, na srpskom jeziku.
+</p>
 
-![Kontrolna tabla: pregled reklamacija i rokova](docs/uputstva/slike/kontrolna-tabla.png)
+<p align="center">
+  <img src="https://img.shields.io/badge/verzija-0.1.0_(probni_rad)-1F3A5F" alt="Verzija 0.1.0, probni rad">
+  <img src="https://img.shields.io/badge/Windows-x86_%7C_x64_%7C_ARM64-2563EB" alt="Windows x86, x64 i ARM64">
+  <img src="https://img.shields.io/badge/macOS-Apple_%7C_Intel-475569" alt="macOS, Apple i Intel">
+  <img src="https://img.shields.io/badge/server-Linux_%7C_Windows-15803D" alt="Server za Linux i Windows">
+  <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
+</p>
 
-*Podaci na slikama su izmišljeni. Crveni brojevi pripadaju uputstvu za prodavca.*
+<p align="center">
+  <a href="#mogućnosti">Mogućnosti</a> ·
+  <a href="#kako-radi">Kako radi</a> ·
+  <a href="#preuzimanje">Preuzimanje</a> ·
+  <a href="#uputstva">Uputstva</a> ·
+  <a href="#za-programere">Za programere</a>
+</p>
 
-## Šta program radi
+![Kontrolna tabla sa brojem reklamacija po statusu, filterima i rokovima](docs/readme/kontrolna-tabla.png)
 
-- **Reklamacije:** prijem, statusi, istorija, prilozi i fotografije, slanje robe na pregled.
-- **Rokovi:** računa rokove za odgovor i rešavanje i upozorava na one koji ističu ili su istekli.
-- **Dokumenti:** potvrda o prijemu, odgovor kupcu i drugi, u PDF-u, latinicom ili ćirilicom.
-- **Izveštaji:** po periodu, prodavnici, zaposlenom i partneru, u PDF-u i Excel-u.
-- **Više firmi i prodavnica:** numeracija, artikli, partneri i delatnosti vode se posebno za svaku firmu.
-- **Korisnici i prava:** gotovi šabloni po radnom mestu, pojedinačna prava i ograničenje na prodavnicu ili firmu.
-- **Uvoz i izvoz:** artikli i partneri iz Excel-a, izvoz svih podataka firme.
-- **Pomoć u programu:** uputstvo za radno mesto prijavljenog korisnika i spisak novosti.
+> [!NOTE]
+> Program je u probnom radu i zvanično izdanje još nije objavljeno. Zakonski rokovi i dokumenti čekaju
+> [pravnu proveru](docs/legal/ZAKONSKI-ROKOVI.md). Podaci na slikama su izmišljeni.
 
-| Nova reklamacija | Odgovor kupcu |
+## Mogućnosti
+
+| | |
 |---|---|
-| ![Unos nove reklamacije](docs/uputstva/slike/nova-reklamacija.png) | ![Odluka i odgovor kupcu](docs/uputstva/slike/odgovor.png) |
+| **Reklamacije** | Prijem, statusi, istorija svake promene, prilozi i fotografije, slanje robe na pregled |
+| **Rokovi** | Računanje rokova za odgovor i rešavanje, upozorenje pre isteka i posle njega |
+| **Dokumenti** | Potvrda o prijemu, odgovor kupcu i drugi, u PDF-u, latinicom ili ćirilicom |
+| **Izveštaji** | Po periodu, prodavnici, zaposlenom i partneru, u PDF-u i Excel-u |
+| **Više firmi** | Posebna numeracija, artikli, partneri i delatnosti za svaku firmu |
+| **Korisnici i prava** | Šabloni po radnom mestu, pojedinačna prava, ograničenje na prodavnicu ili firmu |
+| **Uvoz i izvoz** | Artikli i partneri iz Excel-a, izvoz svih podataka firme |
+| **Pomoć** | Uputstvo za radno mesto prijavljenog korisnika i novosti, u samom programu |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/nova-reklamacija.png" alt="Prozor za unos nove reklamacije"><br><sub><b>Unos reklamacije</b>: podaci prodavnice se popunjavaju sami</sub></td>
+    <td width="50%"><img src="docs/readme/detalj-rukovodilac.png" alt="Reklamacija sa podacima, karticama i radnjama"><br><sub><b>Vođenje reklamacije</b>: sve radnje i istorija na jednom mestu</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/potvrda.png" alt="Pregled potvrde o prijemu pre štampe"><br><sub><b>Dokumenti</b>: pregled pre štampe ili čuvanja u PDF-u</sub></td>
+    <td width="50%"><img src="docs/readme/izvestaji.png" alt="Ekran sa izveštajima"><br><sub><b>Izveštaji</b>: izbor perioda, štampa i Excel</sub></td>
+  </tr>
+</table>
+
+## Kako radi
+
+Program može da radi na dva načina. Firma može da počne na jednom računaru, pa kasnije pređe na server.
+
+```mermaid
+flowchart LR
+    subgraph A["Jedan računar"]
+        P1["Program"] --> B1[("Šifrovana baza<br>na računaru")]
+    end
+    subgraph B["Više računara"]
+        P2["Računar u prodavnici"] -- HTTPS --> S["Server u firmi"]
+        P3["Računar u kancelariji"] -- HTTPS --> S
+        S --> B2[("PostgreSQL i<br>šifrovani prilozi")]
+        S --> K[("Rezervne kopije")]
+    end
+```
+
+| | Jedan računar | Server i više računara |
+|---|---|---|
+| Za koga | jedna prodavnica, jedan računar | više računara ili prodavnica |
+| Internet | nije potreban | nije potreban ako su svi u istoj mreži |
+| Kada nema veze sa serverom | ne odnosi se | pregled podataka, bez unosa |
 
 ## Bezbednost podataka
 
 - Baza i prilozi na računaru su šifrovani, a ključ je u sistemskom skladištu (Windows DPAPI, macOS Keychain).
+- Administrator određuje koje prodavnice i firme korisnik vidi. To proverava i server, ne samo program.
 - Nema podrazumevanih lozinki. Evidencija aktivnosti se ne može menjati iz programa.
 - Rezervne kopije se prave automatski i pre svake nadogradnje baze, uz proveru ispravnosti.
 - Veza sa serverom ide preko HTTPS-a, a prilozi su i na serveru šifrovani.
@@ -52,7 +106,7 @@ GitHub, a paketi se čuvaju 14 dana.
 
 macOS paketi se prave samo na zahtev. Šta je i na čemu testirano: [kompatibilnost](docs/installation/KOMPATIBILNOST.md).
 
-## Pokretanje na jednom računaru
+### Pokretanje na jednom računaru
 
 1. Raspakujte ZIP. Instalacija i administratorska prava nisu potrebni.
 2. Na Windows-u pokrenite `DnevnikReklamacija.exe`, a na Mac-u `DnevnikReklamacija.app`. Paketi još nisu digitalno
