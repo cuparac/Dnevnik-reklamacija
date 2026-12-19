@@ -28,7 +28,7 @@ from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
-    ComplaintStatusHistory, Customer, Store, TenantUser, User,
+    ComplaintStatusHistory, Customer, Product, Store, TenantUser, User,
 )
 
 MAX_ATTACHMENT = 50 * 1024 * 1024
@@ -262,11 +262,18 @@ class ComplaintService(ServiceBase):
                                     filename=a.filename[:255], mime_type=a.mime_type, size=size,
                                     sha256=digest, blob_id=blob_id, created_by=user))
 
+    @staticmethod
+    def _product_of(s: Session, c: Complaint, product_id: uuid.UUID | None) -> uuid.UUID | None:
+        """Veza sa šifarnikom samo ako je artikal te firme ili zajednički (ADR-042); naziv i šifra ostaju upisani."""
+        p = s.get(Product, product_id) if product_id else None
+        ok = p is not None and p.tenant_id == c.tenant_id and p.business_entity_id in (None, c.business_entity_id)
+        return product_id if ok else None
+
     def _finish_create(self, s: Session, ctx: AuthContext, c: Complaint, items: list[ItemInput],
                        blobs: list, warnings: list[str]) -> SaveResult:  # noqa: ANN001
         tid = c.tenant_id
         for it in items:
-            s.add(ComplaintItem(tenant_id=tid, complaint_id=c.id, product_id=it.product_id,
+            s.add(ComplaintItem(tenant_id=tid, complaint_id=c.id, product_id=self._product_of(s, c, it.product_id),
                                 name=it.name.strip(), code=it.code, serial_number=it.serial_number,
                                 quantity=it.quantity, price=it.price, purchase_price=it.purchase_price,
                                 defect_description=it.defect_description, created_by=ctx.user_id))
@@ -355,6 +362,9 @@ class ComplaintService(ServiceBase):
                 raise NotFound("Pravno lice nije pronađeno.")
             if partner is None or partner.tenant_id != tid or partner.kind != "company":
                 raise NotFound("Poslovni partner nije pronađen.")
+            if partner.business_entity_id not in (None, ent.id):
+                raise ValidationError("Ovaj poslovni partner pripada drugoj firmi. Izaberite partnera ove firme ili "
+                                      "ga unesite za nju.")
         blobs = self._store_blobs(d.attachments)
 
         def tx() -> SaveResult:
@@ -766,7 +776,8 @@ class ComplaintService(ServiceBase):
             else:
                 row, action = self._item(s, c, item_id), "artikal.izmenjen"
                 row.version += 1
-            row.product_id, row.name, row.code = item.product_id, item.name.strip(), item.code
+            row.product_id = self._product_of(s, c, item.product_id)
+            row.name, row.code = item.name.strip(), item.code
             row.serial_number, row.quantity, row.price = item.serial_number, item.quantity, item.price
             row.purchase_price, row.defect_description = item.purchase_price, item.defect_description
             row.updated_by = ctx.user_id

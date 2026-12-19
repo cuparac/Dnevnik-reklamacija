@@ -521,3 +521,57 @@ def test_alternate_server_addresses(server_db, tmp_path):
     finally:
         server.should_exit = True
         time.sleep(0.3)
+
+
+def test_upgrade_gives_catalog_to_the_only_firm(pg_uri):
+    """ADR-042: s0010 sa podacima → s0011; firma sa jednim pravnim licem dobija svoje, ostale zajedničko."""
+    from alembic import command
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from reklamacije.infrastructure.server_db import migrate
+    from reklamacije.infrastructure.server_db.store import PostgresStore
+
+    name = f"t_{uuid.uuid4().hex[:12]}"
+    admin = create_engine("postgresql+psycopg://" + pg_uri.removeprefix("postgresql://"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    store = PostgresStore(make_url(pg_uri).set(database=name).render_as_string(hide_password=False), rls=False)
+
+    def add(conn, table: str, **values) -> uuid.UUID:  # noqa: ANN001, ANN003
+        """Red sa praznim obaveznim poljima (šema pre nadogradnje, bez modela)."""
+        row: dict = {"id": uuid.uuid4(), **values}
+        for col, kind in conn.execute(text("SELECT column_name, data_type FROM information_schema.columns WHERE "
+                                           "table_name = :t AND is_nullable = 'NO' AND column_default IS NULL"), {"t": table}):
+            row.setdefault(col, 1 if kind in ("integer", "bigint") else "2026-12-01" if "timestamp" in kind else
+                           False if kind == "boolean" else "{}" if kind.startswith("json") else "")
+        conn.execute(text(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join(':' + k for k in row)})"), row)
+        return row["id"]
+
+    try:
+        cfg = migrate._config()
+        want = {}
+        with store.engine.begin() as conn:
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "s0010")
+            for firms in (1, 2):
+                tid = add(conn, "tenants", name=f"Firma {firms}", status="active")
+                ids = [add(conn, "business_entities", tenant_id=tid, name=f"PL {i}") for i in range(firms)]
+                owner = ids[0] if firms == 1 else None
+                want[add(conn, "products", tenant_id=tid, name="Artikal")] = owner
+                want[add(conn, "customers", tenant_id=tid, name="Partner", kind="company")] = owner
+                want[add(conn, "customers", tenant_id=tid, name="Potrošač", kind="person")] = None
+            before = conn.execute(text("SELECT max(seq) FROM sync_changes")).scalar_one()
+        with store.engine.begin() as conn:
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "head")
+        with store.engine.connect() as conn:
+            got = dict(conn.execute(text("SELECT id, business_entity_id FROM products UNION ALL "
+                                         "SELECT id, business_entity_id FROM customers")).tuples().all())
+            changed = conn.execute(text("SELECT count(*) FROM sync_changes WHERE seq > :n"), {"n": before}).scalar_one()
+        assert got == want and changed == 2  # dodeljeni zapisi stižu i računarima
+    finally:
+        store.dispose()
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()

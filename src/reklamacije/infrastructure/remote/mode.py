@@ -41,7 +41,7 @@ NOT_SUPPORTED = "Server je starija verzija i ne podržava ovu radnju. Potrebno j
 READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "complaints": {"dashboard", "deleted_items", "get", "open_attachment", "open_in_other_years", "rows", "search",
                    "years"},
-    "catalog": {"count_partners", "count_products", "get_partner", "search_partners", "search_products",
+    "catalog": {"count_partners", "count_products", "count_shared", "get_partner", "search_partners", "search_products",
                 "suggest_products"},
     "org": {"document_style", "get_business_entity", "get_logo", "get_store", "list_business_entities",
             "list_stores", "sequence_of"},
@@ -232,8 +232,11 @@ class ModeProxy:
             if mode.online:
                 if not mode.info.supports(name, method):
                     raise NotSupported(NOT_SUPPORTED)
+                sent = kwargs
+                if name == "catalog" and not mode.info.catalog_by_entity:  # stariji server ne zna za ovaj podatak
+                    sent = {k: v for k, v in kwargs.items() if k != "entity_id"}
                 try:
-                    return getattr(remote, method)(*args, **kwargs)
+                    return getattr(remote, method)(*args, **sent)
                 except NotFound as exc:  # server pre ADR-040 ne javlja šta ume
                     if str(exc) == UNKNOWN_ACTION:
                         raise NotSupported(NOT_SUPPORTED) from exc

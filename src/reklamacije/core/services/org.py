@@ -9,6 +9,7 @@ from datetime import date
 from sqlalchemy import select
 
 from reklamacije.core.contact import sort_contact
+from reklamacije.core.complaints import activities
 from reklamacije.core.complaints.enums import DocumentScript
 from reklamacije.core.documents.style import DEFAULT_STYLE, DocumentStyle, parse_style, stored_style, style_to_json
 from reklamacije.core.errors import NotFound, ValidationError
@@ -109,6 +110,21 @@ class OrgService(ServiceBase):
             e.updated_by, e.version = ctx.user_id, e.version + 1
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="pravno_lice.izmenjeno", object_type="business_entity", object_id=e.id)
+
+    def set_activities(self, ctx: AuthContext, entity_id: uuid.UUID, values: list[str]) -> None:
+        """Delatnosti pravnog lica (ADR-041) – određuju koje se vrste robe nude pri unosu."""
+        tid = self._tid(ctx)
+        if set(values) - {v for v, _name, _cats in activities.ACTIVITIES}:
+            raise ValidationError("Nepoznata delatnost – izaberite je sa liste.")
+        stored = activities.pack(values)
+        with self.store.session() as s, s.begin():
+            e = self._entity(s, tid, entity_id)
+            if e.activities == stored:
+                return
+            e.activities, e.updated_by, e.version = stored, ctx.user_id, e.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="pravno_lice.delatnosti", object_type="business_entity", object_id=e.id,
+                         details={"delatnosti": stored})
 
     def set_document_style(self, ctx: AuthContext, entity_id: uuid.UUID, style_json: str | None) -> DocumentStyle:
         """Uvoz šablona izgleda dokumenata (strogo proveren JSON); ``None`` vraća podrazumevani izgled."""

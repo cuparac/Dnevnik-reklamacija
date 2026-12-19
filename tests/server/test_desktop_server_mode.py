@@ -15,13 +15,13 @@ from datetime import date, datetime
 
 import pytest
 import uvicorn
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from reklamacije.apps.server.app import create_app
 from reklamacije.core.complaints.enums import ConsumerRequest
 from reklamacije.core.complaints.status import Status as Status_
 from reklamacije.core.errors import PermissionDenied, ValidationError
-from reklamacije.core.security.permissions import AuthContext, Role
+from reklamacije.core.security.permissions import AuthContext, Role, Scope
 from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SearchFilter
 from reklamacije.core.services.org import EntityData, StoreData
 from reklamacije.core.services.platform import PlatformService
@@ -67,9 +67,10 @@ class LiveServer:
 
 
 @pytest.fixture
-def live(server_db) -> Iterator[LiveServer]:
+def live(server_db, tmp_path) -> Iterator[LiveServer]:
     PlatformService(server_db.system).create_owner("vlasnik", "Vlasnik Platforme", PASSWORD)
-    srv = LiveServer(create_app(server_db.system, server_db.data))
+    # svoj folder za prelazak: pri pokretanju se brišu nedovršena slanja, pa ga istovremene probe ne smeju deliti
+    srv = LiveServer(create_app(server_db.system, server_db.data, upload_dir=tmp_path / "prelazak"))
     srv.start()
     try:
         yield srv
@@ -448,3 +449,83 @@ def test_server_accepts_plain_text_from_list_and_rejects_unknown(live, tmp_path)
     assert a.complaints.get(a.ctx, r.complaint_id)["complaint"].goods_category == "akumulator"
     with pytest.raises(ValidationError, match="Vrsta robe"):
         a.complaints.create_b2c(a.ctx, replace(d, goods_category="felna"))  # type: ignore[arg-type]
+
+
+def test_activities_reach_second_computer_and_offline_copy(live, tmp_path):
+    """ADR-041: administrator bira delatnost, drugi računar je dobija i vidi i bez veze."""
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Primer gume d.o.o.", city="Beograd"))
+    reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
+    a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    a.org.set_activities(a.ctx, entity, ["gume"])
+    assert b.org.get_business_entity(b.ctx, entity).activities == "gume"
+    with pytest.raises(PermissionDenied):
+        b.org.set_activities(b.ctx, entity, [])
+    b.mode.sync()
+    live.stop()
+    assert b.org.get_business_entity(b.ctx, entity).activities == "gume" and b.mode.status is Status.OFFLINE
+
+
+def test_catalog_per_firm_in_local_copy(live, tmp_path):
+    """ADR-042: kopija prodavca sadrži artikle, partnere i potrošače samo njegove firme, odnosno prodavnice."""
+    from reklamacije.core.services.catalog import PartnerData, ProductRow
+    from reklamacije.infrastructure.database.models import Customer, Product
+
+    a = first_admin(live, tmp_path)
+    a.mode.load_info()  # kao pri prijavi u programu: bez toga se server smatra starijim
+    cat = a.catalog
+    cat.create_product(a.ctx, "Pre firme", "0")
+    old = a.org.create_business_entity(a.ctx, EntityData(name="Firma A", city="Beograd"))
+    cat.import_products(a.ctx, [ProductRow(f"A{i}", f"a{i}") for i in range(5)], entity_id=old)
+    ours = a.org.create_business_entity(a.ctx, EntityData(name="Firma B", city="Beograd"))
+    store_a = a.org.create_store(a.ctx, old, StoreData(name="PA", code="A1"))
+    store_b = a.org.create_store(a.ctx, ours, StoreData(name="PB", code="B1"))
+    b2c(a, store_a)
+    b2c(a, store_b)
+    cat.create_product(a.ctx, "B1", "b1", entity_id=ours)
+    cat.create_partner(a.ctx, PartnerData(name="Partner A"), entity_id=old)
+    cat.create_partner(a.ctx, PartnerData(name="Partner B"), entity_id=ours)
+    reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
+    uid = a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    a.users.set_scopes(a.ctx, uid, [Scope(ours, store_b, None)])
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    b.replica.sync(b.conn, b.ctx, page_size=2)  # mali delovi: firma stiže i uz ranije upisan artikal
+
+    def copied(model) -> list[str]:  # noqa: ANN001
+        with b.replica.store.session() as s:
+            return sorted(s.scalars(select(model.name)))
+
+    assert copied(Product) == ["B1", "Pre firme"] and copied(Customer) == ["Partner B", "Petar Petrović"]
+    # zajednički artikal dodeljen drugoj firmi nestaje iz kopije; dodeljen ovoj ostaje
+    assert cat.assign_to_entity(a.ctx, "products", old).assigned == 1
+    b.mode.sync()
+    assert copied(Product) == ["B1"]
+    c = computer(live.url, tmp_path, a.device_token, "admin")
+    c.replica.sync(c.conn, c.ctx, page_size=1)  # artikal je upisan pre firme kojoj je dodeljen
+    live.stop()
+    assert c.catalog.count_products(c.ctx, entity_id=old) == 6 and c.mode.status is Status.OFFLINE
+    assert [p.name for p in b.catalog.search_partners(b.ctx, "", entity_id=ours)] == ["Partner B"]
+
+
+def test_older_server_gets_no_firm_for_catalog(live, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Firma A", city="Beograd"))
+    a.mode.load_info()
+    seen: list[dict] = []
+    real = a.conn.services["catalog"]
+
+    class Spy:
+        def __getattr__(self, name: str):  # noqa: ANN204
+            def call(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+                seen.append(kwargs)
+                return getattr(real, name)(*args, **kwargs)
+            return call
+
+    monkeypatch.setitem(a.conn.services, "catalog", Spy())
+    for info, expected in ((replace(a.mode.info, actions=None), {}), (a.mode.info, {"entity_id": entity})):
+        a.mode.info = info
+        a.catalog.create_product(a.ctx, "X", "1", entity_id=entity)
+        assert seen.pop() == expected

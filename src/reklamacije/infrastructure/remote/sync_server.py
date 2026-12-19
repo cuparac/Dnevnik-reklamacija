@@ -1,8 +1,8 @@
 """Izmene za lokalnu kopiju programa (server, podfaza 7.4).
 
 Izvor je dnevnik ``sync_changes`` (okidači u bazi, migracija ``s0003``), pod RLS-om – samo firma
-prijavljenog korisnika. Reklamacije i sve što im pripada šalju se samo ako ih korisnik vidi po svom
-opsegu (isto pravilo kao pretraga). Lozinke i drugi tajni podaci se ne šalju.
+prijavljenog korisnika. Reklamacije i sve što im pripada (i potrošači) šalju se samo ako ih korisnik vidi po
+svom opsegu (isto pravilo kao pretraga), a artikli i partneri samo za njegova pravna lica (ADR-042). Lozinke i drugi tajni podaci se ne šalju.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from reklamacije.core.security.permissions import AuthContext
+from reklamacije.core.services.catalog import visible_entities
 from reklamacije.core.services.complaints import ComplaintService
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
@@ -58,6 +59,10 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
                 fetched[(table, obj.id)] = obj
     visible = _visible_complaints(s, complaints, ctx, [o for (t, _), o in fetched.items()
                                                        if t == "complaints" or t in COMPLAINT_CHILDREN])
+    entities = visible_entities(s, ctx)
+    people = _visible_people(s, complaints, ctx, [o.id for o in fetched.values()
+                                                  if isinstance(o, Customer) and o.kind == "person"])
+    needed: set[uuid.UUID] = set()  # pravna lica na koja upućuju artikli i partneri iz ovog dela
     for (table, row_id), deleted in last.items():
         obj = fetched.get((table, row_id))
         if deleted or obj is None:  # obrisan ili ga u međuvremenu više nema
@@ -66,7 +71,20 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
         cid = obj.id if table == "complaints" else getattr(obj, "complaint_id", None)
         if cid is not None and cid not in visible:
             continue  # van opsega korisnika
+        if isinstance(obj, Customer) and obj.kind == "person":
+            if obj.id not in people:
+                continue
+        elif isinstance(obj, (Customer, Product)) and obj.business_entity_id is not None:
+            if entities is not None and obj.business_entity_id not in entities:
+                # dodeljen drugoj firmi – ako je ranije bio zajednički, nestaje iz kopije
+                out.append({"tabela": table, "id": codec.encode(row_id), "obrisano": True})
+                continue
+            needed.add(obj.business_entity_id)
         out.append({"tabela": table, "id": codec.encode(row_id), "red": codec.encode(obj)})
+    # pravno lice može biti upisano u kasnijem delu nego artikal koji mu je naknadno dodeljen
+    sent = {row_id for (t, row_id), d in last.items() if t == "business_entities" and not d}
+    for e in s.scalars(select(BusinessEntity).where(BusinessEntity.id.in_(needed - sent))) if needed - sent else ():
+        out.append({"tabela": "business_entities", "id": codec.encode(e.id), "red": codec.encode(e)})
     # poslednja izmena firme (RLS) – program iz nje računa napredak sinhronizacije
     newest = s.execute(text("SELECT coalesce(max(seq), 0) FROM sync_changes")).scalar() or 0
     return {"do": rows[-1][0] if rows else since, "jos": more, "izmene": out, "poslednji": int(newest),
@@ -80,6 +98,13 @@ def _visible_complaints(s: Session, complaints: ComplaintService, ctx: AuthConte
         return set()
     q = complaints.scoped(ctx, select(Complaint.id).where(Complaint.id.in_(ids)))
     return set(s.scalars(q))
+
+
+def _visible_people(s: Session, complaints: ComplaintService, ctx: AuthContext, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Potrošači iz reklamacija koje korisnik vidi."""
+    if not ids:
+        return set()
+    return set(s.scalars(complaints.scoped(ctx, select(Complaint.customer_id).where(Complaint.customer_id.in_(ids)))))
 
 
 def _shared(s: Session, tenant_id: uuid.UUID) -> dict[str, Any]:

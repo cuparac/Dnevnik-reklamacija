@@ -172,12 +172,17 @@ class AppState:
         """Da li server ume ovu radnju (ADR-040); lokalni režim ume sve."""
         return self.server is None or self.server.info.supports(service, method)
 
+    @property
+    def catalog_by_entity(self) -> bool:
+        """Artikli i partneri se vode po pravnom licu (ADR-042); ne važi uz stariji server."""
+        return self.server is None or self.server.info.catalog_by_entity
+
     def can_role(self, action: Action) -> bool:
         """Uloga uopšte ima pravo (bez obzira na opseg) – za prikaz stavki menija."""
         return self.ctx is not None and action in self.ctx.allowed
 
     def can_any(self, action: Action) -> bool:
-        """Pravo bar u delu firme – za zajedničke podatke (šifarnik, pravna lica i prodavnice)."""
+        """Pravo bar u delu firme – za opšte podatke (šifarnik, pravna lica i prodavnice)."""
         return self.ctx is not None and self.ctx.can_any(action, now=self.clock())
 
     def can(self, action: Action, **kw: object) -> bool:

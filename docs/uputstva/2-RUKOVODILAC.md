@@ -4,6 +4,8 @@ Za radna mesta **Rukovodilac (direktor, menadžer)**, **Poslovođa prodavnice** 
 reklamacije**. Pored svega što radi prodavac (uputstvo za prodavca), vi **donosite odluku** o
 reklamaciji, šaljete odgovor kupcu, pratite rokove i pravite izveštaje.
 
+Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slikama su izmišljeni.
+
 | | Rukovodilac | Poslovođa | Referent |
 |---|:-:|:-:|:-:|
 | Unos i vođenje reklamacija | ✅ | ✅ | ✅ |
@@ -19,27 +21,40 @@ Tačna prava i opseg određuje administrator – ako vam nešto fali, javite se 
 
 1. **Kontrolna tabla:** kartice **Nove**, **U obradi**, **Istekao rok**, **Rok uskoro ističe** –
    klik na karticu filtrira tabelu. Počnite od isteklih i onih kojima rok uskoro ističe.
-2. **Obaveštenja:** rokovi koji ističu (podrazumevano 2 dana ranije) i istekli rokovi.
+2. **Obaveštenja:** rokovi koji ističu (podrazumevano 2 dana ranije) i istekli rokovi. Ono što
+   označite kao pročitano nestaje samo kod vas – kolege ga i dalje vide.
 3. U gornjoj traci birate pravno lice, **B2C** (maloprodaja) ili **B2B** (veleprodaja) i prodavnicu.
 
+![Obaveštenja: crveno – istekao rok, narandžasto – uskoro ističe](slike/obavestenja.png)
+
 ## 2. Odluka i odgovor kupcu
+
+![Otvorena reklamacija](slike/detalj-rukovodilac.png)
+
+Dugmad na slici: **Promeni status…** (1), **Odgovor…** (2), **Izjašnjenje potrošača…** (3, dostupno kada
+upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5), **Dokumenti / štampa…** (6).
 
 1. Otvorite reklamaciju (dvoklik). Na kartici **Podaci** su kupac, zahtev, nedostatak, ko je primio
    reklamaciju i da li je roba na pregledu; na kartici **Istorija** je sve što je urađeno i ko je to uradio.
 2. Kada stigne nalaz (servis/magacin), prodavac upisuje **Vraćeno sa pregleda…**.
 3. **Promeni status…** → **Prihvaćena**, **Delimično prihvaćena** ili **Odbijena**.
-4. **Odgovor…** – datum slanja odgovora (i kada ga je kupac primio), odluka, obrazloženje
-   (obavezno za odbijenu i delimično prihvaćenu) i predlog rešenja.
+4. **Odgovor…** – popunite polja sa slike ispod: datum slanja (1), datum kada je kupac primio odgovor
+   (2, može i kasnije), odluka (3), obrazloženje (4, obavezno za odbijenu i delimično prihvaćenu) i
+   predlog rešavanja (5).
 5. **Dokumenti / štampa…** → **Odgovor na reklamaciju** → **Štampaj…** ili **Sačuvaj kao PDF…**.
    Izdat dokument se čuva uz reklamaciju.
 6. Ako kupac treba da se izjasni o predlogu: status **Čeka se izjašnjenje potrošača**, a kada odgovori
    – **Izjašnjenje potrošača…**.
 
+![Promena statusa](slike/promena-statusa.png)
+
+![Odgovor na reklamaciju](slike/odgovor.png)
+
 ## 3. Rešavanje i zatvaranje
 
 - **Rešeno…** – datum i način rešenja (popravka, zamena, povraćaj…); zatim status **Realizovana**.
   Dokument: **Dokument o realizaciji**.
-- **Produži rok…** – jednom, uz obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
+- **Produži rok…** – jednom, uz **saglasnost kupca** i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
 - **Zatvaranje:** kada kupac preuzme robu – status **Zatvorena** (i za odbijenu i za realizovanu).
   Zatvorene su među **Završenim**.
 - **Storno** (samo rukovodilac): reklamacija uneta greškom – **Promeni status…** → **Stornirana**,
@@ -51,13 +66,31 @@ Kartica **Rokovi** pokazuje rok za odgovor i rok za rešavanje sa zakonskim osno
 „čeka pravnu proveru“ znači da tumačenje pravila još treba da potvrdi pravnik. Za B2B važe
 ugovoreni rokovi partnera, ne Zakon o zaštiti potrošača.
 
+| Vrsta robe (B2C) | Odgovor kupcu | Rešavanje |
+|---|:-:|:-:|
+| Gume, akumulatori, odeća, obuća, usluge i ostala roba | 8 dana | 15 dana |
+| Tehnička roba (uređaji na struju, bateriju ili motor), nameštaj | 8 dana | 30 dana |
+
+Od dana kada kupac primi odgovor do dana kada se izjasni rok za rešavanje stoji. Ako se kupac ne
+izjasni, program računa 3 dana zastoja (ovo tumačenje još čeka potvrdu pravnika).
+
+![Kartica „Rokovi“](slike/rokovi.png)
+
 ## 5. Izveštaji
 
 Meni **Izveštaji**: po periodu, prodavnici, artiklu, kupcu ili partneru, statusu, prihvaćene i
 odbijene, istekli rokovi, prosečno vreme rešavanja, po zaposlenom, poređenje godina, evidencija
-reklamacija. Izaberite period i izvezite u **PDF** ili **Excel**. Izvoz se beleži u evidenciji.
+reklamacija. Izvoz se beleži u evidenciji.
+
+![Izveštaji](slike/izvestaji.png)
+
+1. Izaberite izveštaj.
+2. Izaberite period, pa **Prikaži**.
+3. **Pregled i štampa (PDF)…** – za štampu ili slanje.
+4. **Sačuvaj kao Excel…** – za dalju obradu.
 
 ## 6. Šifarnik i partneri
 
 Meni **Artikli** (novi artikal, izmena) i **Poslovni partneri** (B2B: kontakt i ugovoreni rokovi).
+Svaka firma ima svoje: prikazuju se podaci firme izabrane gore, u polju „Pravno lice“.
 Uvoz iz Excel-a radi administrator.

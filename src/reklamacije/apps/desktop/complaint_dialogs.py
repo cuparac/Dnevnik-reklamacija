@@ -23,6 +23,7 @@ from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
 from reklamacije.core.complaints import lists
+from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import (
     Decision, DeliveryMethod, GoodsCategory, Module,
 )
@@ -42,9 +43,9 @@ class ItemDialog(FormDialog):
     """Dodavanje ili izmena artikla (``item`` = postojeći artikal za izmenu)."""
 
     def __init__(self, parent: wx.Window, module: Module, item: ItemInput | None = None,
-                 state: AppState | None = None) -> None:
+                 state: AppState | None = None, entity_id: uuid.UUID | None = None) -> None:
         super().__init__(parent, _("Izmena artikla") if item else _("Artikal"), cols=1)
-        self.state = state
+        self.state, self.entity_id = state, entity_id
         f = self.form
         f.text("name", _("Naziv artikla"), item.name if item else "", required=True, width=260)
         f.text("code", _("Šifra artikla"), item.code if item else "")
@@ -105,7 +106,8 @@ class ItemDialog(FormDialog):
         if not self.lookup:  # prozor je zatvoren pre isteka pauze
             return
         text = self.lookup.GetValue().strip()
-        found = [] if not text else (run_action(self, lambda: state.catalog.suggest_products(state.user, text)) or [])
+        found = [] if not text else (run_action(self, lambda: state.catalog.suggest_products(
+            state.user, text, entity_id=self.entity_id)) or [])
         self.found = found
         self.suggestions.Set([f"{p.code or '—'}   {p.name}" for p in found] if found or not text
                              else [_("Nema artikla u šifarniku – naziv i šifru unesite ručno.")])
@@ -207,7 +209,7 @@ class _ItemsAndFiles:
         self.dlg.refit()
 
     def _add_item(self, _evt: wx.CommandEvent) -> None:
-        dlg = ItemDialog(self.dlg, self.module, state=self.dlg.state)
+        dlg = ItemDialog(self.dlg, self.module, state=self.dlg.state, entity_id=self.dlg.entity_id)
         if dlg.ShowModal() == wx.ID_OK and dlg.item is not None:
             self.items.append(dlg.item)
             self._refresh()
@@ -218,7 +220,7 @@ class _ItemsAndFiles:
         if it is None:
             show_error(self.dlg, _("Izaberite artikal u listi."))
             return
-        dlg = ItemDialog(self.dlg, self.module, it, state=self.dlg.state)
+        dlg = ItemDialog(self.dlg, self.module, it, state=self.dlg.state, entity_id=self.dlg.entity_id)
         if dlg.ShowModal() == wx.ID_OK and dlg.item is not None:
             self.items[self.items.index(it)] = dlg.item
             self._refresh()
@@ -290,10 +292,10 @@ class ComplaintFormDialog(wx.Dialog):
         s = wx.BoxSizer(wx.VERTICAL)
         now_d, now_t = default_received_time(state.clock())
 
+        ent = state.org.get_business_entity(state.user, entity_id)
         if module is Module.B2C:
             assert store_id is not None
             store = state.org.get_store(state.user, store_id)
-            ent = state.org.get_business_entity(state.user, entity_id)
             place = ", ".join(x for x in (store.address.strip(), f"{store.postal_code} {store.city}".strip()) if x)
             info = (f"{ent.name}{' – PIB ' + ent.pib if ent.pib else ''}\n{store.name}"
                     f"{' (' + store.code + ')' if store.code else ''}{', ' + place if place else ''}")
@@ -327,7 +329,7 @@ class ComplaintFormDialog(wx.Dialog):
         f = self.form
         f.date("date", _("Datum prijema"), now_d, required=True)
         f.time("time", _("Vreme prijema"), now_t, required=True)
-        f.choice("category", _("Vrsta robe/usluge"), [(v, _(t)) for v, t in lists.current().categories],
+        f.choice("category", _("Vrsta robe/usluge"), [(v, _(t)) for v, t in lists.categories_for(unpack(ent.activities))],
                  GoodsCategory.OSTALO.value)
         if module is Module.B2C:
             f.choice("method", _("Način prijema"), [(v, _(t)) for v, t in lists.current().receipts])
@@ -392,7 +394,7 @@ class ComplaintFormDialog(wx.Dialog):
 
     # ---- partneri (B2B)
     def _load_partners(self, select: uuid.UUID | None = None) -> None:
-        self.partners = self.state.catalog.search_partners(self.state.user, "", limit=1000)
+        self.partners = self.state.catalog.search_partners(self.state.user, "", limit=1000, entity_id=self.entity_id)
         self.partner_choice.Set([f"{p.name}{'  (PIB ' + p.pib + ')' if p.pib else ''}" for p in self.partners])
         if self.partners:
             idx = next((i for i, p in enumerate(self.partners) if p.id == select), 0)
@@ -410,7 +412,7 @@ class ComplaintFormDialog(wx.Dialog):
         self.partner_info.SetLabel(f"{p.address} {p.city} · {p.contact_person} {p.phone} · {days}".strip(" ·"))
 
     def _new_partner(self, _evt: wx.CommandEvent) -> None:
-        dlg = PartnerDialog(self, self.state)
+        dlg = PartnerDialog(self, self.state, entity_id=self.entity_id)
         if dlg.ShowModal() == wx.ID_OK:
             self._load_partners(dlg.partner_id)
         dlg.Destroy()

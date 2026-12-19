@@ -4,6 +4,8 @@ Za radno mesto **Prodavac / operater**. Vi primate reklamaciju od kupca, unosite
 potvrdu i vodite je dok kupac ne preuzme robu. Odluku (prihvaćena / odbijena) donosi
 poslovođa, referent ili rukovodilac.
 
+Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slikama su izmišljeni.
+
 ## 1. Prijava
 
 - Upišite korisničko ime, Enter, lozinku, Enter.
@@ -13,32 +15,53 @@ poslovođa, referent ili rukovodilac.
   prodavac, program ga izabere sam, bez pitanja.
 - **Smena:** kolega koji preuzima kasu klikne **Promeni prodavca** (levo dole) i izabere svoje
   ime – odjava nije potrebna. Nikad ne radite pod tuđim imenom.
+
+![„Ko radi?“ – izaberite svoje ime](slike/ko-radi.png)
+
 - Program se sam zaključa posle neaktivnosti – unesite lozinku za nastavak.
+
+**Početni ekran:**
+
+![Kontrolna tabla prodavca](slike/kontrolna-tabla.png)
+
+1. **+ Nova reklamacija** – unos nove reklamacije.
+2. **Pretraga** – broj, kupac, artikal, šifra ili serijski broj, pa **Enter**.
+3. **Kartice** – klik prikazuje samo te reklamacije (npr. „Istekao rok“).
+4. **Spisak** – dvoklik otvara reklamaciju. Crveno: rok je istekao. Žuto: rok uskoro ističe.
+5. **Promeni prodavca** – kada kolega preuzima kasu.
 
 ## 2. Nova reklamacija (kupac je na kasi)
 
-1. Kliknite **+ Nova reklamacija**. Podaci prodavnice se popune sami.
-2. **Potrošač:** ime i prezime, telefon **ili** e-mail (dovoljno je jedno). Ne upisujte podatke
+Kliknite **+ Nova reklamacija**. Podaci prodavnice se popune sami.
+
+![Nova reklamacija](slike/nova-reklamacija.png)
+
+1. **Potrošač:** ime i prezime, telefon **ili** e-mail (dovoljno je jedno). Ne upisujte podatke
    koji nisu potrebni za kontakt.
-3. **Podaci o reklamaciji:**
-   - datum i vreme prijema (već upisani – sada);
-   - račun / dokaz kupovine i datum kupovine (sa računa);
-   - **vrsta robe** – npr. „Guma – putnička“ (putnički automobil), „Guma – poluteretna“ (kombi; oznaka C
-     iza prečnika, npr. R15C), „Guma – teretna“ (kamion), „Akumulator“; na potvrdi piše vrsta po zakonu;
-   - **zahtev potrošača** – šta kupac traži (popravka, zamena, umanjenje cene, povraćaj novca);
-   - **opis nedostatka** – šta ne radi, rečima kupca; po potrebi izjava potrošača i vaša napomena.
-4. **Dodaj artikal…** – u polje „Iz šifarnika“ kucajte šifru ili reč iz naziva i izaberite artikal;
+2. **Vrsta robe** – izaberite najbližu. Za gume: „Guma – putnička“ (putnički automobil), „Guma –
+   poluteretna“ (kombi; oznaka C iza prečnika, npr. R15C), „Guma – teretna“ (kamion), zatim traktorska,
+   viljuškar, moto, bicikl i unutrašnja. Na potvrdi piše vrsta po zakonu (npr. „Ostala roba“) – to je u
+   redu. Ako vrste koju prodajete nema na listi, javite administratoru.
+3. **Račun / dokaz kupovine** i **datum kupovine** (sa računa). Datum i vreme prijema su već upisani.
+4. **Zahtev potrošača** – šta kupac traži (popravka, zamena, umanjenje cene, povraćaj novca).
+5. **Opis nedostatka** – šta ne radi, rečima kupca; po potrebi izjava potrošača i vaša napomena.
+6. **Dodaj artikal…** – u polje „Iz šifarnika“ kucajte šifru ili reč iz naziva i izaberite artikal;
    upišite serijski broj i količinu. Više komada: količina + svaki serijski broj u svoj red.
-5. **Dodaj fajlove…** – fotografija računa i oštećenja (fotografije se same smanje).
-6. **Sačuvaj reklamaciju.** Program dodeli broj. Polja sa zvezdicom (*) su obavezna – ako nešto
+7. **Dodaj fajlove…** – fotografija računa i oštećenja (fotografije se same smanje).
+8. **Sačuvaj reklamaciju.** Program dodeli broj. Polja sa zvezdicom (*) su obavezna – ako nešto
    fali, program kaže šta.
+
+![Dodavanje artikla: kucajte deo naziva ili šifru (1) i dvoklikom izaberite artikal](slike/artikal.png)
 
 **Datumi** se kucaju samo ciframa: `71226` → `07.12.2026`. Kalendar je na dugmetu pored polja.
 
 ## 3. Potvrda kupcu
 
 U reklamaciji: **Dokumenti / štampa…** → **Potvrda o prijemu** → **Prikaži dokument** →
-**Štampaj…**. Jedan primerak dobija kupac. Odštampana potvrda se sama čuva uz reklamaciju.
+**Štampaj…** (1). Jedan primerak dobija kupac. Odštampana potvrda se sama čuva uz reklamaciju. Dugme
+**Sačuvaj kao PDF…** (2) pravi fajl za slanje mejlom.
+
+![Potvrda o prijemu pre štampe](slike/potvrda.png)
 
 ## 4. Pronalaženje reklamacije
 
@@ -48,17 +71,31 @@ Istekao rok…) filtriraju tabelu.
 
 ## 5. Šta radite sa reklamacijom
 
-- **Poslato na pregled…** – kada robu šaljete u servis ili magacin: kuda, datum, napomena (npr.
+![Otvorena reklamacija](slike/detalj-prodavac.png)
+
+1. **Promeni status…** – npr. „Čeka se pregled“, „U obradi“, „Čeka se dodatna dokumentacija“.
+   Statuse odluke (prihvaćena, odbijena) ne možete da birate – to radi nadležni.
+2. **Poslato na pregled…** – kada robu šaljete u servis ili magacin: kuda, datum, napomena (npr.
   „kutija oštećena“). Kada se roba vrati, isto dugme se zove **Vraćeno sa pregleda…** – upišite
-  datum povratka.
-- **Promeni status…** – npr. „Čeka se pregled“, „U obradi“, „Čeka se dodatna dokumentacija“.
-  Statuse odluke (prihvaćena, odbijena) ne možete da birate – to radi nadležni.
-- **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije).
-- **Izmeni…** i kartica **Artikli** – ispravka greške u unosu; svaka izmena ostaje zapisana.
-- **Kada kupac preuzme robu:** odbijena ili realizovana reklamacija → **Promeni status…** →
-  **Zatvorena**. Zatvorena reklamacija ide među **Završene** i više se ne menja.
+   datum povratka.
+3. **Izmeni…** i kartica **Artikli** – ispravka greške u unosu; svaka izmena ostaje zapisana.
+4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije).
+5. **Dokumenti / štampa…** – potvrda i ostali dokumenti.
+
+![Slanje robe na pregled](slike/slanje-na-pregled.png)
+
+**Kada kupac preuzme robu:** odbijena ili realizovana reklamacija → **Promeni status…** →
+**Zatvorena**. Zatvorena reklamacija ide među **Završene** i više se ne menja.
 
 ## 6. Rokovi
+
+| Vrsta robe | Odgovor kupcu | Rešavanje |
+|---|:-:|:-:|
+| Gume, akumulatori, odeća, obuća, usluge i ostala roba | 8 dana | 15 dana |
+| Tehnička roba (uređaji na struju, bateriju ili motor), nameštaj | 8 dana | 30 dana |
+
+Broje se kalendarski dani od prvog dana posle prijema. Program sam računa rokove – ne morate da ih
+pamtite.
 
 Kartica **Rokovi** u reklamaciji i meni **Obaveštenja** pokazuju rokove koji ističu i istekle.
 Obaveštenja koja označite kao pročitana nestaju samo kod vas.
@@ -70,4 +107,6 @@ Ako vidite crvenu oznaku „Istekao rok“, odmah javite poslovođi.
 - **Ne vidim reklamaciju druge prodavnice** – tako i treba: vidite samo svoju prodavnicu.
 - **Pogrešan unos** – ne pravite novu reklamaciju; ispravite postojeću (**Izmeni…**). Ako je
   reklamacija uneta greškom, javite poslovođi (storno radi rukovodilac).
+- **„Dostupna je nova verzija programa“** (dole desno) – nastavite da radite; nadogradnju radi
+  administrator.
 - **Zaboravljena lozinka** – lozinku postavlja administrator.

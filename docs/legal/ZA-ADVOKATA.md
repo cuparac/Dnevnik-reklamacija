@@ -43,7 +43,8 @@ da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
 | A9 | Reklamacije primljene pre 02.08.2026 idu po starom zakonu (88/2021, prelazna odredba čl. 215). Program za njih ne računa rok automatski. Da li je to prihvatljivo? Ima li razlika u rokovima koje bi trebalo uneti? | Rok se unosi ručno |
 | A10 | „Nameštaj“ zakon ne definiše; kategoriju robe (tehnička roba, nameštaj, ostalo, usluga) bira zaposleni. Postoji li tumačenje koje bi trebalo navesti u programu? | Bira zaposleni |
 | A11 | Produženje roka je moguće samo jednom, uz saglasnost potrošača, a zakon ne propisuje najduže trajanje. Treba li program da ograniči trajanje produženja? U kom obliku saglasnost mora biti data (pisano, usmeno, mejl)? | Bez ograničenja; datum saglasnosti obavezan |
-| A12 (N8) | Da li su **auto-gume** (putničke, poluteretne, teretne) i **akumulatori** „tehnička roba“ (čl. 5. tač. 41; rok 30 dana) ili ostala roba (rok 15 dana)? Zakon ih ne pominje kao robu; zvanično mišljenje nismo našli. | Ostala roba, 15 dana (kraći rok) |
+| A12 (N8) | Da li su **auto-gume** (putničke, poluteretne, teretne, traktorske, viljuškarske, moto, za bicikl, unutrašnje) i **akumulatori** „tehnička roba“ (čl. 5. tač. 41; rok 30 dana) ili ostala roba (rok 15 dana)? Zakon ih ne pominje kao robu; zvanično mišljenje nismo našli. | Ostala roba, 15 dana (kraći rok) |
+| A13 (N9) | Vrste robe po delatnosti: 30 dana program računa za **uređaje na struju, bateriju ili motor** (kućni aparati, računari, telefoni, vozila, električni alat i bicikli), a 15 dana za sve ostalo – i za auto-delove, rasvetu, satove, dušeke, pribor za računare i medicinska pomagala. Da li je podela ispravna? | Nejasno = ostala roba, 15 dana (kraći rok) |
 
 ## B. Dokumenti koje dobija kupac (prilog 4 – uzorci sa izmišljenim podacima)
 

@@ -45,6 +45,9 @@ Od 14.12.2026 (ADR-038): `tenant_users.sellers` (imena prodavaca naloga prodavni
 `complaints.inspection_sent_on`, `complaints.inspection_returned_on` i
 `complaint_status_history.seller_name`. Stariji izvoz (bez ovih kolona) uvozi se kao i do sada.
 
+Od 19.12.2026: `business_entities.activities` (ADR-041) i `products.business_entity_id`,
+`customers.business_entity_id` (ADR-042; `null` = zajednički za sva pravna lica, odnosno potrošač).
+
 Nisu deo izvoza: globalna podešavanja računara, zakonska pravila i praznici (zajednički za
 sve firme), licence, uređaji, stanje sinhronizacije i obaveštenja (računaju se ponovo).
 

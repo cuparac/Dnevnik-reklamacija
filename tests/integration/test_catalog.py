@@ -183,3 +183,21 @@ def test_layout_picks_sheet_and_lets_user_choose_another():
     assert read_products(data, lay).rows == [ProductRow("Guma", "1", "ostalo")]
     other = detect_products(data, "Napomene")
     assert other.mapping["name"] is None and other.headers[0] == "Izvoz iz programa XY"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Guma – traktorska", "guma_traktorska"), ("traktorske gume", "guma_traktorska"),
+    ("Guma – moto", "guma_moto"), ("Moto guma", "guma_moto"),
+    ("Guma – unutrašnja", "guma_unutrasnja"), ("UNUTRAŠNJE GUME", "guma_unutrasnja"),
+    ("Guma – bicikl", "guma_bicikl"), ("gume za bicikl", "guma_bicikl"),
+    ("Guma – viljuškar", "guma_viljuskar"), ("Viljuškarske gume", "guma_viljuskar")])
+def test_import_recognizes_tyre_kinds(text, expected):
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Šifra", "Naziv", "Vrsta robe"])
+    ws.append(["1", "Primer gume", text])
+    buf = io.BytesIO()
+    wb.save(buf)
+    got = read_products(buf.getvalue())
+    assert [r.category for r in got.rows] == [expected] and not got.warnings

@@ -4,6 +4,8 @@ Administrator firme ima sva prava: korisnici, organizacija, podešavanja, rezerv
 nadogradnja, izvoz i uvoz. Celo uputstvo sa svim detaljima je `UPUTSTVO.txt` u folderu programa;
 ovde su poslovi administratora redom.
 
+Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slikama su izmišljeni.
+
 ## 1. Organizacija (jednom, pa po potrebi)
 
 Meni **Organizacija**:
@@ -14,11 +16,39 @@ Meni **Organizacija**:
 - **Numeracija** (u prozoru prodavnice, odnosno pravnog lica): početni broj, prefiks, format,
   početak od 1 svake godine – posebno po prodavnici (B2C) i po pravnom licu (B2B).
 - **Poslovni partneri** (B2B) i meni **Artikli**: uvoz iz Excel-a (**Sačuvaj primer Excel fajla…**,
-  pa **Uvezi iz Excel-a…**).
+  pa **Uvezi iz Excel-a…**). **Svaka firma ima svoje artikle i partnere**: pre uvoza izaberite firmu gore, u polju
+  „Pravno lice“, pa uvoz ponovite za svaku firmu.
+
+![Organizacija: gore pravna lica, dole prodavnice](slike/organizacija.png)
+
+**Delatnost** (pravno lice → **Izmeni…**): štiklirajte čime se firma bavi (1), može i više. Prodavci te firme
+pri unosu vide samo vrste robe za njene delatnosti. Klik na delatnost ispod liste pokazuje koje vrste ona
+dodaje. Svako pravno lice bira svoju delatnost. Isključivanje ne menja stare reklamacije i artikle.
+
+![Delatnost firme](slike/delatnost.png)
+
+**Artikli:** vrsta robe se uvozi iz kolone „Vrsta robe“ u Excel-u. **Prvo uključite delatnost, pa uvezite
+artikle** – inače se npr. gume upišu kao „Ostala roba“ (program na to upozori). Uvoz artikle sa istom šifrom
+menja, a ništa ne briše.
+
+Ako piše „Uneto ranije, vide ih sve firme“, izaberite firmu gore pa **Dodeli ovoj firmi…** – posle toga te artikle
+(ili partnere) vidi samo ona. Oni koji su već u reklamacijama druge firme ostaju zajednički.
+
+![Artikli (šifarnik)](slike/artikli.png)
 
 ## 2. Korisnici
 
 Meni **Korisnici**:
+
+![Korisnici](slike/korisnici.png)
+
+**Nov prodavac, redom:** **Novi korisnik…** (1) → izaberite šablon → **Opseg…** (2) → njegova prodavnica.
+Zaboravljena lozinka: **Nova lozinka…** (3). Nalog prodavnice: **Prodavci…** (4). Ko više ne radi:
+**Aktiviraj / deaktiviraj** (5).
+
+![Novi korisnik: šablon sam uključi prava za radno mesto](slike/novi-korisnik.png)
+
+![Opseg: šta korisnik vidi](slike/opseg.png)
 
 | Dugme | Šta radi |
 |---|---|
@@ -41,6 +71,8 @@ kontrola“.
 „Prodavac / operater“, opseg te prodavnice), pa **Prodavci…** i upišite imena. Posle prijave program
 pita „Ko radi?“ (sa samo jednim upisanim imenom ne pita – bira ga sam), a ime prodavca se upisuje uz reklamaciju i istoriju. Ime bira sam prodavac, bez
 lozinke – za odgovornost je sigurniji lični nalog svakog prodavca.
+
+![Prodavci pod nalogom prodavnice](slike/prodavci.png)
 
 Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 

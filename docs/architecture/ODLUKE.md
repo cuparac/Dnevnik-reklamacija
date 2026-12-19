@@ -719,6 +719,8 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Prozori:** glavni prozor pamti veličinu i položaj (`Config/prozor.json`, po računaru); prozori ne izlaze
   iz ekrana (`widgets.place_dialog`), dugmad pregleda štampe prelaze u drugi red na uskom ekranu.
 - **Posledice:** nadograditi server, pa računare; stariji program ne poznaje nove vrste robe.
+- **Dopuna 19.12.2026 (zahtev vlasnika):** i `guma_traktorska`, `guma_viljuskar`, `guma_moto`, `guma_bicikl`, `guma_unutrasnja` – isto pravilo
+  (ostala roba, 15 dana), bez migracije. Program sa ADR-040 ih dobija sa servera, pa je dovoljno nadograditi server.
 
 ## ADR-040 Program čita liste i mogućnosti sa servera – P (19.12.2026, odobrio vlasnik)
 
@@ -737,3 +739,39 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Provera ostaje na serveru:** vrednost koje nema na listi se odbija (`lists.known`).
 - **Ograničenja:** novi ekrani, dugmad i prelazi između statusa i dalje traže novi program. Nove liste vide
   samo programi od ove verzije nadalje. `__revision__` se povećava uz svaku izmenu koju računari treba da dobiju.
+
+## ADR-041 Delatnosti pravnog lica – P (19.12.2026, zahtev vlasnika)
+
+- **Zašto:** firma koja ne prodaje gume ne treba da ih vidi na listi; druge firme imaju svoje vrste robe.
+- **Delatnost se bira po pravnom licu** (Organizacija → Novo pravno lice… / Izmeni…, može više) i ne važi za
+  druga pravna lica u programu. Podrazumevano nijedna: nude se samo osnovne vrste (ostala i tehnička roba,
+  nameštaj, usluga). Menja je samo administrator (`org.set_activities`), uz upis u evidenciju.
+- **Spisak** (`core/complaints/activities.py`) prati oblasti trgovine iz Uredbe o klasifikaciji delatnosti („Sl. glasnik
+  RS“ 91/2026), bez šifara: one se menjaju od 1.1.2027, a programu ne trebaju.
+- **Rok zavisi od vrste robe, ne od delatnosti.** Svaka vrsta ima zakonsku vrstu (`labels.LEGAL_CATEGORY`): 30 dana
+  samo za uređaje na struju, bateriju ili motor (čl. 5. tač. 41); gde nije jasno – 15 dana. Čeka pravnu proveru
+  (ZAKONSKI-ROKOVI N9, pitanje A13).
+- **Samo filter izbora:** server prihvata svaku poznatu vrstu, pa isključivanje ništa ne briše i stariji program radi.
+- **Šifarnik artikala** nudi vrste za delatnosti svog pravnog lica (ADR-042). Uvoz iz Excel-a vrstu iz
+  neuključene delatnosti upisuje kao ostalu robu i kaže koju delatnost treba uključiti.
+- **Spisak delatnosti i njihovih vrsta šalje server** (ADR-040), pa nova delatnost traži samo nov server. Ako ga server
+  ne šalje, program nudi sve vrste koje server zna, a izbor delatnosti se ne prikazuje.
+- **Posledice:** kolona `business_entities.activities` (lokalna `0008`, server `s0010`); `__revision__` 2. Posle
+  nadogradnje administrator jednom bira delatnost (za gume i akumulatore).
+
+## ADR-042 Artikli i poslovni partneri po pravnom licu – P (19.12.2026, zahtev vlasnika)
+
+- **Svako pravno lice ima svoje artikle i partnere** (`business_entity_id` u `products` i `customers`); unose se i
+  uvoze za pravno lice izabrano u gornjoj traci. Ista šifra ili PIB u drugoj firmi je drugi zapis. Zamenjuje
+  zajednički šifarnik iz ADR-025 i ADR-026.
+- **Pristup:** korisnik sa opsegom vidi i menja samo zapise svojih pravnih lica (provera u servisu). B2B
+  reklamacija prima samo partnera svoje firme; artikal druge firme ostaje upisan po nazivu i šifri, bez veze.
+- **Lokalna kopija** dobija artikle i partnere samo za pravna lica iz opsega. Usput ispravljeno: potrošači su
+  se slali svim korisnicima firme, a sada samo onima koji vide njihovu reklamaciju. Postojeća kopija zadržava
+  ranije preuzete podatke (šifrovane, ne prikazuju se) dok se ne napravi nova.
+- **Postojeći podaci** (lokalna `0009`, server `s0011`): firma sa jednim pravnim licem – sve postaje njegovo. Sa više
+  njih program ne pogađa: zapisi ostaju zajednički (vide ih sve firme) dok ih administrator ne dodeli
+  dugmetom **Dodeli ovoj firmi…** (`catalog.assign_to_entity`, uz evidenciju). Korišćeni u reklamacijama druge
+  firme ostaju zajednički, pa stare reklamacije i njihove kopije ostaju cele.
+- **Starije verzije:** stariji program ne šalje firmu, pa se zapis upisuje jedinoj firmi korisnika, a ako ih je više –
+  kao zajednički; vidi artikle svih firmi iz opsega. Uz stariji server nov program radi sa zajedničkim šifarnikom i to kaže.

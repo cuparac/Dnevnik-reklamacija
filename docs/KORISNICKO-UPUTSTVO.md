@@ -54,6 +54,10 @@ izvoza…** (vidi odeljak 8).
 Zatim u delu **Organizacija** unesite pravno lice (naziv, PIB, matični broj, adresa, logo) i
 prodavnice. U **Korisnici** dodajte radnike.
 
+**Delatnost** pravnog lica (Organizacija → **Izmeni…**): štiklirajte čime se firma bavi, može i više. Od toga zavisi
+koje se vrste robe nude pri unosu reklamacije za to pravno lice; druga pravna lica biraju svoju delatnost. Kada
+delatnost isključite, stare reklamacije i artikli zadržavaju svoju vrstu.
+
 ## 3. Prijava, zaključavanje, korisnici
 
 - Svako radi pod svojim korisničkim imenom. Pri prijavi Enter u polju „Korisničko ime“ prelazi na
@@ -138,9 +142,11 @@ Polja označena zvezdicom (*) su obavezna; bez njih se reklamacija ne može sač
 ime i prezime kupca, telefon **ili** e-mail, račun / dokaz kupovine, datum kupovine, zahtev
 potrošača i opis nedostatka; za B2B: opis nedostatka.
 
-**Vrsta robe:** pored tehničke robe, nameštaja, usluge i ostale robe mogu se izabrati **Guma – putnička**,
-**Guma – poluteretna**, **Guma – teretna** i **Akumulator**. U dokumentu za kupca piše vrsta po zakonu
-(„Ostala roba“), a rok za rešavanje je 15 dana (čeka pravnu proveru – odeljak 11).
+**Vrsta robe:** uvek se nude ostala roba, tehnička roba, nameštaj i usluga. Ostale vrste zavise od **delatnosti**
+koju je administrator izabrao za pravno lice (Organizacija) – npr. „Prodaja guma“ dodaje putničke, poluteretne,
+teretne, traktorske, moto i druge gume. U dokumentu za kupca piše vrsta po zakonu (npr. „Ostala roba“), a po njoj
+se računa i rok: 30 dana za uređaje na struju, bateriju ili motor i za nameštaj, 15 dana za sve ostalo (čeka
+pravnu proveru – odeljak 11).
 
 **Datumi:** dovoljno je kucati cifre – tačke se dodaju same, a dan i mesec se dopunjavaju nulom:
 `07122026`, `7122026`, `071226`, `71226` i `7.12.26` daju `07.12.2026` (pun oblik se upiše kada
@@ -203,9 +209,16 @@ Meni **Artikli**: lista artikala firme (šifra, naziv, vrsta robe), pretraga, **
 **Izmeni…**. Šifarnik služi za brži i ujednačen unos – pri unosu reklamacije artikal se bira
 poljem „Iz šifarnika“.
 
+**Svaka firma (pravno lice) ima svoje artikle i svoje poslovne partnere.** Firma se bira gore, u polju
+„Pravno lice“: lista, unos i uvoz važe samo za nju. Ako program vodi više firmi, uvoz se radi za svaku posebno.
+Podaci uneti pre ove mogućnosti, dok je u programu bilo više firmi, vide se u svima (kolona „Firma“: „sve firme“).
+Administrator izabere firmu, pa **Dodeli ovoj firmi…** – samo izabrani ili sve odjednom. Oni koji su već u
+reklamacijama druge firme ostaju zajednički.
+
 **Uvoz iz Excel-a** (samo administrator firme):
 1. **Sačuvaj primer Excel fajla…** – primer sa kolonama **Šifra**, **Naziv** i (po želji)
-   **Vrsta robe** i listom „Uputstvo“.
+   **Vrsta robe** i listom „Uputstvo“ (nude se vrste za delatnosti izabrane firme; vrsta iz delatnosti
+   koja nije uključena uvozi se kao „Ostala roba“, uz upozorenje).
 2. Popunite ga ili izvezite artikle iz svog programa u Excel (`.xlsx`). Redosled kolona nije
    bitan; prepoznaju se i nazivi kao „Šifra artikla“, „Kod“, „Naziv artikla“. Zaglavlje može biti
    i u nekom od prvih 20 redova (iznad mogu biti naslov ili datum). Stari format `.xls` sačuvajte

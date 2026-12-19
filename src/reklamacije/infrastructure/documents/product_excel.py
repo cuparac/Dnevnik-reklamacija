@@ -35,9 +35,16 @@ FIELDS = (
 CATEGORY_WORDS: dict[str, str] = {norm(v): k.value for k, v in CATEGORY_LABELS.items()}
 CATEGORY_WORDS |= {norm(k.value.replace("_", " ")): k.value for k in GoodsCategory}
 CATEGORY_WORDS |= {"tehnicka": GoodsCategory.TEHNICKA_ROBA.value, "namestaj": GoodsCategory.NAMESTAJ.value,
-                   "ostala": GoodsCategory.OSTALO.value, "akumulatori": GoodsCategory.AKUMULATOR.value}
+                   "ostala": GoodsCategory.OSTALO.value, "akumulatori": GoodsCategory.AKUMULATOR.value,
+                   "moto guma": GoodsCategory.GUMA_MOTO.value, "moto gume": GoodsCategory.GUMA_MOTO.value,
+                   "guma za bicikl": GoodsCategory.GUMA_BICIKL.value,
+                   "gume za bicikl": GoodsCategory.GUMA_BICIKL.value,
+                   "guma za viljuskar": GoodsCategory.GUMA_VILJUSKAR.value,
+                   "gume za viljuskar": GoodsCategory.GUMA_VILJUSKAR.value}
 for _word, _cat in (("putnick", GoodsCategory.GUMA_PUTNICKA), ("poluteretn", GoodsCategory.GUMA_POLUTERETNA),
-                    ("teretn", GoodsCategory.GUMA_TERETNA)):
+                    ("teretn", GoodsCategory.GUMA_TERETNA), ("traktorsk", GoodsCategory.GUMA_TRAKTORSKA),
+                    ("unutrasnj", GoodsCategory.GUMA_UNUTRASNJA),
+                    ("viljuskarsk", GoodsCategory.GUMA_VILJUSKAR)):
     CATEGORY_WORDS |= {f"{_word}a guma": _cat.value, f"{_word}e gume": _cat.value}
 
 
@@ -52,16 +59,20 @@ def detect_products(data: bytes, sheet: str | None = None) -> TableLayout:
     return detect(data, FIELDS, OWN_HEADERS, sheet)
 
 
-def read_products(data: bytes, layout: TableLayout | None = None) -> ExcelProducts:
-    """Čita artikle po rasporedu kolona (bez rasporeda – po predlogu programa). Prazni redovi se preskaču."""
+def read_products(data: bytes, layout: TableLayout | None = None,
+                  categories: lists.Items | None = None) -> ExcelProducts:
+    """Čita artikle po rasporedu kolona (bez rasporeda – po predlogu programa). Prazni redovi se preskaču.
+    ``categories``: vrste robe po delatnostima firme (ADR-041); bez njih – sve koje program poznaje."""
     layout = layout or detect_products(data)
     if layout.mapping.get("name") is None:
         raise ValidationError("U fajlu nije pronađena kolona „Naziv“. Izaberite koja kolona sadrži naziv "
                               "artikla ili koristite primer fajla.")
     out = ExcelProducts([], layout.sheet)
     unknown_cat = numeric_cat = 0
-    allowed = dict(lists.current().categories)  # ono što (i server) prihvata – ADR-040
-    names = {norm(label): value for value, label in allowed.items()}
+    every = dict(lists.current().categories)  # ono što (i server) prihvata – ADR-040
+    allowed = every if categories is None else dict(categories)
+    names = {norm(label): value for value, label in every.items()}
+    off: dict[str, int] = {}  # delatnost koja nije uključena → broj redova
     for line, rec in iter_records(data, layout):
         name, code, raw_cat = rec.get("name", ""), rec.get("code", ""), rec.get("category", "")
         if not name and not code:
@@ -74,7 +85,10 @@ def read_products(data: bytes, layout: TableLayout | None = None) -> ExcelProduc
             numeric_cat += 1
         elif raw_cat:
             known = names.get(norm(raw_cat)) or CATEGORY_WORDS.get(norm(raw_cat))
-            if known not in allowed:
+            if known in every and known not in allowed:
+                activity = lists.activity_of(known)
+                off[activity] = off.get(activity, 0) + 1
+            elif known not in allowed:
                 unknown_cat += 1
             else:
                 category = known
@@ -86,12 +100,15 @@ def read_products(data: bytes, layout: TableLayout | None = None) -> ExcelProduc
     if numeric_cat:
         out.warnings.append(f"Kolona vrste robe sadrži brojeve (šifre grupa) u {numeric_cat} red(ova) – "
                             "zanemareno, upisano „Ostala roba“.")
+    for activity, n in off.items():
+        out.warnings.append(f"Vrsta robe iz delatnosti „{activity}“ u {n} red(ova) – upisano „Ostala roba“. Ako želite "
+                            "te vrste, prvo uključite delatnost: Organizacija → Izmeni…")
     if unknown_cat:
         out.warnings.append(f"Nepoznata vrsta robe u {unknown_cat} red(ova) – upisano „Ostala roba“.")
     return out
 
 
-def example_xlsx() -> bytes:
+def example_xlsx(categories: lists.Items | None = None) -> bytes:
     """Primer fajla za uvoz – firma ga popuni ili po njemu izveze podatke iz svog programa."""
     wb = Workbook()
     ws = wb.active
@@ -114,7 +131,7 @@ def example_xlsx() -> bytes:
         "",
         "• Prvi red lista „Artikli“ su zaglavlja: Šifra, Naziv i (po želji) Vrsta robe.",
         "• Redosled kolona nije bitan; prepoznaju se i nazivi kao „Šifra artikla“, „Kod“, „Naziv artikla“.",
-        "• Vrsta robe: Ostala roba, Tehnička roba, Nameštaj ili Usluga (prazno = Ostala roba).",
+        "• Vrsta robe (prazno = Ostala roba): " + ", ".join(label for _, label in categories or lists.current().categories) + ".",
         "• Artikal koji već postoji (ista šifra) dobija novi naziv; ništa se ne briše.",
         "• Artikal bez šifre prepoznaje se po nazivu.",
         "• Fajl mora biti .xlsx (stari .xls sačuvajte kao .xlsx).",

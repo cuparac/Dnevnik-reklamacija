@@ -267,7 +267,8 @@ class ComplaintDetailDialog(wx.Dialog):
             name=it.name, code=it.code, serial_number=it.serial_number, quantity=it.quantity,
             price=it.price, purchase_price=it.purchase_price, defect_description=it.defect_description,
             product_id=it.product_id)
-        dlg = cd.ItemDialog(self, Module(self.c.module), current, state=self.state)
+        dlg = cd.ItemDialog(self, Module(self.c.module), current, state=self.state,
+                            entity_id=self.c.business_entity_id)
         if dlg.ShowModal() == wx.ID_OK and dlg.item is not None:
             item, item_id, version = dlg.item, None if it is None else it.id, self.c.version
             if run_action(self, lambda: self.state.complaints.save_item(

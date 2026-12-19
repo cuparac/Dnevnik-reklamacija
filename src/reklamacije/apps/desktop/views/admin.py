@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import wx
 
@@ -11,6 +13,8 @@ from reklamacije.apps.desktop import admin_dialogs as ad
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import role_text
+from reklamacije.core.complaints import lists
+from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.lists import category_name
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, run_action, show_info
@@ -64,6 +68,11 @@ def import_summary(added: int, updated: int, unchanged: int, duplicates: int) ->
              f"Ponovljeno u fajlu (preskočeno): {duplicates}")
 
 
+def activity_names(stored: str | None) -> str:
+    chosen = unpack(stored)
+    return ", ".join(name for v, name, _cats in lists.current().activities if v in chosen)
+
+
 class OrganizationView(wx.Panel):
     def __init__(self, parent: wx.Window, state: AppState, on_changed: Callable[[], None]) -> None:
         super().__init__(parent)
@@ -73,7 +82,7 @@ class OrganizationView(wx.Panel):
         s.Add(theme.heading(self, _("Organizacija")), 0, wx.ALL, 18)
         s.Add(theme.heading(self, _("Pravna lica"), 13), 0, wx.LEFT, 18)
         self.entities = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Matični broj"), 110),
-                                          (_("Mesto"), 140), (_("Logo"), 60)])
+                                          (_("Mesto"), 140), (_("Logo"), 60), (_("Delatnost"), 300)])
         self.entities.SetMinSize(wx.Size(-1, 150))
         self.entities.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda _e: self._load_stores())
         self.entities.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_entity(None))
@@ -94,7 +103,8 @@ class OrganizationView(wx.Panel):
 
     def refresh_all(self) -> None:
         ents = run_action(self, lambda: self.state.org.list_business_entities(self.state.user)) or []
-        self.entities.set_rows([(e, [e.name, e.pib, e.maticni_broj, e.city, "da" if e.logo_ref else ""]) for e in ents])
+        self.entities.set_rows([(e, [e.name, e.pib, e.maticni_broj, e.city, "da" if e.logo_ref else "",
+                                    activity_names(e.activities)]) for e in ents])
         if ents:
             self.entities.Select(0)
         self._load_stores()
@@ -320,19 +330,100 @@ class UsersView(wx.Panel):
             self.refresh_all()
 
 
-class PartnersView(wx.Panel):
+class _FirmCatalog(wx.Panel):
+    """Zajedničko za artikle i partnere: podaci su pravnog lica izabranog u gornjoj traci (ADR-042)."""
+
+    state: AppState
+    list: SimpleList
+    KIND = ""
+    NOUN = ""
+
+    def firm_bar(self, title: str) -> wx.BoxSizer:
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, title), 0, wx.BOTTOM, 4)
+        self.firm = theme.muted(self, "")
+        s.Add(self.firm)
+        self.shared_row = wx.BoxSizer(wx.HORIZONTAL)
+        self.shared_text = theme.muted(self, "")
+        self.shared_btn = button(self, _("Dodeli ovoj firmi…"), self._assign)
+        self.shared_row.Add(self.shared_text, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 10)
+        self.shared_row.Add(self.shared_btn, 0, wx.ALIGN_CENTER_VERTICAL)
+        s.Add(self.shared_row, 0, wx.TOP, 6)
+        self.shared = 0
+        return s
+
+    @property
+    def entity_id(self) -> uuid.UUID | None:
+        return self.state.selection.business_entity_id
+
+    def ready(self) -> bool:
+        """Nov zapis mora da ima firmu."""
+        if self.entity_id is None:
+            show_info(self, _("Prvo unesite pravno lice (meni Organizacija)."))
+            return False
+        return True
+
+    def refresh_firm(self) -> None:
+        st = self.state
+        self.names = {e.id: e.name for e in run_action(self, lambda: st.org.list_business_entities(st.user)) or []}
+        if not st.catalog_by_entity:
+            self.firm.SetLabel(_("Zajedničko za sve firme u programu (server je starija verzija)."))
+        else:
+            name = self.names.get(self.entity_id, "") if self.entity_id else ""
+            self.firm.SetLabel(_(f"Firma: {name} (bira se gore, polje „Pravno lice“)") if name else "")
+        self.shared = (run_action(self, lambda: st.catalog.count_shared(st.user, self.KIND)) or 0
+                       if st.catalog_by_entity else 0)
+        self.shared_text.SetLabel(_(f"Uneto ranije, vide ih sve firme – {self.NOUN}: {self.shared}"))
+        self.shared_row.ShowItems(bool(self.shared))
+        self.shared_btn.Show(bool(self.shared) and self.entity_id is not None and st.can(Action.MANAGE_ORG))
+        self.Layout()
+
+    def owner_name(self, row: Any) -> str:
+        return self.names.get(row.business_entity_id, "?") if row.business_entity_id else _("sve firme")
+
+    def _assign(self, _evt: wx.CommandEvent) -> None:
+        eid = self.entity_id
+        if eid is None:
+            return
+        name, row = self.names.get(eid, ""), self.list.selected()
+        one = row if row is not None and row.business_entity_id is None else None
+        text = _(f"Posle ovoga ih vidi samo firma „{name}“. Korišćeni u reklamacijama druge firme ostaju zajednički.")
+        dlg = wx.MessageDialog(self, text, _(f"Dodela firmi „{name}“"), wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION
+                               if one is not None else wx.OK | wx.CANCEL | wx.ICON_QUESTION)
+        if one is not None:
+            dlg.SetYesNoCancelLabels(_("Samo izabrani"), _(f"Svi zajednički ({self.shared})"), _("Otkaži"))
+        else:
+            dlg.SetOKCancelLabels(_(f"Svi zajednički ({self.shared})"), _("Otkaži"))
+        answer = dlg.ShowModal()
+        dlg.Destroy()
+        if answer == wx.ID_CANCEL:
+            return
+        ids = [one.id] if one is not None and answer == wx.ID_YES else None
+        res = run_action(self, lambda: self.state.catalog.assign_to_entity(self.state.user, self.KIND, eid, ids))
+        if res is not None:
+            show_info(self, _(f"Dodeljeno firmi „{name}“: {res.assigned}.")
+                      + (_(f"\nOstalo zajedničko (u reklamacijama druge firme): {res.kept}.") if res.kept else ""))
+            self.refresh_all()
+
+    def refresh_all(self) -> None:
+        raise NotImplementedError
+
+
+class PartnersView(_FirmCatalog):
+    KIND, NOUN = "partners", "partnera"
+
     def __init__(self, parent: wx.Window, state: AppState) -> None:
         super().__init__(parent)
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
         self.state = state
         s = wx.BoxSizer(wx.VERTICAL)
-        s.Add(theme.heading(self, _("Poslovni partneri (B2B)")), 0, wx.ALL, 18)
+        s.Add(self.firm_bar(_("Poslovni partneri (B2B)")), 0, wx.ALL, 18)
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Naziv ili PIB…"))
         on_search(self.search, self.refresh_all)
         s.Add(self.search, 0, wx.LEFT | wx.BOTTOM, 18)
         self.list = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Mesto"), 130), (_("Kontakt"), 160),
-                                      (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100)])
+                                      (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100), (_("Firma"), 160)])
         self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
         self.toolbar = _toolbar(self, [(_("Novi partner…"), self._new), (_("Izmeni…"), self._edit),
@@ -342,16 +433,19 @@ class PartnersView(wx.Panel):
         self.SetSizer(s)
 
     def refresh_all(self) -> None:
-        rows = run_action(self, lambda: self.state.catalog.search_partners(self.state.user, self.search.GetValue(),
-                                                                          limit=1000)) or []
+        self.refresh_firm()
+        rows = run_action(self, lambda: self.state.catalog.search_partners(
+            self.state.user, self.search.GetValue(), limit=1000, entity_id=self.entity_id)) or []
         self.list.set_rows([(p, [p.name, p.pib, p.city, p.contact_person, str(p.agreed_response_days or ""),
-                                 str(p.agreed_resolution_days or "")]) for p in rows])
+                                 str(p.agreed_resolution_days or ""), self.owner_name(p)]) for p in rows])
 
     def _new(self, _evt: wx.CommandEvent) -> None:
         if not self.state.can_any(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
-        dlg = ad.PartnerDialog(self, self.state)
+        if not self.ready():
+            return
+        dlg = ad.PartnerDialog(self, self.state, entity_id=self.entity_id)
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()
@@ -373,13 +467,16 @@ class PartnersView(wx.Panel):
         if not self.state.can(Action.MANAGE_ORG):
             show_info(self, _("Uvoz partnera može da uradi samo administrator firme."))
             return
+        if not self.ready():
+            return
         data = read_xlsx(self, _("Izaberite Excel fajl sa poslovnim partnerima"))
         layout = choose_layout(self, data, FIELDS, detect_partners, _("poslovni partneri")) if data else None
         got = run_action(self, lambda: read_partners(data, layout)) if data and layout else None
         if got is None or not confirm_import(self, got.sheet, len(got.rows), _("partnera"),
                                              [f"{r.pib}  {r.name}" for r in got.rows], got.warnings):
             return
-        res = run_action(self, lambda: self.state.catalog.import_partners(self.state.user, got.rows))
+        res = run_action(self, lambda: self.state.catalog.import_partners(
+            self.state.user, got.rows, entity_id=self.entity_id))
         if res is not None:
             show_info(self, import_summary(res.added, res.updated, res.unchanged, res.duplicates)
                       + _("\n\nUgovorene rokove partnera unesite ručno (Izmeni…)."))
@@ -391,8 +488,10 @@ class PartnersView(wx.Panel):
         save_example_xlsx(self, "Primer-uvoz-partnera.xlsx", example_xlsx)
 
 
-class ProductsView(wx.Panel):
+class ProductsView(_FirmCatalog):
     """Katalog artikala (šifra i naziv) – za brži unos reklamacija; uvoz iz Excel-a (ADR-025)."""
+
+    KIND, NOUN = "products", "artikala"
 
     LIMIT = 1000
 
@@ -401,7 +500,7 @@ class ProductsView(wx.Panel):
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
         self.state = state
         s = wx.BoxSizer(wx.VERTICAL)
-        s.Add(theme.heading(self, _("Artikli (šifarnik)")), 0, wx.ALL, 18)
+        s.Add(self.firm_bar(_("Artikli (šifarnik)")), 0, wx.ALL, 18)
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Šifra ili naziv…"))
         on_search(self.search, self.refresh_all)
@@ -410,7 +509,7 @@ class ProductsView(wx.Panel):
         self.count = theme.muted(self, "")
         top.Add(self.count, 0, wx.ALIGN_CENTER_VERTICAL)
         s.Add(top, 0, wx.LEFT | wx.BOTTOM, 18)
-        self.list = SimpleList(self, [(_("Šifra"), 120), (_("Naziv"), 380), (_("Vrsta robe"), 140)])
+        self.list = SimpleList(self, [(_("Šifra"), 120), (_("Naziv"), 380), (_("Vrsta robe"), 160), (_("Firma"), 180)])
         self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
         s.Add(self.list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 18)
         self.toolbar = _toolbar(self, [(_("Novi artikal…"), self._new), (_("Izmeni…"), self._edit),
@@ -424,10 +523,11 @@ class ProductsView(wx.Panel):
 
     def refresh_all(self) -> None:
         u = self.state.user
-        rows = run_action(self, lambda: self.state.catalog.search_products(u, self.search.GetValue(),
-                                                                          limit=self.LIMIT)) or []
-        total = run_action(self, lambda: self.state.catalog.count_products(u)) or 0
-        self.list.set_rows([(p, [p.code, p.name, category_name(p.category)]) for p in rows])
+        self.refresh_firm()
+        rows = run_action(self, lambda: self.state.catalog.search_products(
+            u, self.search.GetValue(), limit=self.LIMIT, entity_id=self.entity_id)) or []
+        total = run_action(self, lambda: self.state.catalog.count_products(u, entity_id=self.entity_id)) or 0
+        self.list.set_rows([(p, [p.code, p.name, category_name(p.category), self.owner_name(p)]) for p in rows])
         shown = _(f"prikazano prvih {len(rows)}") if len(rows) >= self.LIMIT else _(f"prikazano {len(rows)}")
         self.count.SetLabel(_(f"Ukupno artikala: {total} ({shown})"))
         self.Layout()
@@ -436,7 +536,9 @@ class ProductsView(wx.Panel):
         if not self.state.can_any(Action.CATALOG):
             show_info(self, _("Nemate pravo unosa."))
             return
-        dlg = ad.ProductDialog(self, self.state)
+        if not self.ready():
+            return
+        dlg = ad.ProductDialog(self, self.state, entity_id=self.entity_id)
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()
@@ -446,7 +548,7 @@ class ProductsView(wx.Panel):
         if p is None:
             show_info(self, _("Izaberite artikal."))
             return
-        dlg = ad.ProductDialog(self, self.state, p)
+        dlg = ad.ProductDialog(self, self.state, p, entity_id=self.entity_id)
         if dlg.ShowModal() == wx.ID_OK:
             self.refresh_all()
         dlg.Destroy()
@@ -458,13 +560,17 @@ class ProductsView(wx.Panel):
         if not self.state.can(Action.MANAGE_ORG):
             show_info(self, _("Uvoz artikala može da uradi samo administrator firme."))
             return
+        if not self.ready():
+            return
         data = read_xlsx(self, _("Izaberite Excel fajl sa artiklima"))
         layout = choose_layout(self, data, FIELDS, detect_products, _("artikli")) if data else None
-        got = run_action(self, lambda: read_products(data, layout)) if data and layout else None
+        got = run_action(self, lambda: read_products(
+            data, layout, ad.catalog_categories(self.state, self.entity_id))) if data and layout else None
         if got is None or not confirm_import(self, got.sheet, len(got.rows), _("artikala"),
                                              [f"{r.code or '—'}  {r.name}" for r in got.rows], got.warnings):
             return
-        res = run_action(self, lambda: self.state.catalog.import_products(self.state.user, got.rows))
+        res = run_action(self, lambda: self.state.catalog.import_products(
+            self.state.user, got.rows, entity_id=self.entity_id))
         if res is not None:
             show_info(self, import_summary(res.added, res.updated, res.unchanged, res.duplicates))
             self.refresh_all()
@@ -472,4 +578,5 @@ class ProductsView(wx.Panel):
     def _example(self, _evt: wx.CommandEvent) -> None:
         from reklamacije.infrastructure.documents.product_excel import example_xlsx
 
-        save_example_xlsx(self, "Primer-uvoz-artikala.xlsx", example_xlsx)
+        save_example_xlsx(self, "Primer-uvoz-artikala.xlsx", lambda: example_xlsx(
+            ad.catalog_categories(self.state, self.entity_id)))

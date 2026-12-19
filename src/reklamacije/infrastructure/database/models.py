@@ -161,6 +161,8 @@ class BusinessEntity(SyncMixin, Base):
     document_script: Mapped[str] = mapped_column(String(10), default="latinica", server_default="latinica")
     # šablon izgleda dokumenata, JSON po docs/documents/SABLON-DOKUMENATA.md; prazno = podrazumevani (ADR-025)
     document_style: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # delatnosti (ADR-041), razdvojene zarezom – određuju koje se vrste robe nude; prazno = samo osnovne
+    activities: Mapped[str] = mapped_column(Text, default="", server_default="")
     extra: Mapped[dict[str, Any]] = mapped_column(default=dict)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_business_entities_tid"),)
@@ -223,6 +225,8 @@ class Customer(SyncMixin, Base):
     __tablename__ = "customers"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # poslovni partner pripada pravnom licu (ADR-042); prazno = zajednički (unet ranije) ili potrošač
+    business_entity_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(10))  # person | company
     name: Mapped[str] = mapped_column(String(200))
     address: Mapped[str] = mapped_column(String(200), default="")
@@ -238,6 +242,7 @@ class Customer(SyncMixin, Base):
     agreed_resolution_days: Mapped[int | None] = mapped_column(Integer)
     agreed_day_type: Mapped[str] = mapped_column(String(10), default="calendar")
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_customers_tid"),
+                      tenant_fk("business_entity_id", "business_entities", "fk_customer_entity"),
                       CheckConstraint("kind IN ('person','company')", name="ck_customer_kind"),
                       Index("ix_customers_name", "tenant_id", "name"))
 
@@ -258,6 +263,7 @@ class Product(SyncMixin, Base):
     __tablename__ = "products"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    business_entity_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # prazno = zajednički (unet pre ADR-042)
     code: Mapped[str] = mapped_column(String(60), default="")
     name: Mapped[str] = mapped_column(String(200))
     category: Mapped[str] = mapped_column(String(20), default="ostalo")
@@ -266,6 +272,7 @@ class Product(SyncMixin, Base):
         UniqueConstraint("tenant_id", "id", name="uq_products_tid"),
         ForeignKeyConstraint(["tenant_id"], ["tenants.id"], name="fk_product_tenant"),
         tenant_fk("supplier_id", "suppliers", "fk_product_supplier"),
+        tenant_fk("business_entity_id", "business_entities", "fk_product_entity"),
         Index("ix_products_name", "tenant_id", "name"),
         Index("ix_products_code", "tenant_id", "code"),
     )

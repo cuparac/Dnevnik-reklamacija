@@ -24,6 +24,11 @@ class ServerInfo:
         return self.actions is None or f"{service}.{method}" in self.actions
 
     @property
+    def catalog_by_entity(self) -> bool:
+        """Artikli i partneri su po pravnom licu (ADR-042); stariji server ima jedan zajednički šifarnik."""
+        return self.actions is not None and "catalog.assign_to_entity" in self.actions
+
+    @property
     def newer_program(self) -> bool:
         """Server je iz novijeg izdanja – postoji i noviji program za računare."""
         from reklamacije.infrastructure.update import _version_tuple

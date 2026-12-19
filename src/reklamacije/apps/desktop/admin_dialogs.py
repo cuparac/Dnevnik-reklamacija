@@ -12,7 +12,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import ROLE_LABELS, parse_date, parse_int
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog
-from reklamacije.core.complaints import lists
+from reklamacije.core.complaints import activities, lists
 from reklamacije.core.complaints.enums import GoodsCategory, Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.numbering.format import format_number
@@ -58,7 +58,39 @@ class EntityDialog(FormDialog):
         row.Add(pick, 0, wx.LEFT, 8)
         row.Add(clear, 0, wx.LEFT, 8)
         self.extra.Add(row, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._activity_picker()
         self.finish(note=_("Izmena podataka ne menja već evidentirane reklamacije (čuvaju snimak podataka)."))
+
+    def _activity_picker(self) -> None:
+        """Delatnosti (ADR-041); stariji server ih ne zna – tada se ne prikazuju."""
+        self.activities: wx.CheckListBox | None = None
+        known = lists.current().activities
+        if not known or not self.state.supports("org", "set_activities"):
+            return
+        self.extra.Add(theme.heading(self.body, _("Delatnost"), 13), 0, wx.TOP, 4)
+        self.extra.Add(theme.muted(self.body, _("Štiklirajte čime se firma bavi – pri unosu se nude vrste robe za te "
+                                                "delatnosti.\nOsnovne vrste (ostala i tehnička roba, nameštaj, usluga) "
+                                                "nude se uvek.")), 0, wx.BOTTOM, 6)
+        box = wx.CheckListBox(self.body, choices=[_(name) for _v, name, _c in known], size=wx.Size(-1, 150))
+        chosen = activities.unpack(self.entity.activities if self.entity else "")
+        box.SetCheckedItems([i for i, (v, _name, _c) in enumerate(known) if v in chosen])
+        self.extra.Add(box, 1, wx.EXPAND)
+        self.activity_info = theme.muted(self.body, "\n\n")  # mesto za tri reda
+        self.extra.Add(self.activity_info, 0, wx.EXPAND | wx.TOP, 6)
+        box.Bind(wx.EVT_LISTBOX, lambda _e: self._show_activity(box.GetSelection()))
+        box.Bind(wx.EVT_CHECKLISTBOX, lambda e: self._show_activity(e.GetInt()))
+        self.activities = box
+
+    def _show_activity(self, index: int) -> None:
+        known = lists.current().activities
+        if 0 <= index < len(known):
+            _v, name, cats = known[index]
+            names = ", ".join(label for value, label in lists.current().categories if value in cats)
+            self.activity_info.SetLabel(_(f"{name}: {names}"))
+            self.activity_info.Wrap(self.body.GetClientSize().width - 40)
+            lines = self.activity_info.GetLabel().count("\n")
+            self.activity_info.SetLabel(self.activity_info.GetLabel() + "\n" * max(0, 2 - lines))
+            self.body.Layout()
 
     def _pick_logo(self, _evt: wx.CommandEvent) -> None:
         with wx.FileDialog(self, _("Izaberite logo"), wildcard="Slike (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
@@ -83,6 +115,9 @@ class EntityDialog(FormDialog):
             self.state.org.update_business_entity(ctx, self.entity_id, data)
         if self._logo is not False:
             self.state.org.set_logo(ctx, self.entity_id, self._logo if isinstance(self._logo, bytes) else None)
+        if self.activities is not None:
+            known = lists.current().activities
+            self.state.org.set_activities(ctx, self.entity_id, [known[i][0] for i in self.activities.GetCheckedItems()])
         return True
 
 
@@ -335,9 +370,10 @@ class ScopeDialog(FormDialog):
 
 
 class PartnerDialog(FormDialog):
-    def __init__(self, parent: wx.Window, state: AppState, partner: Customer | None = None) -> None:
+    def __init__(self, parent: wx.Window, state: AppState, partner: Customer | None = None, *,
+                 entity_id: uuid.UUID | None = None) -> None:
         super().__init__(parent, _("Poslovni partner") if partner is None else _(f"Partner – {partner.name}"))
-        self.state, self.partner = state, partner
+        self.state, self.partner, self.entity_id = state, partner, entity_id
         self.partner_id: uuid.UUID | None = partner.id if partner else None
         f = self.form
         g = (lambda k: str(getattr(partner, k) or "")) if partner else (lambda _k: "")
@@ -369,7 +405,7 @@ class PartnerDialog(FormDialog):
                                              minimum=1, maximum=365),
             agreed_day_type=f.value("agreed_day_type"))
         if self.partner_id is None:
-            self.partner_id = self.state.catalog.create_partner(self.state.user, d)
+            self.partner_id = self.state.catalog.create_partner(self.state.user, d, entity_id=self.entity_id)
         else:
             self.state.catalog.update_partner(self.state.user, self.partner_id, d)
         return True
@@ -393,22 +429,25 @@ class HolidayDialog(FormDialog):
 MODULE_LABELS = {Module.B2B: "B2B – veleprodaja", Module.B2C: "B2C – maloprodaja"}
 
 
-def _categories(value: str) -> list[tuple[str, str]]:
-    """Vrste robe za izbor; vrsta koju artikal već ima ostaje na listi i kad je server više nema."""
-    items = list(lists.current().categories)
-    return items if not value or value in dict(items) else [*items, (value, lists.category_name(value))]
+def catalog_categories(state: AppState, entity_id: uuid.UUID | None, keep: str = "") -> lists.Items:
+    """Vrste robe za šifarnik po delatnosti pravnog lica (ADR-041, ADR-042). Uz stariji server šifarnik je
+    zajednički, pa važe delatnosti svih. Vrsta koju artikal već ima (``keep``) ostaje na listi."""
+    chosen = {a for e in state.org.list_business_entities(state.user)
+              if entity_id in (None, e.id) or not state.catalog_by_entity for a in activities.unpack(e.activities)}
+    return lists.categories_for(chosen, keep)
 
 
 class ProductDialog(FormDialog):
     """Artikal kataloga (šifra, naziv, vrsta robe)."""
 
-    def __init__(self, parent: wx.Window, state: AppState, product: Product | None = None) -> None:
+    def __init__(self, parent: wx.Window, state: AppState, product: Product | None = None, *,
+                 entity_id: uuid.UUID | None = None) -> None:
         super().__init__(parent, _("Artikal") if product is None else _(f"Artikal – {product.name}"))
-        self.state, self.product_id = state, (product.id if product else None)
+        self.state, self.product_id, self.entity_id = state, (product.id if product else None), entity_id
         f = self.form
         f.text("code", _("Šifra"), product.code if product else "")
         f.text("name", _("Naziv"), product.name if product else "", required=True, width=300)
-        f.choice("category", _("Vrsta robe"), _categories(product.category if product else ""),
+        f.choice("category", _("Vrsta robe"), catalog_categories(state, entity_id, product.category if product else ""),
                  product.category if product else GoodsCategory.OSTALO.value)
         self.finish()
 
@@ -416,7 +455,8 @@ class ProductDialog(FormDialog):
         f = self.form
         d = ProductRow(name=f.get("name"), code=f.get("code"), category=f.value("category"))
         if self.product_id is None:
-            self.product_id = self.state.catalog.create_product(self.state.user, d.name, d.code, d.category)
+            self.product_id = self.state.catalog.create_product(self.state.user, d.name, d.code, d.category,
+                                                                  entity_id=self.entity_id)
         else:
             self.state.catalog.update_product(self.state.user, self.product_id, d)
         return True

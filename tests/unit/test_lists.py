@@ -1,6 +1,7 @@
 """Liste za izbor sa servera i mogućnosti servera (ADR-040)."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 
 import pytest
 
@@ -21,7 +22,7 @@ def test_lists_survive_transfer_and_bad_data_falls_back():
     assert lists.from_json(lists.to_json(lists.BUILTIN)) == lists.BUILTIN
     for bad in (None, [], "x", {"vrste_robe": "x"}, {"vrste_robe": [["a"]]}, {"vrste_robe": [["a", 1]]},
                 {"vrste_robe": []}, {"vrste_robe": [["x" * 31, "Predugačka vrednost"]]}):
-        assert lists.from_json(bad) == lists.BUILTIN
+        assert lists.from_json(bad) == replace(lists.BUILTIN, activities=())
 
 
 def test_item_unknown_to_this_program_has_name_and_legal_category():
@@ -57,3 +58,21 @@ def test_newer_program_is_detected_by_version_and_revision():
     assert server(__version__, __revision__ + 1)
     assert server("99.0.0", 0)
     assert not server("0.0.1", __revision__ + 5)
+
+
+def test_server_without_activities_offers_everything():
+    """Server pre ADR-041 ili neispravan spisak: bolje sve vrste nego da neka nedostaje."""
+    for bad in (None, "x", [["gume"]], [["gume", "Gume", "x"]], [["gume", "Gume", [1]]]):
+        data = lists.to_json(lists.BUILTIN) | {"delatnosti": bad}
+        got = lists.from_json(data)
+        assert got.activities == ()
+        lists.use(got)
+        assert lists.categories_for([]) == lists.BUILTIN.categories
+
+
+def test_new_activity_from_server_works_in_this_program():
+    data = lists.to_json(lists.BUILTIN)
+    data["vrste_robe"].append(["camac", "Čamac"])
+    data["delatnosti"].append(["nautika", "Nautika", ["camac"]])
+    lists.use(lists.from_json(data))
+    assert "camac" not in dict(lists.categories_for([])) and "camac" in dict(lists.categories_for(["nautika"]))

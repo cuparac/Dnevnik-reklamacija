@@ -499,7 +499,10 @@ def test_store_account_sellers_and_inspection(world):
 
 
 @pytest.mark.parametrize("category", [GoodsCategory.GUMA_PUTNICKA, GoodsCategory.GUMA_POLUTERETNA,
-                                      GoodsCategory.GUMA_TERETNA, GoodsCategory.AKUMULATOR])
+                                      GoodsCategory.GUMA_TERETNA, GoodsCategory.GUMA_TRAKTORSKA,
+                                      GoodsCategory.GUMA_MOTO, GoodsCategory.GUMA_UNUTRASNJA,
+                                      GoodsCategory.GUMA_BICIKL, GoodsCategory.GUMA_VILJUSKAR,
+                                      GoodsCategory.AKUMULATOR])
 def test_tyres_and_batteries_follow_legal_category(world, category):
     """ADR-039: prodavac bira gumu/akumulator, a rok i dokument za kupca idu po zakonskoj vrsti (ostala roba)."""
     from reklamacije.core.documents.model import Fields

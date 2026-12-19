@@ -153,3 +153,40 @@ def test_upgrade_0001_to_head_keeps_data(store, app_paths, keystore):
     assert tuple(row) == ("Staro pravno lice", "latinica", "")
     assert list(app_paths.backups.glob("pre-migracije-0001-*"))
     ds.close()
+
+
+@pytest.mark.parametrize("firms", [1, 2])
+def test_upgrade_assigns_catalog_only_when_there_is_one_firm(store, app_paths, keystore, firms):
+    """ADR-042: jedno pravno lice → postojeći artikli i partneri su njegovi; više njih → ostaju zajednički."""
+    from reklamacije.core.security.permissions import AuthContext, Role
+    from reklamacije.core.services.catalog import CatalogService, PartnerData
+    from reklamacije.core.services.org import EntityData, OrgService
+    from reklamacije.core.services.setup import SetupService
+    from reklamacije.infrastructure.database.models import Customer
+
+    tid, uid = SetupService(store).create_local_installation("Firma", "admin1", "Admin", "Probna-lozinka-2026")
+    ctx = AuthContext(user_id=uid, tenant_id=tid, role=Role.TENANT_ADMIN)
+    ids = [OrgService(store).create_business_entity(ctx, EntityData(name=f"Pravno lice {i}")) for i in range(firms)]
+    cat = CatalogService(store)
+    cat.create_product(ctx, "Artikal", "1")
+    cat.create_partner(ctx, PartnerData(name="Partner", agreed_response_days=5))
+    with store.session() as s, s.begin():
+        s.add(Customer(tenant_id=tid, kind="person", name="Potrošač"))
+    migrate._run_upgrade(store.engine, migrate._config(), "0008", downgrade=True)  # noqa: SLF001
+    store.close()
+    ds = DataStore(app_paths, keystore)
+    ds.open()
+    new = CatalogService(ds)
+    want = ids[0] if firms == 1 else None
+    assert new.search_products(ctx, "")[0].business_entity_id == want
+    partner = new.search_partners(ctx, "")[0]
+    assert (partner.business_entity_id, partner.agreed_response_days) == (want, 5)
+    assert new.count_shared(ctx, "products") == new.count_shared(ctx, "partners") == firms - 1
+    with ds.session() as s:  # potrošač nema firmu; ograničenja i indeksi tabele su sačuvani
+        assert s.scalar(text("SELECT count(*) FROM customers WHERE kind='person' AND business_entity_id IS NULL")) == 1
+        ddl = " ".join(s.scalars(text("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND "
+                                      "tbl_name IN ('customers','products')")))
+    for part in ("ck_customer_kind", "fk_customer_entity", "fk_product_entity", "fk_product_supplier", "uq_products_tid",
+                 "uq_customers_tid", "ix_customers_name", "ix_products_name", "ix_products_code"):
+        assert part in ddl
+    ds.close()

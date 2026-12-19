@@ -1,19 +1,28 @@
-"""Kupci, poslovni partneri, dobavljači i artikli."""
+"""Poslovni partneri, dobavljači i artikli.
+
+Artikli i partneri pripadaju pravnom licu (ADR-042): svaka firma u programu vidi i unosi svoje. Zapis bez
+pravnog lica je zajednički (unet ranije ili starijim programom) – vide ga sve firme dok ga administrator ne
+dodeli jednoj. ``entity_id=None`` (stariji program) znači sve firme koje korisnik vidi.
+"""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy.orm import Session
 
 from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.enums import GoodsCategory
-from reklamacije.core.errors import NotFound, ValidationError
+from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
-from reklamacije.infrastructure.database.models import Customer, Product, Supplier
+from reklamacije.infrastructure.database.models import (
+    BusinessEntity, Complaint, ComplaintItem, Customer, Product, Store, Supplier,
+)
 
 
 @dataclass
@@ -60,18 +69,129 @@ class ProductImportResult:
     duplicates: int = 0
 
 
+@dataclass
+class AssignResult:
+    assigned: int = 0
+    kept: int = 0  # korišćeni u reklamacijama druge firme – ostaju zajednički
+
+
+def visible_entities(s: Session, ctx: AuthContext) -> set[uuid.UUID] | None:
+    """Pravna lica iz opsega korisnika (``None`` = sva)."""
+    if not ctx.scopes:
+        return None
+    out: set[uuid.UUID] = set()
+    for sc in ctx.scopes:
+        if sc.business_entity_id:
+            out.add(sc.business_entity_id)
+        elif sc.store_id:
+            st = s.get(Store, sc.store_id)
+            if st is not None:
+                out.add(st.business_entity_id)
+        else:
+            return None
+    return out
+
+
 class CatalogService(ServiceBase):
     def _tid(self, ctx: AuthContext, action: Action = Action.CATALOG) -> uuid.UUID:
         if ctx.tenant_id is None:
             raise ValidationError("Izaberite firmu.")
-        ctx.require_any(action)  # šifarnik je zajednički za celu firmu (i korisniku sa opsegom prodavnice)
+        ctx.require_any(action)  # opseg: pravno lice (i korisniku sa opsegom jedne prodavnice)
         return ctx.tenant_id
 
-    def create_partner(self, ctx: AuthContext, d: PartnerData) -> uuid.UUID:
+    # ------------------------------------------------------------ pravno lice (ADR-042)
+    @staticmethod
+    def _belongs(s: Session, ctx: AuthContext, model: Any, entity_id: uuid.UUID | None) -> list[ColumnElement[bool]]:
+        """Uslov za čitanje: zapisi izabranog pravnog lica i zajednički."""
+        allowed = visible_entities(s, ctx)
+        if entity_id is not None:
+            if allowed is not None and entity_id not in allowed:
+                raise PermissionDenied("Nemate pristup podacima ovog pravnog lica.")
+            allowed = {entity_id}
+        if allowed is None:
+            return []
+        return [or_(model.business_entity_id.in_(allowed), model.business_entity_id.is_(None))]
+
+    @staticmethod
+    def _owner(s: Session, ctx: AuthContext, tid: uuid.UUID, entity_id: uuid.UUID | None) -> uuid.UUID | None:
+        """Pravno lice za nov zapis. Stariji program ga ne šalje: jedina firma korisnika, inače zajednički."""
+        allowed = visible_entities(s, ctx)
+        if entity_id is None:
+            ids = [e for e in s.scalars(select(BusinessEntity.id).where(
+                BusinessEntity.tenant_id == tid, BusinessEntity.archived_at.is_(None)))
+                if allowed is None or e in allowed]
+            return ids[0] if len(ids) == 1 else None
+        e = s.get(BusinessEntity, entity_id)
+        if e is None or e.tenant_id != tid:
+            raise NotFound("Pravno lice nije pronađeno.")
+        if allowed is not None and entity_id not in allowed:
+            raise PermissionDenied("Nemate pristup podacima ovog pravnog lica.")
+        return entity_id
+
+    @staticmethod
+    def _own_or_shared(model: Any, owner: uuid.UUID | None) -> list[ColumnElement[bool]]:
+        """Postojeći zapisi koje uvoz sme da menja – nikad zapisi druge firme."""
+        shared = model.business_entity_id.is_(None)
+        return [shared if owner is None else or_(model.business_entity_id == owner, shared)]
+
+    @staticmethod
+    def _hidden(s: Session, ctx: AuthContext, row: Customer | Product) -> bool:
+        allowed = visible_entities(s, ctx)
+        return allowed is not None and row.business_entity_id is not None and row.business_entity_id not in allowed
+
+    @staticmethod
+    def _kind(kind: str) -> tuple[Any, list[ColumnElement[bool]], Any]:
+        """Tabela, njeni uslovi i upit: gde je zapis korišćen (ID zapisa, pravno lice reklamacije)."""
+        if kind == "products":
+            return Product, [Product.deleted_at.is_(None)], select(ComplaintItem.product_id).join(
+                Complaint, Complaint.id == ComplaintItem.complaint_id).where(ComplaintItem.product_id.is_not(None))
+        if kind == "partners":
+            return Customer, [Customer.kind == "company", Customer.deleted_at.is_(None)], select(
+                Complaint.customer_id).where(Complaint.customer_id.is_not(None))
+        raise ValidationError("Nepoznata vrsta podataka.")
+
+    def count_shared(self, ctx: AuthContext, kind: str) -> int:
+        """Koliko je artikala (``products``) ili partnera (``partners``) još zajedničko za sve firme."""
+        tid = self._tid(ctx, Action.VIEW)
+        model, conds, _used = self._kind(kind)
+        with self.store.session() as s:
+            return s.scalar(select(func.count()).select_from(model).where(
+                model.tenant_id == tid, model.business_entity_id.is_(None), *conds)) or 0
+
+    def assign_to_entity(self, ctx: AuthContext, kind: str, entity_id: uuid.UUID,
+                         ids: list[uuid.UUID] | None = None) -> AssignResult:
+        """Zajednički artikli ili partneri (svi ili samo ``ids``) postaju podaci jednog pravnog lica. Oni koji su
+        korišćeni u reklamacijama druge firme ostaju zajednički; tuđi se ne menjaju."""
+        tid = self._tid(ctx, Action.MANAGE_ORG)
+        model, conds, used = self._kind(kind)
+        res = AssignResult()
+        with self.store.session() as s, s.begin():
+            self._owner(s, ctx, tid, entity_id)
+            elsewhere = set(s.scalars(used.where(Complaint.tenant_id == tid, Complaint.business_entity_id != entity_id)))
+            wanted = None if ids is None else set(ids)
+            for row in s.scalars(select(model).where(
+                    model.tenant_id == tid, model.business_entity_id.is_(None), *conds)):
+                if wanted is not None and row.id not in wanted:
+                    continue
+                if row.id in elsewhere:
+                    res.kept += 1
+                    continue
+                row.business_entity_id = entity_id
+                row.updated_by, row.version = ctx.user_id, row.version + 1
+                res.assigned += 1
+            s.flush()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
+                         action="artikli.dodeljeni" if kind == "products" else "partneri.dodeljeni",
+                         object_type="business_entity", object_id=entity_id,
+                         details={"dodeljeno": res.assigned, "ostalo_zajednicko": res.kept})
+        return res
+
+    def create_partner(self, ctx: AuthContext, d: PartnerData, entity_id: uuid.UUID | None = None) -> uuid.UUID:
         tid = self._tid(ctx)
         self._validate_partner(d)
         with self.store.session() as s, s.begin():
-            c = Customer(tenant_id=tid, kind="company", created_by=ctx.user_id, **d.__dict__)
+            c = Customer(tenant_id=tid, business_entity_id=self._owner(s, ctx, tid, entity_id), kind="company",
+                         created_by=ctx.user_id, **d.__dict__)
             s.add(c)
             s.flush()
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
@@ -97,7 +217,7 @@ class CatalogService(ServiceBase):
         self._validate_partner(d)
         with self.store.session() as s, s.begin():
             c = s.get(Customer, partner_id)
-            if c is None or c.tenant_id != tid or c.kind != "company":
+            if c is None or c.tenant_id != tid or c.kind != "company" or self._hidden(s, ctx, c):
                 raise NotFound("Poslovni partner nije pronađen.")
             for k, v in d.__dict__.items():
                 setattr(c, k, v)
@@ -109,16 +229,17 @@ class CatalogService(ServiceBase):
         tid = self._tid(ctx, Action.VIEW)
         with self.store.session() as s:
             c = s.get(Customer, partner_id)
-            if c is None or c.tenant_id != tid or c.kind != "company":
+            if c is None or c.tenant_id != tid or c.kind != "company" or self._hidden(s, ctx, c):
                 raise NotFound("Poslovni partner nije pronađen.")
             return c
 
-    def search_partners(self, ctx: AuthContext, text: str, limit: int = 50) -> list[Customer]:
+    def search_partners(self, ctx: AuthContext, text: str, limit: int = 50,
+                        entity_id: uuid.UUID | None = None) -> list[Customer]:
         tid = self._tid(ctx, Action.VIEW)
         like = f"%{text.strip()}%"
         with self.store.session() as s:
             return list(s.scalars(select(Customer).where(
-                Customer.tenant_id == tid, Customer.kind == "company",
+                Customer.tenant_id == tid, Customer.kind == "company", *self._belongs(s, ctx, Customer, entity_id),
                 or_(Customer.name.ilike(like), Customer.pib.like(like))).order_by(Customer.name).limit(limit)))
 
     def create_supplier(self, ctx: AuthContext, name: str, pib: str = "") -> uuid.UUID:
@@ -134,12 +255,12 @@ class CatalogService(ServiceBase):
             return sp.id
 
     def create_product(self, ctx: AuthContext, name: str, code: str = "", category: str = "ostalo",
-                       supplier_id: uuid.UUID | None = None) -> uuid.UUID:
+                       supplier_id: uuid.UUID | None = None, entity_id: uuid.UUID | None = None) -> uuid.UUID:
         tid = self._tid(ctx)
         self._validate_product(ProductRow(name, code, category))
         with self.store.session() as s, s.begin():
-            p = Product(tenant_id=tid, name=name.strip(), code=code.strip(), category=category,
-                        supplier_id=supplier_id, created_by=ctx.user_id)
+            p = Product(tenant_id=tid, business_entity_id=self._owner(s, ctx, tid, entity_id), name=name.strip(),
+                        code=code.strip(), category=category, supplier_id=supplier_id, created_by=ctx.user_id)
             s.add(p)
             s.flush()
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
@@ -161,14 +282,15 @@ class CatalogService(ServiceBase):
         self._validate_product(d)
         with self.store.session() as s, s.begin():
             p = s.get(Product, product_id)
-            if p is None or p.tenant_id != tid or p.deleted_at is not None:
+            if p is None or p.tenant_id != tid or p.deleted_at is not None or self._hidden(s, ctx, p):
                 raise NotFound("Artikal nije pronađen.")
             p.name, p.code, p.category = d.name.strip(), d.code.strip(), d.category
             p.updated_by, p.version = ctx.user_id, p.version + 1
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="artikal.izmenjen", object_type="product", object_id=p.id)
 
-    def search_products(self, ctx: AuthContext, text: str = "", limit: int = 200) -> list[Product]:
+    def search_products(self, ctx: AuthContext, text: str = "", limit: int = 200,
+                        entity_id: uuid.UUID | None = None) -> list[Product]:
         """Pretraga po šifri ili nazivu; tačna šifra je prva."""
         tid = self._tid(ctx, Action.VIEW)
         t = text.strip()
@@ -177,10 +299,12 @@ class CatalogService(ServiceBase):
             like = f"%{t}%"
             q = q.where(or_(Product.code.ilike(like), Product.name.ilike(like)))
         with self.store.session() as s:
+            q = q.where(*self._belongs(s, ctx, Product, entity_id))
             rows = list(s.scalars(q.order_by(Product.name).limit(limit)))
         return sorted(rows, key=lambda p: (p.code.casefold() != t.casefold(), p.name.casefold()))
 
-    def suggest_products(self, ctx: AuthContext, text: str, limit: int = 12) -> list[Product]:
+    def suggest_products(self, ctx: AuthContext, text: str, limit: int = 12,
+                         entity_id: uuid.UUID | None = None) -> list[Product]:
         """Predlozi dok se kuca: šifra (počinje unetim tekstom) ili naziv (sadrži sve unete reči).
 
         Ako tekst liči na šifru (bez razmaka, ima cifru) prvo idu artikli čija šifra počinje njime,
@@ -198,7 +322,8 @@ class CatalogService(ServiceBase):
             by_name = by_name.where(Product.name.ilike(f"%{_like_escape(word)}%", escape="\\"))
         by_name = by_name.order_by(Product.name).limit(limit)
         with self.store.session() as s:
-            codes, names = list(s.scalars(by_code)), list(s.scalars(by_name))
+            mine = self._belongs(s, ctx, Product, entity_id)
+            codes, names = list(s.scalars(by_code.where(*mine))), list(s.scalars(by_name.where(*mine)))
         looks_like_code = " " not in t and any(ch.isdigit() for ch in t)
         first, second = (codes, names) if looks_like_code else (names, codes)
         out: list[Product] = []
@@ -207,15 +332,18 @@ class CatalogService(ServiceBase):
                 out.append(p)
         return out[:limit]
 
-    def count_products(self, ctx: AuthContext) -> int:
+    def count_products(self, ctx: AuthContext, entity_id: uuid.UUID | None = None) -> int:
         tid = self._tid(ctx, Action.VIEW)
         with self.store.session() as s:
             return s.scalar(select(func.count()).select_from(Product).where(
-                Product.tenant_id == tid, Product.deleted_at.is_(None))) or 0
+                Product.tenant_id == tid, Product.deleted_at.is_(None),
+                *self._belongs(s, ctx, Product, entity_id))) or 0
 
-    def import_products(self, ctx: AuthContext, rows: list[ProductRow]) -> ProductImportResult:
+    def import_products(self, ctx: AuthContext, rows: list[ProductRow],
+                        entity_id: uuid.UUID | None = None) -> ProductImportResult:
         """Uvoz šifara i naziva (npr. iz Excel-a). Postojeći artikal se prepoznaje po šifri (bez šifre – po
-        nazivu) i dobija novi naziv/vrstu; ništa se ne briše. Sve ili ništa (jedna transakcija)."""
+        nazivu) i dobija novi naziv/vrstu; ništa se ne briše. Sve ili ništa (jedna transakcija). Traži se među
+        artiklima tog pravnog lica i zajedničkim (zajednički ostaje zajednički)."""
         tid = self._tid(ctx, Action.MANAGE_ORG)
         if not rows:
             raise ValidationError("U fajlu nema nijednog artikla za uvoz.")
@@ -228,8 +356,10 @@ class CatalogService(ServiceBase):
                 raise ValidationError(f"Artikal {i} („{r.code or r.name[:40]}“): {exc}") from None
         res = ProductImportResult()
         with self.store.session() as s, s.begin():
-            existing = list(s.scalars(select(Product).where(Product.tenant_id == tid,
-                                                            Product.deleted_at.is_(None))))
+            owner = self._owner(s, ctx, tid, entity_id)
+            existing = list(s.scalars(select(Product).where(
+                Product.tenant_id == tid, Product.deleted_at.is_(None), *self._own_or_shared(Product, owner))))
+            existing.sort(key=lambda p: p.business_entity_id is not None)  # sopstveni ima prednost nad zajedničkim
             by_code = {p.code.strip().casefold(): p for p in existing if p.code.strip()}
             by_name = {p.name.strip().casefold(): p for p in existing if not p.code.strip()}
             seen: set[str] = set()
@@ -242,7 +372,8 @@ class CatalogService(ServiceBase):
                 seen.add(key)
                 p = by_code.get(code.casefold()) if code else by_name.get(name.casefold())
                 if p is None:
-                    p = Product(tenant_id=tid, name=name, code=code, category=r.category, created_by=ctx.user_id)
+                    p = Product(tenant_id=tid, business_entity_id=owner, name=name, code=code, category=r.category,
+                                created_by=ctx.user_id)
                     s.add(p)
                     (by_code if code else by_name)[code.casefold() or name.casefold()] = p
                     res.added += 1
@@ -260,7 +391,8 @@ class CatalogService(ServiceBase):
         return res
 
     # ------------------------------------------------------------ uvoz poslovnih partnera (ADR-026)
-    def import_partners(self, ctx: AuthContext, rows: list[PartnerData]) -> ProductImportResult:
+    def import_partners(self, ctx: AuthContext, rows: list[PartnerData],
+                        entity_id: uuid.UUID | None = None) -> ProductImportResult:
         """Uvoz poslovnih partnera (npr. komitenti iz knjigovodstvenog programa). Postojeći partner se
         prepoznaje po PIB-u (bez PIB-a po nazivu) i dobija nove podatke za kontakt (prazna ćelija ne briše
         postojeći podatak); ugovoreni rokovi i
@@ -281,8 +413,11 @@ class CatalogService(ServiceBase):
                 raise ValidationError(f"Partner {i} („{r.name[:40]}“): {exc}") from None
         res = ProductImportResult()
         with self.store.session() as s, s.begin():
-            existing = list(s.scalars(select(Customer).where(Customer.tenant_id == tid, Customer.kind == "company",
-                                                             Customer.deleted_at.is_(None))))
+            owner = self._owner(s, ctx, tid, entity_id)
+            existing = list(s.scalars(select(Customer).where(
+                Customer.tenant_id == tid, Customer.kind == "company", Customer.deleted_at.is_(None),
+                *self._own_or_shared(Customer, owner))))
+            existing.sort(key=lambda c: c.business_entity_id is not None)
             by_pib = {c.pib: c for c in existing if c.pib}
             by_name = {c.name.strip().casefold(): c for c in existing if not c.pib}
             seen: set[str] = set()
@@ -295,7 +430,8 @@ class CatalogService(ServiceBase):
                 c = by_pib.get(r.pib) if r.pib else by_name.get(r.name.strip().casefold())
                 values = {k: getattr(r, k).strip() for k in PARTNER_IMPORT_FIELDS}
                 if c is None:
-                    c = Customer(tenant_id=tid, kind="company", created_by=ctx.user_id, **values)
+                    c = Customer(tenant_id=tid, business_entity_id=owner, kind="company", created_by=ctx.user_id,
+                                 **values)
                     s.add(c)
                     (by_pib if r.pib else by_name)[r.pib or values["name"].casefold()] = c
                     res.added += 1
@@ -313,11 +449,12 @@ class CatalogService(ServiceBase):
                                   "duplikati": res.duplicates})
         return res
 
-    def count_partners(self, ctx: AuthContext) -> int:
+    def count_partners(self, ctx: AuthContext, entity_id: uuid.UUID | None = None) -> int:
         tid = self._tid(ctx, Action.VIEW)
         with self.store.session() as s:
             return s.scalar(select(func.count()).select_from(Customer).where(
-                Customer.tenant_id == tid, Customer.kind == "company", Customer.deleted_at.is_(None))) or 0
+                Customer.tenant_id == tid, Customer.kind == "company", Customer.deleted_at.is_(None),
+                *self._belongs(s, ctx, Customer, entity_id))) or 0
 
 
 def _like_escape(text: str) -> str:

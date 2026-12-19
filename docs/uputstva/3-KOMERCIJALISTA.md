@@ -3,21 +3,28 @@
 Za radno mesto **Komercijalista (veleprodaja)**. Vodite reklamacije poslovnih partnera (firmi).
 Odluku (prihvaćena / odbijena) donosi rukovodilac ili referent.
 
+Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slikama su izmišljeni.
+
 ## 1. Početak
 
 - Prijavite se svojim korisničkim imenom i lozinkom.
-- U gornjoj traci izaberite pravno lice i **B2B (veleprodaja)**.
+- U gornjoj traci izaberite pravno lice i **B2B – veleprodaja** (1). Novu reklamaciju otvara dugme
+  **+ Nova reklamacija** (2).
+
+![Kontrolna tabla za veleprodaju](slike/b2b.png)
 
 ## 2. Nova B2B reklamacija
 
-1. **+ Nova reklamacija**.
-2. **Poslovni partner:** izaberite partnera sa spiska; novog dodajte dugmetom **Novi partner…**
+![Nova B2B reklamacija](slike/nova-b2b.png)
+
+1. **Poslovni partner:** izaberite partnera sa spiska; novog dodajte dugmetom **Novi partner…**
    (naziv, PIB, kontakt, ugovoreni rokovi).
-3. Broj fakture, broj otpremnice, datum isporuke.
-4. **Rokovi:** prazno = ugovoreni rokovi partnera; upišite broj dana samo ako za ovu reklamaciju
+2. **Broj fakture**, broj otpremnice, datum isporuke.
+3. **Rokovi:** prazno = ugovoreni rokovi partnera; upišite broj dana samo ako za ovu reklamaciju
    važi drugačije. Za B2B se **ne primenjuju** rokovi iz Zakona o zaštiti potrošača.
-5. **Opis nedostatka** (obavezno), napomena, artikli i prilozi (otpremnica, fotografije).
-6. **Sačuvaj reklamaciju** – broj se dodeljuje po pravnom licu.
+4. **Opis nedostatka** (obavezno), napomena, zatim artikli i prilozi (otpremnica, fotografije).
+
+Na kraju **Sačuvaj reklamaciju** – broj se dodeljuje po pravnom licu.
 
 ## 3. Vođenje
 
@@ -31,6 +38,7 @@ Odluku (prihvaćena / odbijena) donosi rukovodilac ili referent.
 ## 4. Partneri i izveštaji
 
 - Meni **Poslovni partneri** – podaci za kontakt i **ugovoreni rokovi** (dani za odgovor i rešavanje).
+  Svaka firma ima svoje partnere: prikazuju se oni iz firme izabrane gore, u polju „Pravno lice“.
 - Meni **Izveštaji** – npr. „po poslovnom partneru“; izvoz u PDF ili Excel.
 
 Za unos datuma, pretragu i rokove važi isto kao u uputstvu za prodavca.
