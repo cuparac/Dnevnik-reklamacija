@@ -9,7 +9,7 @@ from PyInstaller.utils.hooks import collect_submodules
 ROOT = Path(SPECPATH).resolve().parents[1]
 APP = "DnevnikReklamacija"
 # verzija iz koda (pyproject.toml mora biti ista – test; postupak: docs/installation/IZDANJE-PROGRAMA.md)
-VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "src" / "reklamacije" / "__init__.py").read_text()).group(1)
+VERSION = re.search(r'__version__ = "([^"]+)"', (ROOT / "src" / "reklamacije" / "__init__.py").read_text(encoding="utf-8")).group(1)
 
 datas = []
 fonts = ROOT / "src" / "reklamacije" / "assets" / "fonts"
