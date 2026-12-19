@@ -452,10 +452,26 @@ class Notification(Base):
     remind_on: Mapped[date] = mapped_column(Date)
     due_date: Mapped[date] = mapped_column(Date)
     message: Mapped[str] = mapped_column(String(300))
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # staro (zajedničko); ne koristi se – ADR-039
     __table_args__ = (tenant_fk("complaint_id", "complaints", "fk_notif_complaint"),
                       UniqueConstraint("complaint_id", "kind", "remind_on", name="uq_notification"),
                       Index("ix_notif_remind", "tenant_id", "remind_on"))
+
+
+class NotificationRead(Base):
+    """Ko je pročitao koji podsetnik (ADR-039) – svaki korisnik za sebe. Vezano za reklamaciju, vrstu i dan,
+    ne za ``notifications.id``: podsetnici se pri svakom preračunavanju rokova prave iznova."""
+
+    __tablename__ = "notification_reads"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    complaint_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(40))
+    remind_on: Mapped[date] = mapped_column(Date)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (tenant_fk("complaint_id", "complaints", "fk_notif_read_complaint"),
+                      UniqueConstraint("user_id", "complaint_id", "kind", "remind_on", name="uq_notification_read"))
 
 
 class AuditLog(Base):

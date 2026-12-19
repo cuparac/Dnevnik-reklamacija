@@ -10,7 +10,7 @@ from pathlib import Path
 import wx
 
 from reklamacije import APP_DISPLAY_NAME, __version__
-from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop import preferences, theme
 from reklamacije.apps.desktop.complaint_dialogs import ComplaintFormDialog
 from reklamacije.apps.desktop.dialogs import LoginDialog, choose_tenant, unlock
 from reklamacije.apps.desktop.i18n import _
@@ -24,7 +24,7 @@ from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
 from reklamacije.apps.desktop.views.notifications import NotificationsView
 from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
-from reklamacije.apps.desktop.widgets import Sidebar, run_action, show_error, show_info
+from reklamacije.apps.desktop.widgets import Sidebar, display_area, run_action, show_error, show_info
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
@@ -63,7 +63,8 @@ class MainFrame(wx.Frame):
         self._asked_relogin = False
         self._revoked_handled = False
         apply_icon(self)
-        self.SetMinSize(wx.Size(1080, 680))
+        area = display_area(self)
+        self.SetMinSize(wx.Size(min(1080, area.width), min(680, area.height)))
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
         root = wx.Panel(self)
         root.SetBackgroundColour(theme.colour(theme.PAGE_BG))
@@ -117,11 +118,44 @@ class MainFrame(wx.Frame):
         self.slow_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_slow_timer, self.slow_timer)
         self.after_sign_in()
-        display = wx.Display(wx.Display.GetFromWindow(self) if wx.Display.GetFromWindow(self) >= 0 else 0)
-        if display.GetClientArea().width < 1500:
+        self._normal_rect = self.GetRect()
+        self._restore_window()
+        self.Bind(wx.EVT_SIZE, self._remember_rect)
+        self.Bind(wx.EVT_MOVE, self._remember_rect)
+
+    # ---------------------------------------------------------------- veličina i položaj prozora (po računaru)
+    def _restore_window(self) -> None:
+        """Kao kad je program poslednji put zatvoren; ako taj ekran više ne postoji – podrazumevano."""
+        saved = preferences.load_window(self.state.store.paths.config)
+        if saved is not None:
+            rect = wx.Rect(*saved[:4])
+            for i in range(wx.Display.GetCount()):
+                area = wx.Display(i).GetClientArea()
+                seen = wx.Rect(rect.x, rect.y, rect.width, 40).Intersect(area)  # naslovna traka mora da se vidi
+                if seen.width >= 200 and seen.height >= 20:
+                    rect.width, rect.height = min(rect.width, area.width), min(rect.height, area.height)
+                    self.SetSize(rect.x, rect.y, rect.width, rect.height)
+                    self._normal_rect = self.GetRect()
+                    if saved[4]:
+                        self.Maximize()
+                    return
+        if display_area(self).width < 1500:
             self.Maximize()
         else:
             self.CentreOnScreen()
+            self._normal_rect = self.GetRect()
+
+    def _remember_rect(self, evt: wx.Event) -> None:
+        if not self.IsMaximized() and not self.IsIconized() and not self.IsFullScreen():
+            self._normal_rect = self.GetRect()
+        evt.Skip()
+
+    def _save_window(self) -> None:
+        r = self._normal_rect
+        try:
+            preferences.save_window(self.state.store.paths.config, (r.x, r.y, r.width, r.height, self.IsMaximized()))
+        except OSError:
+            log.warning("Veličina prozora nije sačuvana: fajl podešavanja nije upisiv.")
 
     # ---------------------------------------------------------------- gornja traka
     def _top_bar(self, parent: wx.Window) -> wx.Panel:
@@ -253,10 +287,22 @@ class MainFrame(wx.Frame):
         self.entity_choice.SetSelection(idx)
         self.entity_choice.Enable(bool(self.entities))
         st.selection.business_entity_id = ids[idx] if ids else None
-        self.b2c.SetValue(st.selection.module is Module.B2C)
-        self.b2b.SetValue(st.selection.module is Module.B2B)
+        self.sidebar.show_item("partners", any("B2B" in ctx.modules_in(e) for e in ids) or not ctx.scopes)
+        self._apply_modules()
         self._load_stores()
         self.refresh_current()
+
+    def _apply_modules(self) -> None:
+        """B2C/B2B samo u opsegu korisnika: modul koji ne vidi je zamagljen i ne može da se izabere."""
+        sel = self.state.selection
+        allowed = self.state.user.modules_in(sel.business_entity_id) or frozenset({"B2C"})
+        if sel.module.value not in allowed:
+            sel.module = Module.B2C if "B2C" in allowed else Module.B2B
+            sel.store_id = None
+        self.b2c.SetValue(sel.module is Module.B2C)
+        self.b2b.SetValue(sel.module is Module.B2B)
+        self.b2c.Enable("B2C" in allowed)
+        self.b2b.Enable("B2B" in allowed)
 
     def _load_stores(self) -> None:
         st = self.state
@@ -286,6 +332,7 @@ class MainFrame(wx.Frame):
         if 0 <= i < len(self.entities):
             self.state.selection.business_entity_id = self.entities[i].id
             self.state.selection.store_id = None
+            self._apply_modules()
             self._load_stores()
             self.refresh_current()
 
@@ -543,6 +590,7 @@ class MainFrame(wx.Frame):
         self.slow_timer.Stop()
         if self.background is not None:
             self.background.stop()
+        self._save_window()
         self.Hide()  # odjava sa servera može potrajati nekoliko sekundi – prozor se odmah sklanja
         if self.state.ctx is not None:
             run_action(None, self.state.sign_out)

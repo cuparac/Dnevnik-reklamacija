@@ -703,3 +703,19 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   Zatvorena), realizovana takođe; obe su tada u „Završene“.
 - **Posledice:** nove migracije (lokalna i serverska) – nadogradnja servera i programa; stariji program
   ne vidi prodavca ni slanje na pregled.
+
+
+## ADR-039 Obaveštenja po korisniku, vrste robe za gume i akumulatore, prozor i opseg – P (19.12.2026, zahtev vlasnika)
+
+- **Obaveštenja:** pročitano se pamti po korisniku – nova tabela `notification_reads` (korisnik, reklamacija,
+  vrsta, dan). Nije vezana za `notifications.id`, jer se podsetnici pri preračunavanju prave iznova. Staro
+  zajedničko `notifications.read_at` se ne koristi (ne zna se ko je čitao): posle nadogradnje se još aktivni
+  podsetnici svakome pokažu ponovo. Na serveru RLS daje korisniku samo njegove zapise, pa se samo oni
+  sinhronizuju. Migracije: lokalna `0007`, server `s0009`.
+- **Vrste robe:** `guma_putnicka`, `guma_poluteretna`, `guma_teretna`, `akumulator` – izbor za prodavca.
+  `labels.LEGAL_CATEGORY` ih prevodi u zakonsku vrstu (ostala roba, 15 dana) za rok i dokumente. Čeka
+  pravnu proveru (ZAKONSKI-ROKOVI N8, pitanje A12).
+- **Opseg:** B2C/B2B van opsega je zamagljen (`AuthContext.modules_in`); servisi su i dosad odbijali pristup.
+- **Prozori:** glavni prozor pamti veličinu i položaj (`Config/prozor.json`, po računaru); prozori ne izlaze
+  iz ekrana (`widgets.place_dialog`), dugmad pregleda štampe prelaze u drugi red na uskom ekranu.
+- **Posledice:** nadograditi server, pa računare; stariji program ne poznaje nove vrste robe.

@@ -496,3 +496,20 @@ def test_store_account_sellers_and_inspection(world):
     users.set_sellers(world.admin, uid, [])
     assert users.my_sellers(ctx) == []
     create(ctx)
+
+
+@pytest.mark.parametrize("category", [GoodsCategory.GUMA_PUTNICKA, GoodsCategory.GUMA_POLUTERETNA,
+                                      GoodsCategory.GUMA_TERETNA, GoodsCategory.AKUMULATOR])
+def test_tyres_and_batteries_follow_legal_category(world, category):
+    """ADR-039: prodavac bira gumu/akumulator, a rok i dokument za kupca idu po zakonskoj vrsti (ostala roba)."""
+    from reklamacije.core.documents.model import Fields
+
+    svc = world.svc["complaints"]
+    plain, tyre = b2c(world), b2c(world, goods_category=category)
+    due = [{k: (d.due_date, d.rule_code) for k, d in svc.get(world.admin, r.complaint_id)["deadlines"].items()}
+           for r in (plain, tyre)]
+    assert due[0] == due[1] and due[1]["resavanje"][1] == "ZZP2026_RESAVANJE"
+    assert svc.get(world.admin, tyre.complaint_id)["complaint"].goods_category == category.value
+    doc = world.svc["documents"].prepare(world.admin, tyre.complaint_id, "potvrda_prijema")
+    rows = [row for b in doc.blocks if isinstance(b, Fields) for row in b.rows]
+    assert ("Vrsta robe", "Ostala roba") in rows

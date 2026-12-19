@@ -34,7 +34,10 @@ FIELDS = (
 CATEGORY_WORDS: dict[str, str] = {norm(v): k.value for k, v in CATEGORY_LABELS.items()}
 CATEGORY_WORDS |= {norm(k.value.replace("_", " ")): k.value for k in GoodsCategory}
 CATEGORY_WORDS |= {"tehnicka": GoodsCategory.TEHNICKA_ROBA.value, "namestaj": GoodsCategory.NAMESTAJ.value,
-                   "ostala": GoodsCategory.OSTALO.value}
+                   "ostala": GoodsCategory.OSTALO.value, "akumulatori": GoodsCategory.AKUMULATOR.value}
+for _word, _cat in (("putnick", GoodsCategory.GUMA_PUTNICKA), ("poluteretn", GoodsCategory.GUMA_POLUTERETNA),
+                    ("teretn", GoodsCategory.GUMA_TERETNA)):
+    CATEGORY_WORDS |= {f"{_word}a guma": _cat.value, f"{_word}e gume": _cat.value}
 
 
 @dataclass

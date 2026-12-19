@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
 from reklamacije.core.complaints.status import FINAL
@@ -14,7 +14,9 @@ from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, deadlines
 from reklamacije.core.services.base import ServiceBase, meta_key
-from reklamacije.infrastructure.database.models import AppMeta, Complaint, Holiday, LegalRule, Notification
+from reklamacije.infrastructure.database.models import (
+    AppMeta, Complaint, Holiday, LegalRule, Notification, NotificationRead,
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,11 @@ SESSION_TIMEOUT_KEY = "zakljucavanje_minuta"
 AUTO_BACKUP_KEY = "auto_kopija_sati"
 AUTO_BACKUP_KEEP_KEY = "auto_kopija_broj"  # ADR-034
 LAST_AUTO_BACKUP_KEY = "poslednja_auto_kopija"
+
+
+def _read_by(user_id: uuid.UUID) -> ColumnElement[bool]:
+    return and_(NotificationRead.user_id == user_id, NotificationRead.complaint_id == Notification.complaint_id,
+                NotificationRead.kind == Notification.kind, NotificationRead.remind_on == Notification.remind_on)
 
 
 def _group(kind: str) -> str:
@@ -171,12 +178,13 @@ class SettingsService(ServiceBase):
 
     # ---------------------------------------------------------------- obaveštenja
     def notifications(self, ctx: AuthContext, today: date, limit: int = 200) -> list[Notification]:
-        """Aktivni podsetnici (dospeli, nepročitani) za reklamacije koje korisnik sme da vidi."""
+        """Aktivni podsetnici (dospeli, koje ovaj korisnik nije pročitao) za reklamacije koje sme da vidi."""
         if ctx.tenant_id is None or not ctx.can_any(Action.VIEW, now=self.clock()):
             return []
         q = (select(Notification).join(Complaint, Complaint.id == Notification.complaint_id)
+             .outerjoin(NotificationRead, _read_by(ctx.user_id))
              .where(Notification.tenant_id == ctx.tenant_id, Notification.remind_on <= today,
-                    Notification.read_at.is_(None), Complaint.status.not_in([f.value for f in FINAL])))
+                    NotificationRead.id.is_(None), Complaint.status.not_in([f.value for f in FINAL])))
         if ctx.scopes:
             conds = []
             for sc in ctx.scopes:
@@ -209,8 +217,10 @@ class SettingsService(ServiceBase):
                                    module=c.module, now=self.clock())):
                 raise NotFound("Obaveštenje nije pronađeno.")
             # Pročitano važi i za ranije podsetnike istog roka (da se ne bi ponovo pojavili).
-            for other in s.scalars(select(Notification).where(
-                    Notification.complaint_id == n.complaint_id, Notification.read_at.is_(None),
-                    Notification.remind_on <= n.remind_on)):
+            # Važi samo za ovog korisnika – drugima obaveštenje ostaje (ADR-039).
+            for other in s.scalars(select(Notification).outerjoin(NotificationRead, _read_by(ctx.user_id)).where(
+                    Notification.complaint_id == n.complaint_id, NotificationRead.id.is_(None),
+                    Notification.remind_on <= n.remind_on)).all():
                 if _group(other.kind) == _group(n.kind):
-                    other.read_at = self.clock()
+                    s.add(NotificationRead(tenant_id=n.tenant_id, complaint_id=n.complaint_id, user_id=ctx.user_id,
+                                           kind=other.kind, remind_on=other.remind_on, read_at=self.clock()))

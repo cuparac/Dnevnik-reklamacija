@@ -15,6 +15,11 @@ class GoodsCategory(StrEnum):
     TEHNICKA_ROBA = "tehnicka_roba"
     NAMESTAJ = "namestaj"
     USLUGA = "usluga"
+    # Vrste za lakši izbor u prodavnici (ADR-039); zakonska vrsta je u labels.LEGAL_CATEGORY
+    GUMA_PUTNICKA = "guma_putnicka"
+    GUMA_POLUTERETNA = "guma_poluteretna"
+    GUMA_TERETNA = "guma_teretna"
+    AKUMULATOR = "akumulator"
 
 
 class ConsumerRequest(StrEnum):

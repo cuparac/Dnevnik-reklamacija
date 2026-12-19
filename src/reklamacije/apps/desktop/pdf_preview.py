@@ -14,7 +14,7 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.widgets import run_action, show_error
+from reklamacije.apps.desktop.widgets import place_dialog, run_action, show_error
 from reklamacije.core.errors import ValidationError
 
 ZOOMS = (0.75, 1.0, 1.25, 1.5)
@@ -69,7 +69,7 @@ class PdfPreviewDialog(wx.Dialog):
         self.pdf = pdfium.PdfDocument(data)
         self.zoom = 1.0
 
-        bar = wx.BoxSizer(wx.HORIZONTAL)
+        bar = wx.WrapSizer(wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES)  # uzak ekran: dugmad u drugi red
         self.print_btn = wx.Button(self, label=_("Štampaj…"))
         self.save_btn = wx.Button(self, label=_("Sačuvaj kao PDF…"))
         self.zoom_choice = wx.Choice(self, choices=[f"{int(z * 100)} %" for z in ZOOMS])
@@ -82,8 +82,7 @@ class PdfPreviewDialog(wx.Dialog):
         bar.Add(wx.StaticText(self, label=_("Uvećanje")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
         bar.Add(self.zoom_choice, 0, wx.LEFT, 6)
         bar.Add(pages, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
-        bar.AddStretchSpacer()
-        bar.Add(close, 0)
+        bar.Add(close, 0, wx.LEFT, 12)
 
         self.scroll = wx.ScrolledWindow(self, style=wx.VSCROLL | wx.HSCROLL)
         self.scroll.SetBackgroundColour(theme.colour(theme.PAGE_BG))
@@ -103,7 +102,7 @@ class PdfPreviewDialog(wx.Dialog):
         close.Bind(wx.EVT_BUTTON, lambda _e: self.EndModal(wx.ID_CLOSE))
         self.zoom_choice.Bind(wx.EVT_CHOICE, self._zoom_changed)
         self._show_pages()
-        self.CentreOnParent()
+        place_dialog(self)
 
     # ---------------------------------------------------------------- prikaz
     def _show_pages(self) -> None:

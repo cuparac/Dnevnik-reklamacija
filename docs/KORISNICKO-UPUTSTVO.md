@@ -107,7 +107,10 @@ prodavnice. U **Korisnici** dodajte radnike.
 ## 4. Glavni prozor
 
 - **Gornja traka:** pravno lice, B2C (maloprodaja) ili B2B (veleprodaja), prodavnica ili
-  „Sve prodavnice“; „Promeni firmu…“ ako radite za više firmi.
+  „Sve prodavnice“; „Promeni firmu…“ ako radite za više firmi. Ko po opsegu vidi samo B2C (ili samo
+  B2B), drugi izbor mu je zamagljen, a bez B2B nema ni menija „Poslovni partneri“.
+- **Prozor** se otvara onako kako je poslednji put zatvoren na tom računaru (veličina, mesto, preko celog
+  ekrana).
 - **Kontrolna tabla:** kartice Ukupno, Nove, U obradi, Prihvaćene, Odbijene, Istekao rok, Rok
   uskoro ističe i Završene – klik na karticu filtrira tabelu.
 - **Godina** (levo od pretrage): numeracija kreće od 1 svake godine, pa se biraju reklamacije jedne
@@ -134,6 +137,10 @@ rokovi se računaju po ugovorenim danima partnera, ne po Zakonu o zaštiti potro
 Polja označena zvezdicom (*) su obavezna; bez njih se reklamacija ne može sačuvati. Za B2C:
 ime i prezime kupca, telefon **ili** e-mail, račun / dokaz kupovine, datum kupovine, zahtev
 potrošača i opis nedostatka; za B2B: opis nedostatka.
+
+**Vrsta robe:** pored tehničke robe, nameštaja, usluge i ostale robe mogu se izabrati **Guma – putnička**,
+**Guma – poluteretna**, **Guma – teretna** i **Akumulator**. U dokumentu za kupca piše vrsta po zakonu
+(„Ostala roba“), a rok za rešavanje je 15 dana (čeka pravnu proveru – odeljak 11).
 
 **Datumi:** dovoljno je kucati cifre – tačke se dodaju same, a dan i mesec se dopunjavaju nulom:
 `07122026`, `7122026`, `071226`, `71226` i `7.12.26` daju `07.12.2026` (pun oblik se upiše kada
@@ -187,6 +194,8 @@ i program to jasno kaže.
 
 ### Obaveštenja
 Meni **Obaveštenja** prikazuje rokove koji ističu (podrazumevano 2 dana ranije; Podešavanja) i istekle rokove.
+„Označi kao pročitano“ važi **samo za vas** – ostalim korisnicima obaveštenje ostaje dok ga sami ne pročitaju
+(prodavci pod zajedničkim nalogom prodavnice dele obaveštenja tog naloga).
 
 ## 5a. Šifarnik artikala i uvoz iz Excel-a
 

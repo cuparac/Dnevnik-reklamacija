@@ -274,6 +274,35 @@ def test_store_account_seller_through_server(live, tmp_path):
     assert a.complaints.get(a.ctx, r.complaint_id)["complaint"].seller_name == "Ana Anić"
 
 
+def test_notification_read_per_user_through_server(live, tmp_path):
+    """ADR-039: svaki korisnik čita svoja obaveštenja; na računar stiže samo ono što je on pročitao."""
+    from sqlalchemy import select
+
+    from reklamacije.infrastructure.database.models import NotificationRead
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
+    a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    b2c(a, store)
+    day = date(2026, 12, 9)
+    a.settings.mark_read(a.ctx, a.settings.notifications(a.ctx, day)[0].id)
+    assert a.settings.notifications(a.ctx, day) == []
+    assert len(b.settings.notifications(b.ctx, day)) == 1
+    assert a.mode.sync() is not None and b.mode.sync() is not None
+
+    def reads(pc: Computer) -> int:
+        with pc.replica.store.session() as s:
+            return len(s.scalars(select(NotificationRead)).all())
+
+    assert (reads(a), reads(b)) == (1, 0)
+    live.stop()  # bez veze – isto stanje iz lokalne kopije
+    assert a.settings.notifications(a.ctx, day) == []
+    assert len(b.settings.notifications(b.ctx, day)) == 1
+
+
 def test_individual_rights_apply_through_server(live, tmp_path):
     """ADR-032: pojedinačna prava koja administrator podesi važe na drugom računaru (proverava server)."""
     from reklamacije.core.security.permissions import Action

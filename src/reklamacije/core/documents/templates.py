@@ -16,6 +16,7 @@ from reklamacije.core.complaints.enums import (
 )
 from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
+    legal_category,
 )
 from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import LABELS as STATUS_LABELS
@@ -182,7 +183,7 @@ def receipt_confirmation(inp: DocInput) -> Document:
     if c.module == "B2C":
         req = _join(label(REQUEST_LABELS, ConsumerRequest, c.consumer_request), c.consumer_request_note, sep=" – ")
         rows += [("Dokaz o kupovini", c.proof_of_purchase), ("Datum kupovine", _d(c.purchase_date)),
-                 ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, c.goods_category)),
+                 ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, legal_category(c.goods_category))),
                  ("Zahtev potrošača", req)]
     else:
         rows += [("Broj fakture", Raw(c.invoice_number or "")), ("Broj otpremnice", Raw(c.delivery_note_number or "")),
@@ -300,7 +301,7 @@ def internal_sheet(inp: DocInput) -> Document:
     c = inp.complaint
     rows = _received_fields(c) + [
         ("Modul", c.module), ("Status", STATUS_LABELS.get(Status(c.status), str(c.status))),
-        ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, c.goods_category)),
+        ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, legal_category(c.goods_category))),
         ("Zahtev potrošača", _join(label(REQUEST_LABELS, ConsumerRequest, c.consumer_request), c.consumer_request_note, sep=" – ")),
         ("Dokaz o kupovini", c.proof_of_purchase), ("Datum kupovine", _d(c.purchase_date)),
         ("Broj fakture", Raw(c.invoice_number or "")), ("Broj otpremnice", Raw(c.delivery_note_number or "")),

@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
+from reklamacije.core.complaints.labels import legal_category
 from reklamacije.core.complaints.status import FINAL
 from reklamacije.core.deadlines.calculator import (
     ComplaintTimeline, DayType, DeadlineKind, Rule, add_days, compute,
@@ -51,16 +52,16 @@ def reminder_days(s: Session, tenant_id: uuid.UUID | None = None) -> int:
 def recompute(s: Session, c: Complaint, today: date) -> list[str]:
     """Izračuna i upiše rokove reklamacije i podsetnike. Vraća napomene/pretpostavke."""
     s.execute(delete(ComplaintDeadline).where(ComplaintDeadline.complaint_id == c.id))
-    s.execute(delete(Notification).where(Notification.complaint_id == c.id,
-                                         Notification.read_at.is_(None)))
+    s.execute(delete(Notification).where(Notification.complaint_id == c.id))  # pročitano: notification_reads
     received = c.received_at.date()
     hol = holidays(s)
     due: dict[str, tuple[date, str | None, bool]] = {}
     notes: list[str] = []
+    category = legal_category(c.goods_category)  # npr. guma → ostala roba (ADR-039)
     if c.module == "B2C":
-        resp = find_rule(s, DeadlineKind.ODGOVOR, "B2C", c.goods_category, received)
-        reso = find_rule(s, DeadlineKind.RESAVANJE, "B2C", c.goods_category, received)
-        reply = find_rule(s, DeadlineKind.IZJASNJENJE, "B2C", c.goods_category, received)
+        resp = find_rule(s, DeadlineKind.ODGOVOR, "B2C", category, received)
+        reso = find_rule(s, DeadlineKind.RESAVANJE, "B2C", category, received)
+        reply = find_rule(s, DeadlineKind.IZJASNJENJE, "B2C", category, received)
         if reso is None:
             notes.append("Za datum prijema ne postoji zakonsko pravilo u aplikaciji – rokove unesite ručno.")
         else:
@@ -103,12 +104,7 @@ LABEL = {DeadlineKind.ODGOVOR: "odgovor", DeadlineKind.RESAVANJE: "rešavanje",
 
 def _reminders(s: Session, c: Complaint, due: dict, fulfilled: dict, received: date,  # noqa: ANN001
                before: int, today: date) -> None:
-    read = {(k, d) for k, d in s.execute(select(Notification.kind, Notification.remind_on).where(
-        Notification.complaint_id == c.id, Notification.read_at.is_not(None)))}
-
     def add(kind: str, on: date, d: date, msg: str) -> None:
-        if (kind, on) in read:  # već pročitan podsetnik se ne ponavlja
-            return
         s.add(Notification(tenant_id=c.tenant_id, complaint_id=c.id, kind=kind, remind_on=on,
                            due_date=d, message=f"{c.number_display}: {msg}"))
 

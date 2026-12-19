@@ -19,6 +19,29 @@ log = logging.getLogger("reklamacije.gui")
 T = TypeVar("T")
 
 
+# ------------------------------------------------------------------ prozori na manjim ekranima
+def display_area(win: wx.Window) -> wx.Rect:
+    """Upotrebljiv deo ekrana (bez trake zadataka) na kome je prozor."""
+    idx = wx.Display.GetFromWindow(win)
+    return wx.Display(idx if idx != wx.NOT_FOUND else 0).GetClientArea()
+
+
+def place_dialog(dlg: wx.Dialog) -> None:
+    """Centrira prozor, smanji ga na veličinu ekrana i ne da da vrh (naslov, dugmad) izađe iz ekrana."""
+    parent = dlg.GetParent()
+    area = display_area(parent if parent is not None and parent.IsShown() else dlg)
+    size = dlg.GetSize()
+    w, h = min(size.width, area.width), min(size.height, area.height)
+    if (w, h) != (size.width, size.height):
+        low = dlg.GetMinSize()
+        dlg.SetMinSize(wx.Size(min(low.width, w), min(low.height, h)))
+        dlg.SetSize(wx.Size(w, h))
+    dlg.CentreOnParent()
+    pos = dlg.GetPosition()
+    dlg.SetPosition(wx.Point(max(area.x, min(pos.x, area.x + area.width - w)),
+                             max(area.y, min(pos.y, area.y + area.height - h))))
+
+
 # ------------------------------------------------------------------ poruke i greške
 def _win(parent: wx.Window | None) -> wx.Window:
     """wx prihvata None kao roditelja poruke; stubovi tipova to ne opisuju."""
@@ -187,7 +210,7 @@ class CalendarDialog(wx.Dialog):
         s.Add(self.cal, 0, wx.ALL, 10)
         s.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         self.SetSizerAndFit(s)
-        self.CentreOnParent()
+        place_dialog(self)
 
     def value(self) -> date:
         dt = self.cal.GetDate()
@@ -424,7 +447,7 @@ class FormDialog(wx.Dialog):
         outer.Add(btns, 0, wx.ALL | wx.ALIGN_RIGHT, 12)
         self.SetSizerAndFit(outer)
         self.SetMinSize(self.GetSize())
-        self.CentreOnParent()
+        place_dialog(self)
         ok.Bind(wx.EVT_BUTTON, self._on_ok)
 
     def _on_ok(self, _evt: wx.CommandEvent) -> None:

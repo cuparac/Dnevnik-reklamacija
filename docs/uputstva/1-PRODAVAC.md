@@ -23,6 +23,8 @@ poslovođa, referent ili rukovodilac.
 3. **Podaci o reklamaciji:**
    - datum i vreme prijema (već upisani – sada);
    - račun / dokaz kupovine i datum kupovine (sa računa);
+   - **vrsta robe** – npr. „Guma – putnička“ (putnički automobil), „Guma – poluteretna“ (kombi; oznaka C
+     iza prečnika, npr. R15C), „Guma – teretna“ (kamion), „Akumulator“; na potvrdi piše vrsta po zakonu;
    - **zahtev potrošača** – šta kupac traži (popravka, zamena, umanjenje cene, povraćaj novca);
    - **opis nedostatka** – šta ne radi, rečima kupca; po potrebi izjava potrošača i vaša napomena.
 4. **Dodaj artikal…** – u polje „Iz šifarnika“ kucajte šifru ili reč iz naziva i izaberite artikal;
@@ -59,6 +61,7 @@ Istekao rok…) filtriraju tabelu.
 ## 6. Rokovi
 
 Kartica **Rokovi** u reklamaciji i meni **Obaveštenja** pokazuju rokove koji ističu i istekle.
+Obaveštenja koja označite kao pročitana nestaju samo kod vas.
 Ako vidite crvenu oznaku „Istekao rok“, odmah javite poslovođi.
 
 ## 7. Česta pitanja

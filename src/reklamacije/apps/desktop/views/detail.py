@@ -19,9 +19,9 @@ from reklamacije.apps.desktop.presenters import (
     fmt_money, fmt_quantity, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import SimpleList, button, run_action, show_info
+from reklamacije.apps.desktop.widgets import SimpleList, button, place_dialog, run_action, show_info
 from reklamacije.core.complaints.enums import ConsumerRequest, Module, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod
-from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
+from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label, legal_category
 from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import FINAL, Status
 from reklamacije.core.security.permissions import Action
@@ -34,6 +34,13 @@ def open_with_system(path: Path) -> None:
         subprocess.Popen(["open", str(path)])
     elif sys.platform == "win32":
         os.startfile(path)  # type: ignore[attr-defined]
+
+
+def _goods(value: str) -> str:
+    """Izabrana vrsta robe, a ako je zakon vodi pod drugim nazivom – i on: „Guma – putnička (po zakonu: ostala roba)“."""
+    legal = legal_category(value)
+    name = _label(CATEGORY_LABELS, GoodsCategory, value)
+    return name if legal == value else f"{name} (po zakonu: {_label(CATEGORY_LABELS, GoodsCategory, legal).lower()})"
 
 
 def _label(mapping: dict, enum: type, value: str | None) -> str:
@@ -127,7 +134,7 @@ class ComplaintDetailDialog(wx.Dialog):
         root.SetSizer(s)
         self.Bind(wx.EVT_CLOSE, lambda _e: self.EndModal(wx.ID_OK if self.changed else wx.ID_CANCEL))
         self.reload()
-        self.CentreOnParent()
+        place_dialog(self)
 
     @property
     def c(self) -> Complaint:
@@ -373,7 +380,7 @@ def info_lines(c: Complaint) -> list[str]:
             _join(("Zahtev potrošača", req)), _join(("Izjava potrošača", c.consumer_statement)),
             _join(("Primio (prodavac)", c.seller_name))])
     block("NEDOSTATAK", [
-        _join(("Vrsta robe", _label(CATEGORY_LABELS, GoodsCategory, c.goods_category))),
+        _join(("Vrsta robe", _goods(c.goods_category))),
         _join(("Opis", c.defect_description)), _join(("Napomena zaposlenog", c.employee_note))])
     if c.inspection_sent_on:
         back = (f"vraćena {fmt_date(c.inspection_returned_on)}" if c.inspection_returned_on

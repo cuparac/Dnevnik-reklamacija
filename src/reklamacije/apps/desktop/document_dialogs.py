@@ -12,7 +12,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
 from reklamacije.apps.desktop.presenters import parse_date
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import Form, confirm, run_action, show_info
+from reklamacije.apps.desktop.widgets import Form, confirm, place_dialog, run_action, show_info
 from reklamacije.core.documents.model import Document
 from reklamacije.core.documents.style import EXAMPLE, DocumentStyle, parse_style, style_to_json
 from reklamacije.core.security.permissions import Action
@@ -59,7 +59,7 @@ class DocumentChooserDialog(wx.Dialog):
         self.radio.Bind(wx.EVT_RADIOBOX, lambda _e: self._kind_changed())
         show.Bind(wx.EVT_BUTTON, self._show)
         self._kind_changed()
-        self.CentreOnParent()
+        place_dialog(self)
 
     @property
     def kind(self) -> str:
@@ -132,7 +132,7 @@ class DocumentStyleDialog(wx.Dialog):
         s.Add(close, 0, wx.ALIGN_RIGHT | wx.ALL, 16)
         self.SetSizerAndFit(s)
         self._show_current()
-        self.CentreOnParent()
+        place_dialog(self)
 
     def _style(self) -> DocumentStyle | None:
         return run_action(self, lambda: self.state.org.document_style(self.state.user, self.entity_id))

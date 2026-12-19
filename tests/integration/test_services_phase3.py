@@ -104,6 +104,26 @@ def test_notifications_visible_and_mark_read_survives_recompute(world):
     assert st.notifications(world.admin, world.clock().date()) == []
 
 
+def test_notification_read_is_per_user(world):
+    """ADR-039: kad administrator pročita obaveštenje, prodavcu ostaje – i obrnuto."""
+    users, st, today = world.svc["users"], world.svc["settings"], world.clock().date()
+    uid = users.create_user(world.admin, "prodavac1", "Prodavac", PASSWORD, Role.OPERATOR)
+    op = world.svc["auth"].context(uid, world.tenant)
+    r = b2c(world)
+    note = st.notifications(world.admin, today)[0]
+    st.mark_read(world.admin, note.id)
+    st.mark_read(world.admin, note.id)  # ponovljeno označavanje ne pravi grešku
+    assert st.notifications(world.admin, today) == []
+    assert [n.complaint_id for n in st.notifications(op, today)] == [r.complaint_id]
+    # promena (preračunavanje rokova) nikome ne menja šta je pročitao
+    world.svc["complaints"].change_status(world.admin, r.complaint_id, Status.U_OBRADI)
+    assert st.notifications(world.admin, today) == []
+    theirs = st.notifications(op, today)
+    assert len(theirs) == 1
+    st.mark_read(op, theirs[0].id)
+    assert st.notifications(op, today) == []
+
+
 def test_users_list_reset_and_own_password(world):
     users = world.svc["users"]
     uid = users.create_user(world.admin, "marko", "Marko", PASSWORD, Role.OPERATOR)

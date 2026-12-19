@@ -178,6 +178,18 @@ class AuthContext:
             return True
         return any(s.covers(business_entity_id, store_id, module) for s in self.scopes)
 
+    def modules_in(self, business_entity_id: UUID | None) -> frozenset[str]:
+        """Moduli (B2C/B2B) koje korisnik vidi u pravnom licu. Opseg jedne prodavnice je samo B2C –
+        B2B reklamacije pripadaju pravnom licu, ne prodavnici."""
+        if not self.scopes:
+            return frozenset({"B2C", "B2B"})
+        out: set[str] = set()
+        for sc in self.scopes:
+            if sc.business_entity_id in (None, business_entity_id):
+                own = {"B2C"} if sc.store_id else {"B2C", "B2B"}
+                out |= own & {sc.module} if sc.module else own
+        return frozenset(out)
+
     def can_any(self, action: Action, *, now: datetime | None = None) -> bool:
         """Pravo bar u delu firme (opseg nije bitan) – za opšte podatke firme: pravna lica, prodavnice,
         podešavanja, spisak obaveštenja (koji se posle sužava po opsegu). Za podatke jedne reklamacije

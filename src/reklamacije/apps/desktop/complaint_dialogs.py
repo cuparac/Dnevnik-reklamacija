@@ -20,7 +20,7 @@ from reklamacije.apps.desktop.presenters import (
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import (
-    Form, FormDialog, SimpleList, button, confirm, on_search, run_action, show_error, show_info,
+    Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
@@ -370,7 +370,7 @@ class ComplaintFormDialog(wx.Dialog):
         self.lists.item_list.fit_rows()
         self.lists.file_list.fit_rows()
         self.refit()
-        self.CentreOnParent()
+        place_dialog(self)
 
     def refit(self) -> None:
         """Visina prozora po sadržaju (sve staje bez pomeranja); klizač samo kad je ekran manji."""
@@ -700,7 +700,7 @@ class DeletedItemsDialog(wx.Dialog):
         self.hint.SetLabel("" if can else _("Zatvorena ili stornirana reklamacija se ne menja.") if final
                            else _("Artikal može da vrati samo administrator firme."))
         self._load()
-        self.CentreOnParent()
+        place_dialog(self)
 
     def _load(self) -> None:
         from reklamacije.apps.desktop.presenters import fmt_timestamp

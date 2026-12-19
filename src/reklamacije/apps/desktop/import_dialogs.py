@@ -12,7 +12,7 @@ import wx
 
 from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.widgets import run_action, show_error
+from reklamacije.apps.desktop.widgets import place_dialog, run_action, show_error
 from reklamacije.infrastructure.documents.excel_table import FieldSpec, TableLayout
 
 NONE_LABEL = "— nema —"
@@ -85,7 +85,7 @@ class ColumnMappingDialog(wx.Dialog):
         s.Add(buttons, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
         self.SetSizerAndFit(s)
         self._fill()
-        self.CentreOnParent()
+        place_dialog(self)
 
     def _fill(self) -> None:
         lay = self.layout

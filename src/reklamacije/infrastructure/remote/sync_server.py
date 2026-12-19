@@ -17,7 +17,8 @@ from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.complaints import ComplaintService
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
-    ComplaintStatusHistory, Customer, Holiday, NumberingSequence, Notification, Product, Store, Supplier,
+    ComplaintStatusHistory, Customer, Holiday, NumberingSequence, Notification, NotificationRead, Product,
+    Store, Supplier,
     Tenant, TenantUser, User, UserPermission,
 )
 from reklamacije.infrastructure.remote import codec
@@ -25,9 +26,10 @@ from reklamacije.infrastructure.remote import codec
 MODELS: dict[str, Any] = {m.__tablename__: m for m in (
     BusinessEntity, Store, NumberingSequence, Customer, Supplier, Product, TenantUser, UserPermission,
     Complaint, ComplaintItem, ComplaintDocument, ComplaintDeadline, ComplaintStatusHistory, Notification,
+    NotificationRead,
 )}
 COMPLAINT_CHILDREN = {"complaint_items", "complaint_documents", "complaint_deadlines",
-                      "complaint_status_history", "notifications"}
+                      "complaint_status_history", "notifications", "notification_reads"}
 MAX_PAGE = 1000
 
 

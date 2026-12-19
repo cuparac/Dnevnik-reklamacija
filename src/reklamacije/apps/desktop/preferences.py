@@ -39,6 +39,29 @@ def save_appearance(config_dir: Path, value: str) -> None:
     log.info("Izgled programa promenjen: %s (važi od sledećeg pokretanja)", value)
 
 
+# ------------------------------------------------------------------ glavni prozor (ADR-039)
+WINDOW_FILE = "prozor.json"
+Window = tuple[int, int, int, int, bool]  # x, y, širina, visina (kad nije uvećan), uvećan
+
+
+def load_window(config_dir: Path) -> Window | None:
+    try:
+        d = json.loads((config_dir / WINDOW_FILE).read_text(encoding="utf-8"))
+        x, y, w, h = (int(d[k]) for k in ("x", "y", "sirina", "visina"))
+        return (x, y, w, h, d.get("uvecan") is True) if w >= 300 and h >= 200 else None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        return None
+
+
+def save_window(config_dir: Path, window: Window) -> None:
+    config_dir.mkdir(parents=True, exist_ok=True)
+    target = config_dir / WINDOW_FILE
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dict(zip(("x", "y", "sirina", "visina", "uvecan"), window, strict=True))),
+                   encoding="utf-8")
+    os.replace(tmp, target)
+
+
 # ------------------------------------------------------------------ online nadogradnja (ADR-031)
 UPDATE_FILE = "nadogradnja.json"
 CHECK_INTERVAL_HOURS = 24

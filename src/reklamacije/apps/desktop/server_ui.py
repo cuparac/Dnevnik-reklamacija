@@ -17,7 +17,7 @@ import wx
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, run_action, show_error
+from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, place_dialog, run_action, show_error
 from reklamacije.core.errors import AuthenticationError, DeviceRevoked, UpdateRequired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.infrastructure.paths import AppPaths
@@ -605,7 +605,7 @@ class DeviceCodeDialog(wx.Dialog):
         self.status = wx.StaticText(self, label="")
         s.Add(self.status, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
         self.SetSizerAndFit(s)
-        self.CentreOnParent()
+        place_dialog(self)
 
     def _copy(self, text: str, done: str) -> None:
         if wx.TheClipboard.Open():
