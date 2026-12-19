@@ -1,0 +1,51 @@
+# Dnevnik reklamacija – novosti
+
+## Izmena 3 – 19.12.2026.
+
+- **Meni Pomoć:** uputstvo za vaše radno mesto otvara se u programu i može da se odštampa. Na istom
+  ekranu je ovaj spisak novosti.
+
+## Izmena 2 – 19.12.2026.
+
+- **Delatnost firme** (administrator, Organizacija → Izmeni…): bira se, na primer, „Prodaja guma“ ili
+  „Akumulatori“. Delatnost određuje koje vrste robe se nude pri unosu i važi samo za tu firmu.
+- **Nove vrste robe:** putničke, poluteretne, teretne, traktorske i moto gume, gume za viljuškare i bicikle,
+  unutrašnje gume, akumulatori i vrste za ostale delatnosti.
+- **Artikli i poslovni partneri se vode posebno za svaku firmu.** Prikazuju se podaci firme izabrane gore, u
+  polju „Pravno lice“. Ranije unete zajedničke podatke administrator dodeljuje dugmetom **Dodeli ovoj firmi…**.
+- **Obaveštenja:** kada obaveštenje označite kao pročitano, nestaje samo kod vas, a kolegama ostaje.
+- **Prozor programa** se otvara iste veličine i na istom mestu gde je bio kada je zatvoren.
+- **B2C ili B2B** je zamagljen ako administrator korisniku nije dao taj deo posla.
+- **Rad sa serverom:** nove vrste robe stižu sa servera i bez nadogradnje računara. Kada postoji noviji program,
+  to piše u dnu prozora.
+
+## 14.12.2026.
+
+- **Nalog prodavnice:** više prodavaca radi pod jednim nalogom, a program pita „Ko radi?“. Ako je u prodavnici
+  samo jedan prodavac, program ga sam izabere.
+- **Poslato na pregled… i Vraćeno sa pregleda…:** beleži se kada je roba poslata u servis ili magacin i kada
+  se vratila.
+- **Korisnici** (administrator): izmena imena i korisničkog imena i brisanje korisnika koji se nikad nije prijavio.
+- **Nova reklamacija:** prozor staje na ekran, a lista artikala i priloga raste dok ih dodajete.
+- **Ispravljeno:** korisnik jedne prodavnice vidi svoju prodavnicu i može da štampa dokumente.
+- **Ispravljeno:** sinhronizacija više ne staje posle promene statusa.
+
+## 13.12.2026.
+
+- **Kod za novi računar** (administrator) može da se kopira ili pošalje mejlom iz programa.
+- **Više adresa servera:** računar radi i u firmi i van nje, program sam nađe adresu koja odgovara.
+- **Nadogradnja iz ZIP fajla** radi i na računarima povezanim sa serverom.
+
+## 12.12.2026.
+
+- **Prava korisnika** (administrator): gotovi šabloni po radnom mestu i prava koja se štikliraju pojedinačno.
+- **Izbor godine** na kontrolnoj tabli, uz upozorenje ako u drugim godinama ima otvorenih reklamacija.
+- **Brži unos datuma i vremena:** dovoljno je kucati cifre, na primer 7125 za 07.01.2025.
+- **Fotografije** se pri dodavanju smanjuju, pa zauzimaju manje mesta.
+
+## 08–11.12.2026.
+
+- **Rad na više računara** preko servera u firmi.
+- **Nadogradnja iz programa:** Podešavanja → Program (administrator).
+- **Uvoz artikala i poslovnih partnera iz Excel-a**, uz izbor kolona.
+- **Više serijskih brojeva** za isti artikal.

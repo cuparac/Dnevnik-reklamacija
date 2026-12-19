@@ -18,6 +18,9 @@ if fonts.exists():
 icons = ROOT / "src" / "reklamacije" / "assets" / "icons"
 for name in ("ikonica.png", "ikonica.ico"):  # ikonica prozora (ADR-023)
     datas.append((str(icons / name), "reklamacije/assets/icons"))
+manuals = ROOT / "docs" / "uputstva"  # meni „Pomoć“ (ADR-043)
+datas += [(str(f), "reklamacije/assets/uputstva") for f in manuals.glob("*.md")]
+datas.append((str(manuals / "slike"), "reklamacije/assets/uputstva/slike"))
 # Alembic učitava env.py i migracije kao izvorne fajlove – moraju biti u paketu kao podaci.
 migrations = ROOT / "src" / "reklamacije" / "infrastructure" / "database" / "migrations"
 for f in migrations.rglob("*"):

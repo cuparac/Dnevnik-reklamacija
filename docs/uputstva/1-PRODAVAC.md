@@ -110,3 +110,4 @@ Ako vidite crvenu oznaku „Istekao rok“, odmah javite poslovođi.
 - **„Dostupna je nova verzija programa“** (dole desno) – nastavite da radite; nadogradnju radi
   administrator.
 - **Zaboravljena lozinka** – lozinku postavlja administrator.
+- **Gde je ovo uputstvo?** – meni **Pomoć**, levo. Tu piše i šta je novo u programu.

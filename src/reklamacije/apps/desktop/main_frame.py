@@ -21,6 +21,7 @@ from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.views.admin import OrganizationView, PartnersView, ProductsView, UsersView
 from reklamacije.apps.desktop.views.complaints import ComplaintsView
 from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
+from reklamacije.apps.desktop.views.help import HelpView
 from reklamacije.apps.desktop.views.notifications import NotificationsView
 from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
@@ -83,6 +84,7 @@ class MainFrame(wx.Frame):
         self.sidebar.add("organization", _("Organizacija"))
         self.sidebar.add("users", _("Korisnici"))
         self.sidebar.add("settings", _("Podešavanja"))
+        self.sidebar.add("help", _("Pomoć"))
         self.user_label = wx.StaticText(self.sidebar, label="")
         logout = wx.Button(self.sidebar, label=_("Odjava"))
         logout.Bind(wx.EVT_BUTTON, lambda _e: self.relogin())
@@ -104,6 +106,7 @@ class MainFrame(wx.Frame):
             "organization": OrganizationView(self.book, state, self.reload_selection),
             "users": UsersView(self.book, state),
             "settings": SettingsView(self.book, state, self.after_restore, self.lock, server_cfg),
+            "help": HelpView(self.book, state),
         }
         self._order = list(self.pages)
         for p in self.pages.values():

@@ -275,6 +275,8 @@ def admin_shots(st: AppState, d: dict, tmp: Path) -> None:
                                                      "Aktiviraj / deaktiviraj")])
     f.sidebar.select("products")
     shot(f, "artikli")
+    f.sidebar.select("help")
+    shot(f, "pomoc", [Mark(f.pages["help"].mine, "b"), Mark(f.pages["help"].news, "t")])
     u = ad.UserDialog(f, st)
     for key, value in (("display", "Marko Primer"), ("display_name", "Marko Primer"), ("name", "Marko Primer"),
                        ("username", "marko")):

@@ -126,6 +126,8 @@ delatnost isključite, stare reklamacije i artikli zadržavaju svoju vrstu.
 - **Tabela reklamacija:** pretraga po broju, kupcu, artiklu, šifri i serijskom broju; filteri
   po statusu, datumu prijema i kupovine, „Samo istekli rokovi“; sortiranje klikom na kolonu;
   stranice po 100 redova (‹ Prethodna / Sledeća ›).
+- **Pomoć:** uputstvo za vaše radno mesto i ostala uputstva (otvaraju se u programu, mogu da se odštampaju ili
+  sačuvaju kao PDF) i **Novosti u programu** – šta je izmenjeno u kojoj verziji. Radi i bez interneta.
 - **Statusna traka:** „Lokalni režim – server nije podešen“, prijavljeni korisnik, slobodan
   prostor na disku i vreme poslednje automatske kopije.
 

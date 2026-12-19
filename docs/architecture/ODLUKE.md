@@ -775,3 +775,13 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   firme ostaju zajednički, pa stare reklamacije i njihove kopije ostaju cele.
 - **Starije verzije:** stariji program ne šalje firmu, pa se zapis upisuje jedinoj firmi korisnika, a ako ih je više –
   kao zajednički; vidi artikle svih firmi iz opsega. Uz stariji server nov program radi sa zajedničkim šifarnikom i to kaže.
+
+## ADR-043 Meni „Pomoć“: uputstva i spisak izmena u programu – P (19.12.2026, odobrio vlasnik)
+
+- **Uputstva** po radnom mestu (`docs/uputstva/*.md` i slike) ulaze u paket kao podaci; program ih pri otvaranju
+  pretvara u PDF (`infrastructure/documents/manual_pdf.py`, postojeći ReportLab) i prikazuje u pregledu za štampu.
+  PDF fajlovi se ne čuvaju u repozitorijumu. Uputstvo za radno mesto prijavljenog korisnika je prvo; ostala vide svi.
+- **Novosti** (`docs/uputstva/NOVOSTI.md`) prikazuje `wx.html` (deo wxPython-a, bez nove zavisnosti). Uz svako povećanje
+  `__revision__` na vrh se upisuje odeljak „Izmena N – datum“, jezikom korisnika; test to proverava.
+- **Posledice:** sve radi bez interneta i servera; server i baza se ne menjaju. Paket je veći za oko 3,5 MB (slike).
+  `__revision__` je 3.

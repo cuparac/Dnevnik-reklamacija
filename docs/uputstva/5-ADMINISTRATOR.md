@@ -109,7 +109,14 @@ i na računarima prodavaca (prijavite se tamo kao administrator). U radu sa serv
 prvo nadogradite server, pa računare kada stignete: stariji program radi i dalje, a nove vrste robe i
 nazive dobija sa servera. Kada postoji noviji program, to piše u statusnoj traci.
 
-## 7. Kada nešto ne radi
+## 7. Uputstva i novosti
+
+Meni **Pomoć** svakom korisniku nudi uputstvo za njegovo radno mesto, pa ne morate da ih šaljete. Ispod
+uputstava je spisak novosti – pogledajte ga posle svake nadogradnje.
+
+![Pomoć: uputstvo za vaše radno mesto (1) i novosti u programu (2)](slike/pomoc.png)
+
+## 8. Kada nešto ne radi
 
 Dnevnik rada programa je u folderu `Logs` (Windows: `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`) –
 ne sadrži lične podatke kupaca i može se poslati podršci. Ostalo: odeljak „Kada nešto ne radi“ u

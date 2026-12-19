@@ -393,7 +393,10 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 ItemDialog(frame, Module.B2C, state=state).Destroy()
                 # ADR-032: šablon i pojedinačna prava korisnika
                 from reklamacije.apps.desktop.admin_dialogs import RightsDialog, UserDialog
+                from reklamacije.apps.desktop.views.help import HelpView
                 from reklamacije.core.security.permissions import Action, Role
+                from reklamacije.infrastructure import manuals
+                from reklamacije.infrastructure.documents import manual_pdf
 
                 UserDialog(frame, state).Destroy()
                 rd = RightsDialog(frame, state, uid, "Proba", Role.STORE_MANAGER, frozenset({Action.EDIT}))
@@ -405,6 +408,11 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 DocumentStyleDialog(frame, state, ent, "Probno pravno lice").Destroy()
                 PdfPreviewDialog(frame, state.documents.render(
                     state.documents.preview_style(state.user, ent, EXAMPLE)), "Šablon", "sablon.pdf").Destroy()
+                # ADR-043: uputstva i spisak izmena
+                for m in manuals.MANUALS:
+                    PdfPreviewDialog(frame, manual_pdf.render(manuals.folder() / m.file), m.title, "u.pdf").Destroy()
+                help_page = frame.pages["help"]
+                assert isinstance(help_page, HelpView) and "izmena" in help_page.news.ToText()
                 reports = frame.pages["reports"]
                 assert isinstance(reports, ReportsView)
                 frame.show_page("reports")
