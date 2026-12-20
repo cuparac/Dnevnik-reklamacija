@@ -22,6 +22,7 @@
   <a href="#kako-radi">Kako radi</a> ·
   <a href="#preuzimanje">Preuzimanje</a> ·
   <a href="#uputstva">Uputstva</a> ·
+  <a href="#u-planu">U planu</a> ·
   <a href="#za-programere">Za programere</a>
 </p>
 
@@ -42,6 +43,8 @@
 | **Više firmi** | Posebna numeracija, artikli, partneri i delatnosti za svaku firmu |
 | **Korisnici i prava** | Šabloni po radnom mestu, pojedinačna prava, ograničenje na prodavnicu ili firmu |
 | **Uvoz i izvoz** | Artikli i partneri iz Excel-a, izvoz svih podataka firme |
+| **Evidencija aktivnosti** | Administrator vidi ko je šta uradio: nalog i prodavac, reklamacija, izbor perioda i korisnika |
+| **Nadogradnja** | Iz programa, iz fajla ili sa interneta, uz rezervnu kopiju pre zamene i spisak novosti posle nje |
 | **Pomoć** | Uputstvo za radno mesto prijavljenog korisnika i novosti, u samom programu |
 
 <table>
@@ -133,6 +136,14 @@ Za server i povezivanje više računara pratite [vodič za instalaciju](docs/ins
 | Održavanje servera | [Uputstvo za server](docs/installation/UPUTSTVO-SERVER.md) |
 
 Šta je novo: [novosti u programu](docs/uputstva/NOVOSTI.md).
+
+## U planu
+
+| | |
+|---|---|
+| **Verzija 0.9** | Posle probnog rada na Windows-u: štampa, rad prodavnice bez interneta, vraćanje rezervne kopije servera |
+| **Telefon** | Pregled reklamacija, rokovi, promena statusa i odgovor sa telefona: prvo veb aplikacija (Android i iPhone), zatim aplikacija za Android ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
+| **Verzija 1.0** | Instalacija za Windows i potpisan program, uz portable pakete |
 
 ## Za programere
 
