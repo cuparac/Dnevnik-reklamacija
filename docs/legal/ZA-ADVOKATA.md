@@ -1,106 +1,102 @@
-# Dnevnik reklamacija – zahtev za pravnu proveru
+# Dnevnik reklamacija – preostala pitanja za pravnu proveru
 
-Stanje: 14.12.2026
+Stanje: 20.12.2026
 
-## O programu
+Poštovani,
 
-„Dnevnik reklamacija“ je program za trgovinske firme u Srbiji. Služi za vođenje evidencije reklamacija
-potrošača (B2C, Zakon o zaštiti potrošača, „Sl. glasnik RS“ br. 35/2026) i poslovnih partnera (B2B).
-Program prima reklamaciju, računa zakonske i ugovorene rokove, izdaje dokumente kupcu (potvrda o prijemu,
-odgovor, produženje roka, zahtev za dokumentaciju, realizacija) i pravi izveštaje.
+hvala vam na pregledu prvog dopisa (od 14.12.2026). Vaš odgovor o računanju rokova je unet u program. Ostala pitanja u
+vraćenom dokumentu nemaju odgovor, pa vas molim da ih pogledate ovde. Pitanja na koja ste odgovorili su izostavljena, a
+oznake (A4, B1…) su iste kao u prvom dopisu.
 
-Program radi na računarima firme (Windows, macOS). Firma može da radi i sa sopstvenim serverom, koji
-sama instalira na svom računaru. Proizvođač programa ne dobija podatke firmi i nema pristup njihovim
-reklamacijama. Program se planira za komercijalnu prodaju firmama.
+**Kako da odgovorite:** upišite odgovor u poslednju kolonu. Ako je ono što program sada radi ispravno, dovoljno je „Da“.
+Ako pitanje nije iz vaše oblasti ili ga preskačete, upišite „Preskačem“, da znamo da nije ostalo zaboravljeno.
 
-Molim vas za proveru pitanja ispod i odgovor koji mogu da pretvorim u izmene programa i dokumenata.
-Tehnički opisi su u prilozima; ovde su samo pitanja.
+**Redosled:** najvažniji je deo 1, jer bez njega ne počinje prodaja programa. Delovi 2 i 3 mogu kasnije.
 
-## Prioritet
+U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas da kratko napišete šta koja boja znači.
 
-Pre prve prodaje su najvažniji:
+## Završeno – nije potrebno ponovo odgovarati
 
-1. **A – zakonski rokovi**, jer program na osnovu njih upozorava trgovca.
-2. **B – sadržaj dokumenata** koje kupac dobija.
-3. **D1–D2 – ugovor sa firmom** i ograničenje odgovornosti.
-4. **C – podaci o ličnosti:** L1, L3, L4 i L5.
+| # | Pitanje | Vaš odgovor | U programu |
+|---|---|---|---|
+| A2 | Kalendarski ili radni dani? | Računa se svaki dan. | Tako je i bilo. |
+| A3 | Šta ako rok ističe u neradni dan? | Rok ističe prvog narednog radnog dana. | Izmenjeno 20.12.2026. za nedelju i praznik. Za subotu vidi pitanje A3a. |
 
-## A. Zakonski rokovi reklamacije (prilog 1)
+## 1. Pre prve prodaje
 
-Zakon ne kaže kako se rokovi računaju. Program zato zasad koristi pretpostavke koje daju **raniji** rok,
-da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
+### Dokumenta koja dobija kupac (novi uzorci u prilogu)
 
-| # | Pitanje | Pretpostavka u programu sada |
+| # | Pitanje | Sada u programu |
 |---|---|---|
-| A1 (N1) | Da li dan prijema reklamacije ulazi u rok? | Ne ulazi; rok počinje narednog dana |
-| A2 (N2) | Kalendarski ili radni dani? | Kalendarski – **odgovoreno 20.12.2026, potvrđeno** |
-| A3 (N3) | Ako poslednji dan roka pada u neradni dan ili praznik, da li se rok pomera? | **Odgovoreno 20.12.2026:** pomera se na prvi naredni radni dan. Ostaje pitanje: da li je **subota** neradni dan? Program je sada ne pomera |
-| A4 (N4) | Ako se potrošač ne izjasni u roku od 3 dana, kada se završava zastoj roka? | Istekom roka od 3 dana |
-| A5 (N5) | Rok za rešavanje teče od „podnošenja“ ili od „prijema“ reklamacije (čl. 63 st. 9 koristi oba izraza)? | Od datuma prijema |
-| A6 (N6) | Važi li rok za odgovor (8 dana) i za reklamaciju rešenu odmah pri prijemu? | Ne važi (st. 12) |
-| A7 (N7) | Od kog dana se zakon 35/2026 primenjuje: 01.08. ili 02.08.2026? | 02.08.2026 |
-| A8 | Tekst zakona je preuzet iz usvojenog teksta Narodne skupštine, a nije upoređen sa „Sl. glasnikom“ ni sa Pravno-informacionim sistemom. Da li postoje izmene ili ispravke? | – |
-| A9 | Reklamacije primljene pre 02.08.2026 idu po starom zakonu (88/2021, prelazna odredba čl. 215). Program za njih ne računa rok automatski. Da li je to prihvatljivo? Ima li razlika u rokovima koje bi trebalo uneti? | Rok se unosi ručno |
-| A10 | „Nameštaj“ zakon ne definiše; kategoriju robe (tehnička roba, nameštaj, ostalo, usluga) bira zaposleni. Postoji li tumačenje koje bi trebalo navesti u programu? | Bira zaposleni |
-| A11 | Produženje roka je moguće samo jednom, uz saglasnost potrošača, a zakon ne propisuje najduže trajanje. Treba li program da ograniči trajanje produženja? U kom obliku saglasnost mora biti data (pisano, usmeno, mejl)? | Bez ograničenja; datum saglasnosti obavezan |
-| A12 (N8) | Da li su **auto-gume** (putničke, poluteretne, teretne, traktorske, viljuškarske, moto, za bicikl, unutrašnje) i **akumulatori** „tehnička roba“ (čl. 5. tač. 41; rok 30 dana) ili ostala roba (rok 15 dana)? Zakon ih ne pominje kao robu; zvanično mišljenje nismo našli. | Ostala roba, 15 dana (kraći rok) |
-| A13 (N9) | Vrste robe po delatnosti: 30 dana program računa za **uređaje na struju, bateriju ili motor** (kućni aparati, računari, telefoni, vozila, električni alat i bicikli), a 15 dana za sve ostalo – i za auto-delove, rasvetu, satove, dušeke, pribor za računare i medicinska pomagala. Da li je podela ispravna? | Nejasno = ostala roba, 15 dana (kraći rok) |
+| B1 | Da li **potvrda o prijemu** (uzorak 1) sadrži sve što traži čl. 63 Zakona o zaštiti potrošača? | Uzorak 1 |
+| B2 | Da li je na odgovoru kojim se reklamacija **odbija** (uzorak 3) dovoljno obaveštenje o vansudskom rešavanju spora ili tela moraju da se navedu poimence? | Opšti tekst i adresa zvanične liste tela |
+| B3, B9 | Mora li kupac da se izjasni u roku od 3 dana i kada je reklamacija odbijena, pa trgovac ništa ne predlaže? Da li je rečenica o tome na uzorcima 3 i 4 dobra? | Izjašnjenje se traži na svakom odgovoru |
+| B4 | Da li su **odgovor sa prihvatanjem** (uzorak 4), **produženje roka** (uzorak 5) i **zahtev za dokumentaciju** (uzorak 2) u skladu sa zakonom? Da li nešto nedostaje? | Uzorci 2, 4 i 5 |
+| B6, L2, L5 | Da li je **obaveštenje o ličnim podacima** na potvrdi (uzorak 1, ispod potpisa) potpuno? Da li je osnov „zakonska obaveza“ tačan i za telefon, e-mail i adresu? | Osnov: zakonska obaveza; čuvanje najmanje dve godine |
+| B8 | Da li **obaveštenje za prodavnicu** (uzorak 6) sadrži sve što mora da bude istaknuto u prodavnici i na sajtu? | Uzorak 6 |
 
-## B. Dokumenti koje dobija kupac (prilog 4 – uzorci sa izmišljenim podacima)
+### Ugovor i odgovornost
 
-| # | Pitanje |
-|---|---|
-| B1 | Da li **potvrda o prijemu** (uzorak 1) sadrži sve što čl. 63 traži? Da li je obaveštenje o rokovima na njoj pravilno napisano? |
-| B2 | **Odgovor kada se reklamacija odbija** (uzorak 3; uzorak je raniji, bez ovog teksta) od 20.12.2026. sadrži obaveštenje o vansudskom rešavanju (čl. 63 st. 13): „Ako niste saglasni sa ovom odlukom, spor možete rešiti vansudskim putem, pred telom za vansudsko rešavanje potrošačkih sporova. Trgovac je po zakonu obavezan da učestvuje u tom postupku. Predlog se podnosi nekom od nadležnih tela sa liste koju objavljuje ministarstvo nadležno za zaštitu potrošača.“ i adresu liste vansudsko.mtt.gov.rs/adrbodies. Isti tekst stoji i kada je reklamacija delimično prihvaćena. Da li je to dovoljno ili tela treba navesti poimence? |
-| B3 | Odgovor o odbijanju traži od potrošača izjašnjenje u roku od 3 dana i navodi zastoj roka. Da li to važi i kada trgovac ništa ne predlaže (reklamacija odbijena), ili se izjašnjenje odnosi samo na predlog? |
-| B4 | Da li su **odgovor sa prihvatanjem** (uzorak 4), **obaveštenje o produženju roka** (uzorak 5) i **zahtev za dodatnu dokumentaciju** (uzorak 2) u skladu sa zakonom? Da li nešto nedostaje? |
-| B5 | Da li je dovoljno da se potvrda i odgovor pošalju kupcu kao PDF mejlom („elektronskim putem“, trajni nosač podataka)? Ova mogućnost se planira. |
-| B6 | Potvrda o prijemu (B2C) od 20.12.2026. ispod potpisa sadrži obaveštenje o obradi podataka o ličnosti (čl. 23 Zakona o zaštiti podataka o ličnosti; veza sa L2, L3 i L5). Uzorak 1 je raniji, bez tog teksta. Da li je tekst potpun, da li je osnov „zakonska obaveza“ tačan i za telefon, e-mail i adresu i kako navesti rok čuvanja (sada: „najmanje dve godine“)? |
-| B7 | Za B2B reklamacije dokumenti namerno ne navode Zakon o zaštiti potrošača, već ugovorene rokove. Da li je to ispravno? |
-| B8 | **Obaveštenje za prodavnicu** (novo, 20.12.2026; čl. 63 st. 4 i čl. 173 st. 3): mesto i način prijema, rokovi, obaveza učešća u vansudskom rešavanju. Da li sadrži sve što mora da bude istaknuto u prodavnici i na sajtu? |
-| B9 | Odgovor sada kaže: „Dužni ste da se o ovom odgovoru izjasnite najkasnije u roku od 3 dana od dana kada ste ga primili“, uz posledicu i zastoj roka (čl. 63 st. 10). Da li je formulacija dobra i kada je reklamacija odbijena (veza sa B3)? |
-| B10 | Reklamacija primljena bez interneta odmah dobija broj i papirnu potvrdu. Ako se izuzetno pokaže da je broj zauzet, dobija nov broj i novu potvrdu, a stari ostaje u napomeni. Da li je to dovoljno i kako o tome obavestiti kupca? |
+| # | Pitanje | Sada u programu |
+|---|---|---|
+| D1 | Šta mora da sadrži **ugovor sa firmom** koja koristi program? Možete li da pripremite nacrt? | Ugovor ne postoji |
+| D2 | Kako da se ograniči **odgovornost proizvođača za rokove** (program je pomoćno sredstvo, a rok je obaveza trgovca)? Treba li to da piše i u programu? | Ne piše |
+| L1 | Da li je proizvođač **obrađivač** podataka ako nema pristup podacima firme? A kada mu firma odobri pristup radi podrške? Treba li ugovor o obradi? | Pristup samo uz odobrenje firme, najviše 72 sata, samo pregled |
 
-## C. Podaci o ličnosti (prilog 2)
+### Čuvanje i brisanje podataka kupca
 
-Prilog 2 opisuje šta program radi sa podacima (ko, šta, gde, zaštita, čuvanje, prava lica).
-Pitanja su u odeljku 9 priloga (**L1–L13**). Ukratko:
+| # | Pitanje | Sada u programu |
+|---|---|---|
+| L3 | Koliko dugo reklamacija sme da se čuva posle obavezne dve godine? Treba li je brisati ili anonimizovati, i da li automatski ili na zahtev firme? | Ništa se ne briše |
+| L4 | Šta firma radi kada kupac traži **brisanje** podataka pre isteka dve godine? | Nema te mogućnosti |
+| L4a | Sme li da se **ispravi** ime ili adresa kupca u zavedenoj reklamaciji, ako stara vrednost ostane u istoriji? | Ne može da se ispravi |
 
-| # | Ukratko |
-|---|---|
-| L1 | Da li je proizvođač obrađivač kad nema pristup podacima? A uz odobreni pristup podrške? Treba li ugovor o obradi? |
-| L2 | Pravni osnov za telefon, e-mail i adresu kupca (podaci iznad zakonske evidencije). |
-| L3 | Koliko dugo se reklamacije smeju čuvati posle obaveznih 2 godine? Brisanje ili anonimizacija: automatski ili na zahtev? |
-| L4, L4a | Zahtev za brisanje pre isteka obaveze čuvanja; ispravka podataka kupca u već zavedenoj reklamaciji. |
-| L5 | Obaveštenje kupcu o obradi (npr. na potvrdi o prijemu). |
-| L6 | Posebne vrste podataka u slobodnom tekstu i prilozima. |
-| L7 | Evidencija radnji zaposlenih: obaveštenje i rok čuvanja. |
-| L8 | Nešifrovan izvoz podataka firme. |
-| L9 | Server u oblaku, prenos podataka van Srbije. |
-| L10 | Procena uticaja i evidencija radnji obrade: šta proizvođač treba da dostavi firmi. |
-| L11 | Server firme dostupan preko javne adrese na internetu (umesto VPN-a). |
-| L12 | Slanje mejla iz programa preko javnog servisa (Gmail): kod za povezivanje računara, kasnije možda i dokumenti kupcu. |
-| L13 | Automatska nadogradnja servera (noću, sa GitHub-a): saglasnost firme i odgovornost za prekid rada. |
+## 2. Rokovi
 
-## D. Ugovor sa firmom, licence, odgovornost (prilog 3)
+| # | Pitanje | Sada u programu |
+|---|---|---|
+| A3a | Da li je **subota** neradni dan za istek roka? (novo pitanje) | Nije; rok ističe u subotu |
+| A1 | Da li dan prijema ulazi u rok? | Ne; računa se od narednog dana |
+| A4 | Kupac se ne izjasni u roku od 3 dana. Kada rok za rešavanje ponovo počinje da teče? | Po isteku ta 3 dana |
+| A5 | Da li rok za rešavanje teče od dana **prijema** reklamacije (čl. 63 st. 9 pominje i „podnošenje“)? | Od dana prijema |
+| A6 | Da li rok za odgovor (8 dana) važi i kada je reklamacija rešena odmah pri prijemu? | Ne važi |
+| A7 | Od kog dana se primenjuje zakon 35/2026: 1. ili 2. avgusta 2026? | Od 2. avgusta |
+| A8 | Da li ima izmena ili ispravki zakona 35/2026 posle objavljivanja? | Nisu nam poznate |
+| A9 | Za reklamacije primljene pre 2.8.2026. važi stari zakon (88/2021). Da li je u redu da program za njih ne računa rok? | Rok se unosi ručno |
+| A10 | Šta se smatra **nameštajem** (rok 30 dana)? | Bira zaposleni |
+| A11 | Da li je produženje roka ograničeno trajanjem? U kom obliku kupac daje saglasnost (pisano, usmeno, mejlom)? | Bez ograničenja; upisuje se datum saglasnosti |
+| A12 | Da li su **gume i akumulatori** tehnička roba (30 dana) ili ostala roba (15 dana)? | Ostala roba, 15 dana |
+| A13 | Uređaji na struju, bateriju ili motor imaju rok od 30 dana, a sve ostalo 15 (i auto-delovi, rasveta, satovi, dušeci, pribor za računare, medicinska pomagala). Da li je podela ispravna? | Tako računa |
 
-| # | Pitanje |
-|---|---|
-| D1 | **Ugovor sa firmom (licenca za korišćenje programa) još ne postoji.** Šta mora da sadrži? Na primer: pravo korišćenja, broj računara ili firmi, podrška, nadogradnje (i automatske, L13), prestanak ugovora, izvoz podataka firme po prestanku, poverljivost, pristup podrške (L1). |
-| D2 | **Odgovornost za rokove:** program računa i prikazuje rokove po pretpostavkama iz dela A, a odluke donosi zaposleni. Kako formulisati ograničenje odgovornosti proizvođača (program je pomoćno sredstvo, zakonski rok je obaveza trgovca)? Da li to treba da piše i u samom programu? |
-| D3 | **Licence biblioteka otvorenog koda (prilog 3):** da li je komercijalna prodaja programa u skladu sa njima? Šta sve mora da ide uz program? Uz svaki paket već ide fajl THIRD-PARTY-NOTICES sa tekstovima licenci. Posebno: psycopg (LGPL-3.0) u Windows serveru, PyInstaller (GPL sa izuzetkom), wxPython (LGPL sa izuzetkom). |
-| D4 | **Izvorni kod je u javnom repozitorijumu** na GitHub-u, bez fajla sa licencom. Šta to znači za autorska prava i za kupce? Treba li repozitorijum učiniti privatnim ili dodati licencu („sva prava zadržana“)? |
-| D5 | Probna verzija ima funkciju za potpuno brisanje podataka (za probu, isključuje se pre prve prodaje). Ima li tu nešto pravno bitno? |
-| D6 | Da li je naziv programa i oznaku proizvođača („MJ“) potrebno zaštititi (žig) pre prodaje? |
+## 3. Ostalo
 
-## Prilozi
+| # | Pitanje | Sada u programu |
+|---|---|---|
+| B5 | Da li je dovoljno da se potvrda i odgovor kupcu pošalju mejlom, kao PDF? | Još ne postoji; planira se |
+| B7 | Da li je ispravno da dokumenta za firme (B2B) ne pominju Zakon o zaštiti potrošača, već samo ugovorene rokove? | Ne pominju ga |
+| B10 | Reklamacija primljena bez interneta odmah dobija broj. Ako se izuzetno pokaže da je broj zauzet, dobija nov. Da li je dovoljno da kupac dobije novu potvrdu? (novo pitanje) | Nova potvrda; stari broj ostaje u napomeni |
+| L6 | Treba li upozoriti zaposlene da u opis ne unose zdravstvene i druge osetljive podatke? | Nema upozorenja |
+| L7 | Program beleži šta je koji zaposleni uradio. Moraju li zaposleni da budu obavešteni i koliko dugo se to čuva? | Čuva se trajno |
+| L8 | Administrator može da izveze sve podatke firme u fajl koji nije šifrovan. Da li je dovoljno upozorenje? | Bez šifrovanja |
+| L9 | Šta firma mora da uradi ako server drži u oblaku, posebno van Srbije? | Server postavlja firma |
+| L10 | Da li firmi treba procena uticaja ili evidencija radnji obrade? Šta proizvođač treba da joj dostavi? | Postoji tehnički opis obrade |
+| L11 | Menjaju li se obaveze firme ako je njen server dostupan preko interneta? | Moguće; veza je šifrovana |
+| L12 | Ima li obaveza zbog slanja mejla iz programa preko javnog servisa (npr. Gmail)? | Šalje se samo kod za povezivanje računara, bez podataka kupaca |
+| L13 | Treba li saglasnost firme za automatsku nadogradnju servera? Ko odgovara ako zbog nje dođe do prekida rada? | Firma je sama uključuje |
+| D3 | Da li je prodaja programa u skladu sa licencama biblioteka otvorenog koda (prilog 3 prvog dopisa)? | Tekstovi licenci se isporučuju uz program |
+| D4 | Kod programa je javno dostupan na GitHub-u, bez licence. Treba li ga učiniti privatnim ili dodati „sva prava zadržana“? | Javan, bez licence |
+| D5 | Probna verzija može potpuno da obriše podatke. Ima li tu nešto pravno bitno? | Isključuje se pre prodaje |
+| D6 | Treba li zaštititi naziv programa i oznaku „MJ“ (žig) pre prodaje? | Nije zaštićeno |
 
-1. **Zakonski rokovi za reklamacije** – istraživanje propisa i pretpostavke za računanje rokova.
-2. **Podaci o ličnosti u programu** – opis za pravnu proveru, sa pitanjima L1–L13.
-3. **Licence biblioteka otvorenog koda** – spisak biblioteka koje program koristi i njihove licence.
-4. **Uzorci dokumenata** (PDF, izmišljeni podaci):
-   * 1 – potvrda o prijemu;
-   * 2 – zahtev za dokumentaciju;
-   * 3 – odgovor (odbijena);
-   * 4 – odgovor (prihvaćena);
-   * 5 – produženje roka.
+## Prilog
+
+Uzorci dokumenata (PDF, izmišljeni podaci), stanje 20.12.2026. Zamenjuju uzorke iz prvog dopisa:
+
+1. potvrda o prijemu;
+2. zahtev za dokumentaciju;
+3. odgovor – reklamacija odbijena;
+4. odgovor – reklamacija prihvaćena;
+5. produženje roka;
+6. obaveštenje za prodavnicu.
+
+Prilozi 1–3 prvog dopisa (zakonski rokovi, podaci o ličnosti, licence) ostaju kod vas i nisu ponovo poslati.
