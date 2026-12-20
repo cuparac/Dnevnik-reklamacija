@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 
 from reklamacije.core.script import Raw, to_cyrillic
+from reklamacije.core.wire import ADDED
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class Heading:
 class Paragraph:
     text: str
     bold: bool = False
-    small: bool = False   # sitniji slog (npr. obaveštenje o podacima o ličnosti)
+    small: bool = field(default=False, metadata=ADDED)   # sitniji slog (npr. obaveštenje o podacima o ličnosti)
 
 
 @dataclass(frozen=True)

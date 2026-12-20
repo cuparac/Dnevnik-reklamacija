@@ -1,5 +1,10 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 7 – 20.12.2026.
+
+- **Nadogradnja bez žurbe:** program koji još nije nadograđen i dalje štampa potvrdu i ostala dokumenta kada server
+  dobije noviju verziju.
+
 ## Izmena 6 – 20.12.2026.
 
 - **Rokovi (B2C):** rok koji ističe u nedelju ili na praznik sada se pomera na prvi naredni radni dan. Subota se ne

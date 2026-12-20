@@ -796,6 +796,9 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   odbijena ili delimično prihvaćena. Imena tela se ne upisuju, jer se lista menja. Tekst čeka potvrdu advokata (B2).
 - **Obaveštenje za prodavnicu** (`documents.store_notice`, dugme u Izveštajima): podaci prodavnice i rokovi iz
   `legal_rules`; čita lokalnu kopiju i ne čuva se uz reklamaciju.
+- **Stariji programi (ispravka 20.12.2026):** polje `Paragraph.small` je stizalo starijem programu kao nepoznato, pa nije mogao da
+  napravi nijedan dokument. Novo polje u klasi koja putuje sada nosi `metadata=ADDED` i šalje se odvojeno („x“), što stariji
+  program preskače. Čuva ga `tests/unit/test_codec_compat.py`; `__revision__` je 7.
 - **Potvrda o prijemu (B2C):** obaveštenje o obradi podataka o ličnosti (čl. 23 ZZPL), sitnim slogom ispod potpisa, jer
   potpis nije pristanak na obradu. Čeka potvrdu advokata (B6).
 - **Podsetnici:** broj fiskalnog računa „refundacija“ u prozoru „Rešeno…“ dopisuje se uz način rešavanja (nema posebnu

@@ -2,12 +2,15 @@
 
 Vrednosti koje JSON nema dobijaju oznaku: ``{"$uuid": …}``, ``{"$dt": …}``, ``{"$date": …}``,
 ``{"$dec": …}``, ``{"$b64": …}``, ``{"$tuple": […]}``, ``{"$set": […]}``, ``{"$dict": [[k, v], …]}``, ``{"$enum": ime,
-"v": vrednost}``, ``{"$dc": ime, "f": {…}}`` (dataclass) i ``{"$orm": ime, "f": {…}}`` (zapis iz baze –
+"v": vrednost}``, ``{"$dc": ime, "f": {…}, "x": {…}}`` (dataclass; „x“ – polja dodata kasnije) i ``{"$orm": ime, "f": {…}}`` (zapis iz baze –
 samo kolone).
 
 Bezbednost: klase se dekodiraju **samo iz spiska** poznatih klasa programa (modeli, dataclass i
 enum klase iz ``reklamacije.core`` i modela baze). Server od programa ne prima zapise baze (``$orm``)
 – samo ulazne podatke (dataclass, enum, osnovne vrednosti).
+
+Starije verzije: program do izmene 6 odbija ceo odgovor ako u „f“ nađe polje koje ne poznaje, a „x“ ne čita. Zato novo
+polje u postojećoj klasi mora imati ``metadata=ADDED`` i podrazumevanu vrednost (čuva test_codec_compat).
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ from typing import Any
 
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import DeclarativeBase
+
+from reklamacije.core.wire import ADDED_KEY
 
 
 class CodecError(ValueError):
@@ -90,7 +95,10 @@ def encode(v: Any) -> Any:
         return {"$dict": [[encode(k), encode(x)] for k, x in v.items()]}
     cls = type(v)
     if dataclasses.is_dataclass(v):
-        return {"$dc": _name(cls), "f": {f.name: encode(getattr(v, f.name)) for f in dataclasses.fields(v)}}
+        known = {f.name: encode(getattr(v, f.name)) for f in dataclasses.fields(v) if not f.metadata.get(ADDED_KEY)}
+        added = {f.name: encode(x) for f in dataclasses.fields(v)
+                 if f.metadata.get(ADDED_KEY) and (x := getattr(v, f.name)) != f.default}
+        return {"$dc": _name(cls), "f": known} | ({"x": added} if added else {})
     if _is_orm(cls):
         return {"$orm": _name(cls), "f": {a.key: encode(getattr(v, a.key)) for a in sa_inspect(cls).column_attrs}}
     raise CodecError(f"Vrednost tipa {cls.__name__} ne može da se prenese.")
@@ -131,7 +139,10 @@ def decode(v: Any, *, allow_orm: bool) -> Any:
         values = {k: decode(x, allow_orm=allow_orm) for k, x in v["f"].items()}
         fields = {f.name: f for f in dataclasses.fields(cls)}
         if set(values) - set(fields):
-            raise CodecError("Neispravan podatak.")
+            if not allow_orm:  # server ne sme tiho da izgubi podatak koji je program poslao
+                raise CodecError("Neispravan podatak.")
+            values = {k: x for k, x in values.items() if k in fields}  # noviji server – dodatak se preskače
+        values |= {k: decode(x, allow_orm=allow_orm) for k, x in v.get("x", {}).items() if k in fields}
         obj = cls(**{k: x for k, x in values.items() if fields[k].init})
         for k, x in values.items():
             if not fields[k].init:
