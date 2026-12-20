@@ -388,3 +388,81 @@ def mailto_link(subject: str, body: str, to: str = "") -> str:
     from urllib.parse import quote
 
     return f"mailto:{quote(to)}?subject={quote(subject)}&body={quote(body.replace(chr(10), chr(13) + chr(10)))}"
+
+
+# ---------------------------------------------------------------- evidencija aktivnosti
+AUDIT_LABELS = {
+    "reklamacija.kreirana": "Uneta reklamacija", "reklamacija.izmenjena": "Izmenjeni podaci reklamacije",
+    "reklamacija.status": "Promenjen status", "reklamacija.neposlata_uklonjena": "Uklonjena neposlata reklamacija",
+    "reklamacija.potvrda_prijema": "Upisano izdavanje potvrde o prijemu",
+    "reklamacija.odgovor_poslat": "Upisan odgovor potrošaču", "reklamacija.izjasnjenje_potrosaca": "Upisano izjašnjenje potrošača",
+    "reklamacija.rok_produzen": "Produžen rok", "reklamacija.reklamacija_resena": "Reklamacija rešena",
+    "reklamacija.pregled_poslato": "Roba poslata na pregled", "reklamacija.pregled_vraceno": "Roba vraćena sa pregleda",
+    "artikal.dodat": "Dodat artikal",
+    "dokument.izdat": "Izdat dokument", "prilog.dodat": "Dodat prilog", "prilog.uklonjen": "Uklonjen prilog",
+    "artikal.kreiran": "Dodat artikal", "artikal.izmenjen": "Izmenjen artikal", "artikal.obrisan": "Obrisan artikal",
+    "artikal.vracen": "Vraćen obrisan artikal", "artikli.uvezeni": "Uvezeni artikli",
+    "artikli.dodeljeni": "Artikli dodeljeni pravnom licu", "partner.kreiran": "Dodat partner",
+    "partner.izmenjen": "Izmenjen partner", "partneri.uvezeni": "Uvezeni partneri",
+    "partneri.dodeljeni": "Partneri dodeljeni pravnom licu", "dobavljac.kreiran": "Dodat dobavljač",
+    "izvestaj.izvezen": "Izvezen izveštaj", "podaci.izvezeni": "Izvezeni podaci firme",
+    "podaci.uvezeni": "Uvezeni podaci firme", "podaci.prebaceni_na_server": "Podaci prebačeni na server",
+    "korisnik.kreiran": "Dodat korisnik", "korisnik.izmenjen": "Izmenjen korisnik",
+    "korisnik.obrisan": "Obrisan korisnik", "korisnik.aktiviran": "Aktiviran korisnik",
+    "korisnik.deaktiviran": "Deaktiviran korisnik", "korisnik.uloga_promenjena": "Promenjena uloga korisnika",
+    "korisnik.ovlascenja_promenjena": "Promenjena ovlašćenja korisnika",
+    "korisnik.lozinka_promenjena": "Promenjena lozinka", "korisnik.lozinka_postavljena": "Postavljena nova lozinka",
+    "korisnik.prodavci": "Izmenjeni prodavci naloga", "prijava.uspesna": "Prijava", "odjava": "Odjava",
+    "prijava.neuspesna": "Neuspešna prijava", "prijava.nalog_zakljucan": "Nalog zaključan (pogrešne lozinke)",
+    "pravno_lice.kreirano": "Dodato pravno lice", "pravno_lice.izmenjeno": "Izmenjeno pravno lice",
+    "pravno_lice.arhivirano": "Arhivirano pravno lice", "pravno_lice.delatnosti": "Izmenjene delatnosti",
+    "pravno_lice.logo": "Postavljen logo", "pravno_lice.logo_uklonjen": "Uklonjen logo",
+    "pravno_lice.sablon": "Izmenjen izgled dokumenata",
+    "pravno_lice.sablon_podrazumevani": "Vraćen podrazumevani izgled dokumenata",
+    "prodavnica.kreirana": "Dodata prodavnica", "prodavnica.izmenjena": "Izmenjena prodavnica",
+    "prodavnica.racunar": "Određen računar za unos", "numeracija.izmenjena": "Izmenjena numeracija",
+    "podesavanje.izmenjeno": "Izmenjeno podešavanje", "praznik.dodat": "Dodat praznik",
+    "praznik.uklonjen": "Uklonjen praznik", "mejl.poslat": "Poslat mejl iz programa",
+    "server.uredjaj_registrovan": "Povezan računar", "server.uredjaj_opozvan": "Opozvan računar",
+    "server.kod_uredjaja": "Izdat kod za računar", "server.kod_prelaska": "Izdat kod za prelazak na server",
+    "server.poziv_izdat": "Izdat poziv", "server.poziv_prihvacen": "Prihvaćen poziv",
+    "server.firma_prebacena": "Firma prebačena na server", "podrska.pristup_odobren": "Odobren pristup podršci",
+    "podrska.pristup_opozvan": "Opozvan pristup podršci", "program.nadogradnja": "Nadogradnja programa",
+    "program.reset": "Brisanje probnih podataka", "backup.vracen": "Podaci vraćeni iz kopije",
+    "instalacija.podesena": "Podešena instalacija", "platforma.firma_kreirana": "Firma otvorena na serveru",
+    "platforma.status_firme": "Promenjen status firme na serveru", "platforma.vlasnik_kreiran": "Nalog vlasnika platforme",
+    "prijava.vlasnik_spolja_odbijena": "Odbijena prijava vlasnika platforme",
+}
+
+
+def audit_action(action: str) -> str:
+    """Razumljiv naziv aktivnosti; nepoznata (novija) aktivnost prikazuje se kako je zapisana."""
+    return AUDIT_LABELS.get(action, action)
+
+
+def audit_who(user_name: str, seller: str | None) -> str:
+    """Nalog koji je radio; kod naloga prodavnice i izabrani prodavac (ADR-038)."""
+    name = user_name or "—"
+    return f"{name} ({seller})" if seller else name
+
+
+def audit_detail(action: str, details: dict[str, object]) -> str:
+    """Kratko objašnjenje iz zapisa (bez ličnih podataka): novi status, vrsta dokumenta, izveštaj."""
+    from reklamacije.core.documents.templates import KINDS as DOC_KINDS
+
+    if action == "reklamacija.status" and details.get("novo"):
+        old = str(details.get("staro") or "")
+        return (f"{status_label(old)} → " if old else "") + status_label(str(details["novo"]))
+    if action == "dokument.izdat" and details.get("vrsta"):
+        return DOC_KINDS.get(str(details["vrsta"]), str(details["vrsta"]))
+    if action == "izvestaj.izvezen":
+        return " ".join(str(details[k]) for k in ("vrsta", "format") if details.get(k))
+    return ""
+
+
+def audit_period(d_from: date, d_to: date) -> tuple[datetime, datetime]:
+    """Period evidencije po lokalnim danima: od početka prvog do početka dana posle poslednjeg (sa zonom)."""
+    if d_to < d_from:
+        raise ValidationError("Kraj perioda je pre početka.")
+    return (datetime.combine(d_from, time.min).astimezone(),
+            datetime.combine(d_to + timedelta(days=1), time.min).astimezone())

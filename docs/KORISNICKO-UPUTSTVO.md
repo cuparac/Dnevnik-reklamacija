@@ -107,6 +107,8 @@ delatnost isključite, stare reklamacije i artikli zadržavaju svoju vrstu.
   lozinka). Važi za nove lozinke i promene lozinki.
 - Promena svoje lozinke: Podešavanja → Bezbednost → **Promeni lozinku…**. Zaboravljenu lozinku
   radnika postavlja administrator (Korisnici).
+- Ko je šta uradio (samo administrator): Podešavanja → Bezbednost → **Evidencija aktivnosti** – vreme, korisnik
+  (i prodavac kod naloga prodavnice), aktivnost i broj reklamacije; izbor perioda i korisnika, dvoklik otvara reklamaciju.
 
 ## 4. Glavni prozor
 

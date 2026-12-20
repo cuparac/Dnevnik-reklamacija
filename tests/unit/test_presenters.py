@@ -178,3 +178,30 @@ def test_time_typed_loosely():
             parse_time(bad)
     assert normalize_time("930") == "09:30" and normalize_time("25") == "25" and normalize_time("") == ""
     assert parse_datetime("06.12.2026", "930") == datetime(2026, 12, 6, 9, 30)
+
+
+def test_audit_texts():
+    import re
+    from pathlib import Path
+
+    from reklamacije.apps.desktop.presenters import AUDIT_LABELS, audit_action, audit_detail, audit_period, audit_who
+
+    assert audit_action("reklamacija.kreirana") == "Uneta reklamacija"
+    assert audit_action("nova.aktivnost") == "nova.aktivnost"  # noviji server: prikazuje se kako je zapisano
+    assert audit_who("Prodavnica Centar", "Marko") == "Prodavnica Centar (Marko)"
+    assert audit_who("", None) == "—"
+    assert audit_detail("reklamacija.status", {"staro": "primljena", "novo": "u_obradi"}) == "Primljena → U obradi"
+    assert audit_detail("dokument.izdat", {"vrsta": "potvrda_prijema"}) == "Potvrda o prijemu reklamacije"
+    assert audit_detail("prilog.dodat", {"reklamacija": "x"}) == ""
+    since, until = audit_period(date(2026, 12, 1), date(2026, 12, 20))
+    assert since.tzinfo is not None and (until - since).days == 20
+    with pytest.raises(ValidationError):
+        audit_period(date(2026, 12, 2), date(2026, 12, 1))
+    # svaka aktivnost koju program upisuje ima razumljiv naziv
+    src = Path(__file__).parents[2] / "src" / "reklamacije"
+    code = "\n".join(p.read_text(encoding="utf-8") for p in src.rglob("*.py"))
+    written = set(re.findall(r'action="([a-z_]+\.[a-z_]+|odjava)"', code))
+    written |= {f"reklamacija.{n}" for n in re.findall(r'self\._event\(ctx, complaint_id, "([a-z_]+)"', code)}
+    written |= set(re.findall(r'action = "([a-z_]+\.[a-z_]+)"', code))
+    written |= set(re.findall(r'row, action = self\._item\(s, c, item_id\), "([a-z_]+\.[a-z_]+)"', code))
+    assert written and not written - set(AUDIT_LABELS), sorted(written - set(AUDIT_LABELS))

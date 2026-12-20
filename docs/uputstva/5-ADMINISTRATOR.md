@@ -80,7 +80,11 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 - **Opšte:** upozorenje pre roka, zaključavanje posle neaktivnosti, najmanja dužina lozinke,
   smanjivanje fotografija, automatske kopije, izgled programa.
-- **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“.
+- **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“ i **evidencija aktivnosti** – ko je šta uradio:
+  vreme, korisnik (kod naloga prodavnice i prodavac, npr. „Prodavnica Centar (Marko)“), aktivnost, broj reklamacije i
+  kratko objašnjenje (npr. „Primljena → U obradi“). Izaberite period i, po potrebi, jednog korisnika, pa **Prikaži**.
+  Dvoklik na red sa brojem otvara reklamaciju. Prikazuje se najviše 1000 zapisa – za više suzite period. Uz server se
+  evidencija vidi samo dok je računar povezan. Prijave i odjave se ovde ne prikazuju.
 - **Praznici:** unosite ih vi (za računanje rokova u radnim danima).
 - **Zakonska pravila:** samo pregled.
 

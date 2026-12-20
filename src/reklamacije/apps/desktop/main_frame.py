@@ -111,7 +111,8 @@ class MainFrame(wx.Frame):
             "reports": ReportsView(self.book, state),
             "organization": OrganizationView(self.book, state, self.reload_selection),
             "users": UsersView(self.book, state),
-            "settings": SettingsView(self.book, state, self.after_restore, self.lock, server_cfg),
+            "settings": SettingsView(self.book, state, self.after_restore, self.lock, server_cfg,
+                                     open_complaint=self.open_complaint),
             "help": HelpView(self.book, state),
         }
         self._order = list(self.pages)

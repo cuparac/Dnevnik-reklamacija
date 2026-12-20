@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -14,12 +15,16 @@ from reklamacije.apps.desktop.dialogs import ChangePasswordDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.mail_ui import MailPanel, can_mail
 from reklamacije.apps.desktop.server_ui import ServerPanel
-from reklamacije.apps.desktop.presenters import BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp
+from reklamacije.apps.desktop.presenters import (
+    BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, PERIOD_PRESETS, audit_action, audit_detail, audit_period, audit_who,
+    fmt_date, fmt_datetime, fmt_timestamp, parse_date, period_preset,
+)
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
-from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, run_action, show_error, show_info
+from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, confirm, run_action, show_error, show_info
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
+from reklamacije.core.services.audit import AuditEntry, AuditFilter
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SETTINGS
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
@@ -29,10 +34,11 @@ from reklamacije.infrastructure.remote.config import ServerConfig
 
 class SettingsView(wx.Panel):
     def __init__(self, parent: wx.Window, state: AppState, on_restored: Callable[[], None],
-                 lock_now: Callable[[], None], server_cfg: ServerConfig | None = None) -> None:
+                 lock_now: Callable[[], None], server_cfg: ServerConfig | None = None,
+                 open_complaint: Callable[[uuid.UUID], None] | None = None) -> None:
         super().__init__(parent)
         self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
-        self.state, self.on_restored = state, on_restored
+        self.state, self.on_restored, self.open_complaint = state, on_restored, open_complaint
         # Rad sa serverom (ADR-028): rezervne kopije, izvoz/uvoz i reset su stvar servera, ne računara
         self.server = state.server is not None
         self.server_panel: ServerPanel | None = None
@@ -314,11 +320,64 @@ class SettingsView(wx.Panel):
         self.audit_btn = button(p, _("Proveri evidenciju aktivnosti"), self._verify_audit)
         row.Add(self.audit_btn, 0)
         s.Add(row, 0, wx.ALL, 12)
-        s.Add(theme.heading(p, _("Evidencija aktivnosti (poslednjih 200)"), 12), 0, wx.LEFT, 12)
-        self.audit_list = SimpleList(p, [(_("Vreme"), 140), (_("Aktivnost"), 260), (_("Objekat"), 160)])
-        s.Add(self.audit_list, 1, wx.EXPAND | wx.ALL, 12)
+        s.Add(theme.heading(p, _("Evidencija aktivnosti"), 12), 0, wx.LEFT, 12)
+        bar = wx.BoxSizer(wx.HORIZONTAL)
+        self.audit_preset_keys = list(PERIOD_PRESETS)
+        self.audit_preset = wx.Choice(p, choices=[_(v) for v in PERIOD_PRESETS.values()])
+        self.audit_from = DateInput(p)
+        self.audit_to = DateInput(p)
+        self.audit_user = wx.Choice(p, size=wx.Size(220, -1))
+        self.audit_user_ids: list[uuid.UUID | None] = []
+        bar.Add(wx.StaticText(p, label=_("Period:")), 0, wx.ALIGN_CENTER_VERTICAL)
+        bar.Add(self.audit_preset, 0, wx.LEFT, 6)
+        bar.Add(wx.StaticText(p, label=_("od")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 10)
+        bar.Add(self.audit_from, 0, wx.LEFT, 6)
+        bar.Add(wx.StaticText(p, label=_("do")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 8)
+        bar.Add(self.audit_to, 0, wx.LEFT, 6)
+        bar.Add(wx.StaticText(p, label=_("Korisnik:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 16)
+        bar.Add(self.audit_user, 0, wx.LEFT, 6)
+        self.audit_show = button(p, _("Prikaži"), lambda _e: self._load_audit(), primary=True)
+        bar.Add(self.audit_show, 0, wx.LEFT, 16)
+        s.Add(bar, 0, wx.ALL, 12)
+        self.audit_list = SimpleList(p, [(_("Vreme"), 130), (_("Korisnik"), 250), (_("Aktivnost"), 240),
+                                         (_("Reklamacija"), 110), (_("Detalji"), 260)])
+        self.audit_list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self._open_audit_row)
+        s.Add(self.audit_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 12)
+        self.audit_note = theme.muted(p, "")
+        s.Add(self.audit_note, 0, wx.ALL, 12)
         p.SetSizer(s)
+        self.audit_preset.SetSelection(self.audit_preset_keys.index("ovaj_mesec"))
+        self._audit_apply_preset()
+        self.audit_preset.Bind(wx.EVT_CHOICE, lambda _e: self._audit_apply_preset())
+        for t in (self.audit_from, self.audit_to):
+            t.Bind(wx.EVT_TEXT, lambda _e: self.audit_preset.SetSelection(self.audit_preset_keys.index("proizvoljno")))
         return p
+
+    def _audit_apply_preset(self) -> None:
+        rng = period_preset(self.audit_preset_keys[self.audit_preset.GetSelection()],
+                            self.state.clock().astimezone().date())
+        if rng is not None:
+            self.audit_from.ChangeValue(fmt_date(rng[0]))
+            self.audit_to.ChangeValue(fmt_date(rng[1]))
+
+    def _load_audit_users(self) -> None:
+        ctx = self.state.user
+        rows = run_action(self, lambda: self.state.users.list_users(ctx)) or []
+        current = self.audit_user_ids[self.audit_user.GetSelection()] if self.audit_user.GetSelection() > 0 else None
+        rows = sorted(rows, key=lambda r: (r.display_name or r.username).lower())
+        self.audit_user_ids = [None] + [r.user_id for r in rows]
+        self.audit_user.Set([_("Svi korisnici")] + [r.display_name or r.username for r in rows])
+        self.audit_user.SetSelection(self.audit_user_ids.index(current) if current in self.audit_user_ids else 0)
+
+    def _open_audit_row(self, _evt: wx.ListEvent) -> None:
+        e = self.audit_list.selected()
+        if not isinstance(e, AuditEntry) or e.complaint_id is None or self.open_complaint is None:
+            return
+        cid = e.complaint_id
+        if e.complaint_number is None:
+            show_info(self, _("Ova reklamacija više nije dostupna (npr. neposlata reklamacija koja je uklonjena)."))
+            return
+        self.open_complaint(cid)
 
     def _change_password(self, _evt: wx.CommandEvent) -> None:
         dlg = ChangePasswordDialog(self, self.state)
@@ -336,13 +395,47 @@ class SettingsView(wx.Panel):
             show_info(self, _("Evidencija aktivnosti je neizmenjena (lanac kontrolnih zbirova je ispravan)."))
 
     def _load_audit(self) -> None:
-        if not self.admin or (self.state.server is not None and not self.state.server.online):
+        allowed = self.state.can(Action.MANAGE_USERS)
+        online = self.state.server is None or self.state.server.online
+        for w in (self.audit_preset, self.audit_from, self.audit_to, self.audit_user, self.audit_show):
+            w.Enable(allowed and online)
+        if not allowed or not online:
             self.audit_list.set_rows([])
+            self.audit_note.SetLabel(_("Evidenciju vidi samo administrator firme.") if not allowed else
+                                     _("Evidencija aktivnosti je na serveru – vidi se kada je računar povezan."))
             return
         ctx = self.state.user
-        assert ctx.tenant_id is not None
-        logs = run_action(self, lambda: self.state.audit.list_for_tenant(ctx, ctx.tenant_id)) or []  # type: ignore[arg-type]
-        self.audit_list.set_rows([(a, [fmt_timestamp(a.occurred_at), a.action, a.object_type]) for a in logs])
+        tid = ctx.tenant_id
+        assert tid is not None
+        if not self.state.supports("audit", "entries"):  # stariji server: samo osnovni zapisi
+            for w in (self.audit_preset, self.audit_from, self.audit_to, self.audit_user, self.audit_show):
+                w.Enable(False)
+            logs = run_action(self, lambda: self.state.audit.list_for_tenant(ctx, tid)) or []
+            self.audit_list.set_rows([(a, [fmt_timestamp(a.occurred_at), "", audit_action(a.action), "",
+                                           audit_detail(a.action, a.details or {})]) for a in logs])
+            self.audit_note.SetLabel(_("Poslednjih 200 zapisa. Korisnik, broj reklamacije i izbor perioda "
+                                       "prikazuju se kada se server nadogradi."))
+            return
+        try:
+            since, until = audit_period(parse_date(self.audit_from.GetValue(), _("Period od")),  # type: ignore[arg-type]
+                                        parse_date(self.audit_to.GetValue(), _("Period do")))  # type: ignore[arg-type]
+        except ValidationError as exc:
+            show_error(self, str(exc))
+            return
+        if not self.audit_user_ids:
+            self._load_audit_users()
+        sel = self.audit_user.GetSelection()
+        f = AuditFilter(since=since, until=until, user_id=self.audit_user_ids[sel] if sel > 0 else None)
+        entries = run_action(self, lambda: self.state.audit.entries(ctx, tid, f))
+        if entries is None:
+            return
+        self.audit_list.set_rows([(e, [fmt_timestamp(e.occurred_at), audit_who(e.user_name, e.seller),
+                                       audit_action(e.action), e.complaint_number or "",
+                                       audit_detail(e.action, e.details)]) for e in entries])
+        more = len(entries) >= f.limit
+        self.audit_note.SetLabel(
+            (_(f"Prikazano je prvih {f.limit} zapisa – suzite period ili izaberite korisnika. ") if more else
+             _(f"Zapisa: {len(entries)}. ")) + _("Dvoklik na red sa brojem reklamacije otvara reklamaciju."))
 
     # ---------------------------------------------------------------- program: nadogradnja i reset (ADR-027)
     def _program(self) -> wx.Panel:
@@ -527,6 +620,7 @@ class SettingsView(wx.Panel):
             self._load_rules()
             if not self.server:
                 self._load_backups()
+            self.audit_user_ids = []  # spisak korisnika se ponovo čita (dodat ili preimenovan korisnik)
             self._load_audit()
         except BackupError as exc:
             show_error(self, str(exc))

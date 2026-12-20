@@ -843,3 +843,22 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   nadogradnji, jednom preračuna otvorene reklamacije (`SettingsService.apply_changed_rules`). Kopije na računarima dobijaju ih
   sinhronizacijom, pa stariji program prikazuje nove rokove. `__revision__` je 6.
 - Pravila i dalje nose oznaku „čeka pravnu proveru“, jer ostala pitanja (N1, N4–N9) nemaju odgovor.
+
+## ADR-047 Evidencija aktivnosti: ko, koja reklamacija, period – P (21.12.2026, odobrio vlasnik)
+
+- **Zašto:** administrator treba da vidi koji je korisnik šta uneo i uradio. Zapisi su to već imali, ali ekran je
+  prikazivao samo vreme, aktivnost i vrstu objekta, i to poslednjih 200 zapisa.
+- **Servis:** `audit.entries(ctx, firma, AuditFilter)` – period (UTC), korisnik, najviše 1000 zapisa (granica 5000).
+  Vraća `AuditEntry`: ime naloga, prodavca, ID i broj reklamacije i detalje zapisa. Reklamacija je objekat zapisa ili
+  „reklamacija“ u detaljima (prilog, artikal). Pravo je isto kao do sada: administrator firme (`MANAGE_USERS`).
+- **Prodavac** se ne upisuje u evidenciju, jer ona ne nosi imena. Kod unosa se čita iz reklamacije, a kod ostalih radnji iz
+  zapisa istorije iste reklamacije i istog naloga, nastalog najviše 10 s ranije ili kasnije. Za radnje bez zapisa u istoriji
+  (dokument, prilog) piše samo nalog.
+- **Vreme:** zapis se upisuje kao UTC bez zone i tako ulazi u heš lanca. PostgreSQL mu dodaje zonu sesije baze, pa
+  `entries` uzima vreme bez te zone. Ništa se ne preračunava, a lanac ostaje isti. Stari pregled (`list_for_tenant`) se ne menja.
+- **Ekran** (Podešavanja → Bezbednost) dobija kolone Korisnik, Aktivnost (razumljiv naziv, `presenters.AUDIT_LABELS`),
+  Reklamacija i Detalji, izbor perioda i korisnika, a dvoklik otvara reklamaciju. Test proverava da svaka upisana aktivnost ima naziv.
+- **Stariji server** (bez `audit.entries`, ADR-040): prikazuje se stari spisak sa razumljivim nazivima i porukom da treba
+  nadograditi server. Stariji program uz novi server radi kao do sada. Baza se ne menja; `__revision__` je 8.
+- **Ograničenje:** prijave i odjave se ne upisuju uz firmu, pa se ovde ne vide.
+

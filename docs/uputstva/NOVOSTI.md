@@ -1,5 +1,11 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 8 – 21.12.2026.
+
+- **Evidencija aktivnosti** (Podešavanja → Bezbednost, samo administrator): sada piše ko je šta uradio – korisnik i
+  prodavac kod naloga prodavnice – i na koju se reklamaciju odnosi. Može da se izabere period i jedan korisnik, a dvoklik
+  otvara reklamaciju. Za ovo treba nadograditi i server.
+
 ## Izmena 7 – 20.12.2026.
 
 - **Nadogradnja bez žurbe:** program koji još nije nadograđen i dalje štampa potvrdu i ostala dokumenta kada server
