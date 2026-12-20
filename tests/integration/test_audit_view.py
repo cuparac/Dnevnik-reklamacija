@@ -80,3 +80,21 @@ def test_entries_attachment_points_to_complaint(world):
     e = audit.entries(world.admin, world.tenant, AuditFilter(since=datetime(2026, 1, 1, tzinfo=UTC)))[0]
     assert (e.action, e.object_type, e.complaint_id, e.complaint_number) == (
         "prilog.dodat", "complaint_document", r.complaint_id, r.number)
+
+
+def test_users_and_stores_sorted_by_number(world):
+    """„Prodavnica 2“ pre „Prodavnica 10“ – i kod korisnika, prodavnica i pravnih lica."""
+    from reklamacije.core.services.org import EntityData, StoreData
+
+    users, org = world.svc["users"], world.svc["org"]
+    for n in (10, 2, 1):
+        users.create_user(world.admin, f"prodavnica{n}", f"Prodavnica {n}", "Probna-lozinka-2026", Role.OPERATOR)
+        org.create_store(world.admin, world.entity, StoreData(name=f"Radnja {n}", code=f"R{n}"))
+    for n in (11, 3):
+        org.create_business_entity(world.admin, EntityData(name=f"Firma {n}", city="Beograd"))
+    names = [u.display_name for u in users.list_users(world.admin) if u.display_name.startswith("Prodavnica")]
+    assert names == ["Prodavnica 1", "Prodavnica 2", "Prodavnica 10"]
+    stores = [s.name for s in org.list_stores(world.admin, world.entity) if s.name.startswith("Radnja")]
+    assert stores == ["Radnja 1", "Radnja 2", "Radnja 10"]
+    ents = [e.name for e in org.list_business_entities(world.admin) if e.name.startswith("Firma")]
+    assert ents == ["Firma 3", "Firma 11"]

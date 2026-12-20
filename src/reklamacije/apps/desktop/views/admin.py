@@ -20,6 +20,7 @@ from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, run_action, show_info
 from reklamacije.core.security.permissions import Action, Scope
 from reklamacije.core.services.users import UserRow
+from reklamacije.core.text import natural_key
 
 
 def _toolbar(parent: wx.Window, items: list[tuple[str, Callable[[wx.CommandEvent], None]]]) -> wx.BoxSizer:
@@ -236,6 +237,7 @@ class UsersView(wx.Panel):
             btn.Show(self.state.supports("users", method))
         self.Layout()
         rows: list[UserRow] = run_action(self, lambda: self.state.users.list_users(self.state.user)) or []
+        rows = sorted(rows, key=lambda r: natural_key(r.display_name or r.username))  # i uz stariji server
         if not self.show_inactive.GetValue():
             rows = [r for r in rows if r.active]
         self.list.set_rows([(r, [r.display_name, r.username, role_text(r.role, r.actions),

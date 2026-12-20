@@ -26,6 +26,7 @@ from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
 from reklamacije.core.services.audit import AuditEntry, AuditFilter
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SETTINGS
+from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 from reklamacije.infrastructure.remote.config import ServerConfig
@@ -364,7 +365,7 @@ class SettingsView(wx.Panel):
         ctx = self.state.user
         rows = run_action(self, lambda: self.state.users.list_users(ctx)) or []
         current = self.audit_user_ids[self.audit_user.GetSelection()] if self.audit_user.GetSelection() > 0 else None
-        rows = sorted(rows, key=lambda r: (r.display_name or r.username).lower())
+        rows = sorted(rows, key=lambda r: natural_key(r.display_name or r.username))
         self.audit_user_ids = [None] + [r.user_id for r in rows]
         self.audit_user.Set([_("Svi korisnici")] + [r.display_name or r.username for r in rows])
         self.audit_user.SetSelection(self.audit_user_ids.index(current) if current in self.audit_user_ids else 0)

@@ -17,6 +17,7 @@ from reklamacije.core.numbering.format import validate_pattern
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, numbering
 from reklamacije.core.services.base import ServiceBase
+from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.database.models import BusinessEntity, NumberingSequence, Store
 
 
@@ -211,9 +212,9 @@ class OrgService(ServiceBase):
             return []
         ctx.require_any(Action.VIEW)
         with self.store.session() as s:
-            return list(s.scalars(select(BusinessEntity).where(
-                BusinessEntity.tenant_id == ctx.tenant_id, BusinessEntity.archived_at.is_(None))
-                .order_by(BusinessEntity.name)))
+            return sorted(s.scalars(select(BusinessEntity).where(
+                BusinessEntity.tenant_id == ctx.tenant_id, BusinessEntity.archived_at.is_(None))),
+                key=lambda e: natural_key(e.name))
 
     def create_store(self, ctx: AuthContext, entity_id: uuid.UUID, data: StoreData,
                      numbering_settings: NumberingSettings | None = None) -> uuid.UUID:
@@ -284,9 +285,9 @@ class OrgService(ServiceBase):
             return []
         ctx.require_any(Action.VIEW)
         with self.store.session() as s:
-            return list(s.scalars(select(Store).where(Store.tenant_id == ctx.tenant_id,
-                                                      Store.business_entity_id == entity_id)
-                                  .order_by(Store.name)))
+            return sorted(s.scalars(select(Store).where(Store.tenant_id == ctx.tenant_id,
+                                                        Store.business_entity_id == entity_id)),
+                          key=lambda st: natural_key(st.name))
 
     def set_numbering(self, ctx: AuthContext, sequence_id: uuid.UUID, ns: NumberingSettings,
                       today: date | None = None) -> None:

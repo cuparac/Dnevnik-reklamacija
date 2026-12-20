@@ -14,6 +14,7 @@ from reklamacije.core.security.permissions import (
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
+from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.database.models import TenantUser, User, UserPermission
 from reklamacije.infrastructure.security.passwords import hash_password, verify_password
 
@@ -236,7 +237,7 @@ class UserService(ServiceBase):
                 out.append(UserRow(u.id, u.username, u.display_name, Role(tu.role_code),
                                    tu.is_active and u.is_active, scopes, parse_actions(tu.permissions),
                                    parse_sellers(tu.sellers)))
-            return out
+            return sorted(out, key=lambda r: natural_key(r.display_name or r.username))
 
     def reset_password(self, ctx: AuthContext, user_id: uuid.UUID, new_password: str) -> None:
         """Administrator firme postavlja novu lozinku korisniku svoje firme."""

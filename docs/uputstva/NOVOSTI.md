@@ -4,6 +4,8 @@
 
 - **Nadogradnja:** program pre nadogradnje podseti da zatvorite folder programa u File Explorer-u. Ako je folder ipak
   otvoren, posle neuspele nadogradnje jasno kaže zašto, umesto opšte poruke.
+- **Ređanje po brojevima:** korisnici, prodavnice i pravna lica ređaju se kako se čita – „Prodavnica 2“ pre
+  „Prodavnica 10“.
 
 ## Izmena 8 – 21.12.2026.
 
