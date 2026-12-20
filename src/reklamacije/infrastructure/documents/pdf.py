@@ -263,7 +263,7 @@ def render_pdf(doc: Document, now: datetime | None = None) -> bytes:
         if isinstance(block, Heading):
             story += [CondPageBreak(25 * mm), _p(block.text, st["heading"])]
         elif isinstance(block, Paragraph):
-            story.append(_p(block.text, st["bold" if block.bold else "body"]))
+            story.append(_p(block.text, st["small" if block.small else "bold" if block.bold else "body"]))
         elif isinstance(block, Fields):
             f = _fields(block, st, width)
             if f is not None:

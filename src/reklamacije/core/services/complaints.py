@@ -220,6 +220,14 @@ def required_response(module: str, decision: Decision | None, reason: str, propo
         raise ValidationError("Upišite predlog: kako će reklamacija biti rešena i do kada.")
 
 
+def with_refund_receipt(method: str, receipt: str) -> str:
+    """Broj fiskalnog računa „refundacija“ upisuje se uz način rešavanja (bez posebne kolone)."""
+    method, receipt = method.strip(), receipt.strip()
+    if not method or not receipt or receipt in method:
+        return method
+    return f"{method}\nRačun refundacije: {receipt}"
+
+
 def required_b2b(d: "B2BInput") -> None:
     if not d.defect_description.strip():
         raise ValidationError("Popunite obavezna polja: opis nedostatka.")

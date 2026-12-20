@@ -55,6 +55,10 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
 
 - **Rešeno…** – datum i način rešenja (popravka, zamena, povraćaj…); zatim status **Realizovana**.
   Dokument: **Dokument o realizaciji**.
+- **Broj računa refundacije** (B2C, u prozoru **Rešeno…**): kada se kupcu vraća novac, ceo ili deo, ili se
+  roba vraća i menja, na kasi se izdaje fiskalni račun „refundacija“. Upišite njegov broj.
+- **Opasna roba:** ako se iz reklamacije vidi da je proizvod opasan, odmah javite direktoru. Firma mora
+  hitno i pisano da obavesti nadležni organ.
 - **Produži rok…** – jednom, uz **saglasnost kupca** i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
 - **Zatvaranje:** kada kupac preuzme robu – status **Zatvorena** (i za odbijenu i za realizovanu).
   Zatvorene su među **Završenim**.

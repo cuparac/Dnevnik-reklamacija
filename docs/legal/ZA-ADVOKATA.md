@@ -55,7 +55,7 @@ da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
 | B3 | Odgovor o odbijanju traži od potrošača izjašnjenje u roku od 3 dana i navodi zastoj roka. Da li to važi i kada trgovac ništa ne predlaže (reklamacija odbijena), ili se izjašnjenje odnosi samo na predlog? |
 | B4 | Da li su **odgovor sa prihvatanjem** (uzorak 4), **obaveštenje o produženju roka** (uzorak 5) i **zahtev za dodatnu dokumentaciju** (uzorak 2) u skladu sa zakonom? Da li nešto nedostaje? |
 | B5 | Da li je dovoljno da se potvrda i odgovor pošalju kupcu kao PDF mejlom („elektronskim putem“, trajni nosač podataka)? Ova mogućnost se planira. |
-| B6 | Da li na potvrdi o prijemu treba da stoji i obaveštenje o obradi podataka o ličnosti kupca (veza sa L5)? |
+| B6 | Potvrda o prijemu (B2C) od 20.12.2026. ispod potpisa sadrži obaveštenje o obradi podataka o ličnosti (čl. 23 Zakona o zaštiti podataka o ličnosti; veza sa L2, L3 i L5). Uzorak 1 je raniji, bez tog teksta. Da li je tekst potpun, da li je osnov „zakonska obaveza“ tačan i za telefon, e-mail i adresu i kako navesti rok čuvanja (sada: „najmanje dve godine“)? |
 | B7 | Za B2B reklamacije dokumenti namerno ne navode Zakon o zaštiti potrošača, već ugovorene rokove. Da li je to ispravno? |
 | B8 | **Obaveštenje za prodavnicu** (novo, 20.12.2026; čl. 63 st. 4 i čl. 173 st. 3): mesto i način prijema, rokovi, obaveza učešća u vansudskom rešavanju. Da li sadrži sve što mora da bude istaknuto u prodavnici i na sajtu? |
 | B9 | Odgovor sada kaže: „Dužni ste da se o ovom odgovoru izjasnite najkasnije u roku od 3 dana od dana kada ste ga primili“, uz posledicu i zastoj roka (čl. 63 st. 10). Da li je formulacija dobra i kada je reklamacija odbijena (veza sa B3)? |

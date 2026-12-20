@@ -10,6 +10,7 @@ from conftest import PASSWORD
 from reklamacije.core.complaints.enums import Decision, DeliveryMethod
 from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role, Scope
+from reklamacije.core.services.complaints import with_refund_receipt
 from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.org import EntityData
 from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity
@@ -179,3 +180,21 @@ def test_store_notice(world):
     assert ds.store_notice(mgr, world.store_a)
     with pytest.raises(PermissionDenied):
         ds.store_notice(mgr, world.store_b)
+
+
+def test_receipt_confirmation_has_privacy_notice_only_for_consumers(world):
+    ds = svc(world)
+    doc = ds.prepare(world.admin, b2c(world).complaint_id, "potvrda_prijema")
+    t = text_of(doc)
+    assert "Rukovalac podacima je Trgovina d.o.o., Glavna 1, Beograd" in t and "Povereniku" in t
+    kinds = [type(b).__name__ for b in doc.blocks]
+    assert kinds.index("Signatures") == len(kinds) - 3  # ispod potpisa: potpis nije pristanak
+    assert len(pdf_pages(ds.render(doc))) == 1
+    assert "Rukovalac" not in text_of(ds.prepare(world.admin, b2b(world).complaint_id, "potvrda_prijema"))
+
+
+def test_refund_receipt_number_is_added_once():
+    once = with_refund_receipt("Povraćaj novca", " ABC-1 ")
+    assert once == "Povraćaj novca\nRačun refundacije: ABC-1"
+    assert with_refund_receipt(once, "ABC-1") == once
+    assert with_refund_receipt("Opravka", "") == "Opravka" and with_refund_receipt("", "ABC-1") == ""

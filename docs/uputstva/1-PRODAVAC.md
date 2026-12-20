@@ -58,7 +58,8 @@ Kliknite **+ Nova reklamacija**. Podaci prodavnice se popune sami.
 ## 3. Potvrda kupcu
 
 U reklamaciji: **Dokumenti / štampa…** → **Potvrda o prijemu** → **Prikaži dokument** →
-**Štampaj…** (1). Jedan primerak dobija kupac. Odštampana potvrda se sama čuva uz reklamaciju. Dugme
+**Štampaj…** (1). Jedan primerak dobija kupac, jer na njemu piše i
+kako se koriste njegovi lični podaci. Odštampana potvrda se sama čuva uz reklamaciju. Dugme
 **Sačuvaj kao PDF…** (2) pravi fajl za slanje mejlom.
 
 ![Potvrda o prijemu pre štampe](slike/potvrda.png)

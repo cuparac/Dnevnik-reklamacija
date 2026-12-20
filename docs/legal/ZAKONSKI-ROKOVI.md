@@ -94,4 +94,12 @@ dane potreban je kalendar praznika – **tabela praznika postoji, ali nije popun
 * Nije u programu (predlozi, nisu odobreni): podsetnik za povraćaj novca u roku od 3 dana posle raskida (čl. 57),
   saglasnost za ponovnu opravku (čl. 56), upozorenja na 2 godine i godinu dana od isporuke i polovnu robu (čl. 59),
   „pogrešno obračunata cena“ kao poseban razlog (čl. 63), a za B2B rokovi za prijavu nedostatka (ZOO čl. 481–482).
-* Nije provereno: Zakon o fiskalizaciji (račun pri povraćaju novca) i posebni zakoni po oblastima.
+* Ostali propisi (paragraf.rs, 20.12.2026):
+  * Pravilnik o vrstama fiskalnih računa („Sl. glasnik RS“ 31/2021 … 57/2022), čl. 3 i 11: račun „refundacija“ za povraćaj
+    celog ili dela iznosa i za vraćanje i zamenu dobara, sa pozivom na broj prvobitnog računa → polje u prozoru „Rešeno…“.
+  * Zakon o opštoj bezbednosti proizvoda (41/2009, 77/2019), čl. 12: hitno pisano obaveštenje o opasnom proizvodu →
+    podsetnik u prozoru „Odgovor…“.
+  * Zakon o zaštiti podataka o ličnosti (87/2018), čl. 23: obaveštenje u trenutku prikupljanja → potvrda o prijemu.
+  * Poštanske usluge (19/2025, čl. 74–78), turizam (17/2019, čl. 78) i energetika imaju posebna pravila i rokove; program
+    ih ne podržava. Trgovina, elektronska trgovina i bezbednost hrane nemaju posebna pravila o reklamacijama.
+    Elektronske komunikacije nisu detaljno proverene.

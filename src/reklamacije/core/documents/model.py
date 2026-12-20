@@ -28,6 +28,7 @@ class Heading:
 class Paragraph:
     text: str
     bold: bool = False
+    small: bool = False   # sitniji slog (npr. obaveštenje o podacima o ličnosti)
 
 
 @dataclass(frozen=True)

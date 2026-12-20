@@ -187,6 +187,24 @@ def _received_fields(c: Any) -> list[tuple[str, str]]:
             ("Način prijema", label(RECEIPT_LABELS, ReceiptMethod, c.receipt_method))]
 
 
+def privacy_notice(entity: dict[str, Any]) -> list[Any]:
+    """Šta se potrošaču kaže kada se uzimaju njegovi podaci (čl. 23 ZZPL, „Sl. glasnik RS“ 87/2018).
+
+    Stoji ispod potpisa: potpis potvrđuje prijem reklamacije, nije pristanak na obradu.
+    """
+    who = _join(entity.get("name", ""), _place(entity), entity.get("phone") or "", entity.get("email") or "")
+    return [Paragraph("Obaveštenje o obradi podataka o ličnosti", small=True), Paragraph(
+        f"Rukovalac podacima je {who}. Podatke sa ove potvrde i priloge uz reklamaciju koristimo da bismo primili i "
+        "rešili reklamaciju, dostavili vam odgovor i vodili evidenciju. Osnov je zakonska obaveza trgovca (čl. 63 "
+        "Zakona o zaštiti potrošača). Ime i prezime su obavezni deo evidencije, a bez kontakta ne možemo da vam "
+        "dostavimo odgovor. Podatke mogu da dobiju samo oni kojima su potrebni za rešavanje reklamacije (na primer "
+        "servis ili proizvođač), telo za vansudsko rešavanje sporova i nadležni organi. Evidencija se čuva najmanje "
+        "dve godine od podnošenja reklamacije. Odluke se ne donose automatski. Imate pravo da tražite pristup "
+        "podacima, njihovu ispravku, brisanje ili ograničenje obrade, pravo na prigovor, kao i pravo na pritužbu "
+        "Povereniku za informacije od javnog značaja i zaštitu podataka o ličnosti, u skladu sa Zakonom o zaštiti "
+        "podataka o ličnosti.", small=True)]
+
+
 # ------------------------------------------------------------------------------- šabloni
 def receipt_confirmation(inp: DocInput) -> Document:
     c = inp.complaint
@@ -227,6 +245,8 @@ def receipt_confirmation(inp: DocInput) -> Document:
         blocks.append(Paragraph(text))
     blocks.append(Signatures(("Reklamaciju primio (ime, prezime i potpis)",
                               "Podnosilac reklamacije" if c.module == "B2C" else "Za partnera")))
+    if c.module == "B2C":
+        blocks += privacy_notice(c.entity_snapshot or {})
     return Document(**_base(inp, "potvrda_prijema"), blocks=tuple(blocks))
 
 

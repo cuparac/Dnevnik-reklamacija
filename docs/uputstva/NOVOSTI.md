@@ -10,6 +10,10 @@
   koji su rokovi i da firma mora da učestvuje u vansudskom rešavanju sporova.
 - **Evidencija reklamacija** sada sadrži i opis nedostatka, predlog i rok, datum kada je kupac primio odgovor i
   podatke o produženju roka sa saglasnošću kupca.
+- **Potvrda o prijemu:** ispod potpisa piše kako se koriste lični podaci kupca i koja prava kupac ima.
+- **Rešeno…:** može da se upiše broj fiskalnog računa „refundacija“, koji se izdaje kada se kupcu vraća novac ili se
+  roba menja.
+- **Odgovor…:** podsetnik šta firma mora da uradi ako je roba opasna.
 
 ## Izmena 3 – 19.12.2026.
 

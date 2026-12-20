@@ -33,7 +33,7 @@ from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import (
     MAX_ATTACHMENT, AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput, SaveResult,
-    required_response,
+    required_response, with_refund_receipt,
 )
 from reklamacije.infrastructure.database.models import Complaint
 
@@ -525,7 +525,9 @@ class ResponseDialog(FormDialog):
         self.finish(note=_("Ako se reklamacija prihvata, upišite kako će biti rešena i do kada. Ako se ne prihvata\n"
                            "ili se prihvata delimično, upišite obrazloženje.\n"
                            "Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
-                           "miruje (čl. 63 ZZP)."))
+                           "miruje (čl. 63 ZZP).\n"
+                           "Ako se iz reklamacije vidi da je roba opasna, firma mora hitno i pisano da obavesti\n"
+                           "nadležni organ (Zakon o opštoj bezbednosti proizvoda, čl. 12)."))
 
     def submit(self) -> bool:
         f = self.form
@@ -613,12 +615,19 @@ class ResolveDialog(FormDialog):
         self.form.date("on", _("Datum rešavanja"), _today(state), required=True)
         self.form.text("method", _("Način rešavanja"), c.resolution_method, multiline=True, width=320,
                        required=True)
-        self.finish()
+        self.b2c = c.module == "B2C"
+        if self.b2c:
+            self.form.text("refund", _("Broj računa refundacije"), width=320)
+        self.finish(note=_("Ako je kupcu vraćen novac (ceo ili deo) ili je roba vraćena i zamenjena, izdaje se\n"
+                           "fiskalni račun „refundacija“. Njegov broj se upisuje uz način rešavanja.") if self.b2c else "")
 
     def submit(self) -> bool:
         d = parse_date(self.form.get("on"), _("Datum rešavanja"))
         assert d is not None
-        self.state.complaints.resolve(self.state.user, self.c.id, resolved_on=d, method=self.form.get("method"))
+        method = self.form.get("method")
+        if self.b2c:
+            method = with_refund_receipt(method, self.form.get("refund"))
+        self.state.complaints.resolve(self.state.user, self.c.id, resolved_on=d, method=method)
         return True
 
 

@@ -796,4 +796,8 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   odbijena ili delimično prihvaćena. Imena tela se ne upisuju, jer se lista menja. Tekst čeka potvrdu advokata (B2).
 - **Obaveštenje za prodavnicu** (`documents.store_notice`, dugme u Izveštajima): podaci prodavnice i rokovi iz
   `legal_rules`; čita lokalnu kopiju i ne čuva se uz reklamaciju.
+- **Potvrda o prijemu (B2C):** obaveštenje o obradi podataka o ličnosti (čl. 23 ZZPL), sitnim slogom ispod potpisa, jer
+  potpis nije pristanak na obradu. Čeka potvrdu advokata (B6).
+- **Podsetnici:** broj fiskalnog računa „refundacija“ u prozoru „Rešeno…“ dopisuje se uz način rešavanja (nema posebnu
+  kolonu, pa radi i sa starijim serverom); u prozoru „Odgovor…“ stoji obaveza prijave opasnog proizvoda.
 - **Posledice:** baza se ne menja; `__revision__` je 4.
