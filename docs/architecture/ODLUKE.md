@@ -868,3 +868,23 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Ispravka nadogradnje (21.12.2026), izmena 9:** dok je folder programa otvoren u File Explorer-u, Windows ne dozvoljava
   njegovo preimenovanje (WinError 5). Stara verzija se i dalje vraća, a pomoćni proces joj šalje i `--folder-zauzet`, pa
   poruka kaže šta treba zatvoriti. Potvrda pre nadogradnje na to podseća. Način nadogradnje se ne menja; `__revision__` je 9.
+
+## ADR-048 Reklamacije na telefonu: veb aplikacija, pa aplikacija za Android – P (21.12.2026, odobrio vlasnik)
+
+Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `docs/architecture/PREDLOG-TELEFON.md`.
+- **Redosled:** posle probe na Windows-u i verzije 0.9. Prvo veb aplikacija za telefon (Android i iPhone, u pregledaču,
+  ikonica na početnom ekranu), proba na nekoliko telefona, pa aplikacija za Android (Flutter, samo Android, APK bez
+  Google Play-a, zaseban projekat kao u ADR-002). Aplikacija za iPhone se ne pravi (Apple nalog).
+- **Prva verzija:** prijava i odobren uređaj, spisak i pretraga, detalji, istorija, slike, promena statusa, odgovor i
+  napomena. Bez unosa novih reklamacija, rada bez interneta i dokumenata (PDF i štampa ostaju na računaru).
+- **Server:** novi `/api/v1/telefon/…` u običnom JSON-u; prava proveravaju postojeći servisi; svaka izmena u
+  evidenciji aktivnosti. Program na računaru i stariji programi se ne menjaju.
+- **Veb aplikacija:** HTML/CSS/JavaScript iz servera, bez spoljnih biblioteka, npm-a i sadržaja sa drugih sajtova
+  (CSP); na telefonu se ne čuvaju podaci reklamacija; zaključavanje posle 10 minuta neaktivnosti.
+- **Pristup spolja – varijanta A:** domen firme + Let's Encrypt preko Caddy-ja (zvanična Docker slika) ispred servera,
+  port 443. Domen i otvaranje porta – vlasnik/firma. Odbačena varijanta B (VPN na svakom telefonu).
+- **Android (kasnije):** token u Android Keystore, otisak prsta/PIN, provera sertifikata po otisku; APK potpisuje
+  ključ vlasnika van GitHub-a. Flutter SDK i Android SDK na Mac-u – instalacija tek tada. Provera programera kod
+  Google-a (od 2027) – proveriti u zvaničnoj dokumentaciji pre početka.
+- **Pravna provera:** L14 (lični telefoni zaposlenih); veza sa L11 (server dostupan sa interneta). Do odgovora:
+  preporuka – telefoni firme.

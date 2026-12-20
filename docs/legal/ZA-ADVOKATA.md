@@ -83,6 +83,7 @@ U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas d
 | L11 | Menjaju li se obaveze firme ako je njen server dostupan preko interneta? | Moguće; veza je šifrovana |
 | L12 | Ima li obaveza zbog slanja mejla iz programa preko javnog servisa (npr. Gmail)? | Šalje se samo kod za povezivanje računara, bez podataka kupaca |
 | L13 | Treba li saglasnost firme za automatsku nadogradnju servera? Ko odgovara ako zbog nje dođe do prekida rada? | Firma je sama uključuje |
+| L14 | Zaposleni će moći da pregledaju reklamacije i kucaju odgovor sa telefona (ništa se ne čuva na telefonu). Smeju li da koriste lične telefone i šta firma treba da propiše? (novo pitanje) | Planira se; preporuka: telefoni firme |
 | D3 | Da li je prodaja programa u skladu sa licencama biblioteka otvorenog koda (prilog 3 prvog dopisa)? | Tekstovi licenci se isporučuju uz program |
 | D4 | Kod programa je javno dostupan na GitHub-u, bez licence. Treba li ga učiniti privatnim ili dodati „sva prava zadržana“? | Javan, bez licence |
 | D5 | Probna verzija može potpuno da obriše podatke. Ima li tu nešto pravno bitno? | Isključuje se pre prodaje |
