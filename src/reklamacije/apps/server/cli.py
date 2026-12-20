@@ -178,6 +178,10 @@ def cmd_migrate() -> int:
         print(f"Rezervna kopija pre nadogradnje: {b.path}")
     upgrade(store.engine)
     print(f"Šema servera: {before or 'prazna baza'} → {head_revision()}")
+    from reklamacije.core.services.settings import SettingsService
+
+    if changed := SettingsService(store).apply_changed_rules():
+        print(f"Rokovi su ponovo izračunati po novim pravilima – otvorenih reklamacija: {changed}")
     password = os.environ.get(ENV_APP_PASSWORD)
     if password:
         from sqlalchemy import text

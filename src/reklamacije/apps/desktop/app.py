@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 import wx
+from sqlalchemy.exc import SQLAlchemyError
 
 from reklamacije.apps.desktop import preferences, theme
 from reklamacije.apps.desktop.bootstrap import AppContext, bootstrap, close_logging
@@ -21,6 +22,7 @@ from reklamacije.apps.desktop.main_frame import MainFrame, run_auto_backup_if_du
 from reklamacije.apps.desktop.presenters import BACKUP_LABELS, fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.core.services.auth import MAX_FAILED
+from reklamacije.core.services.settings import SettingsService
 from reklamacije.infrastructure.backups.service import BackupService
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 from reklamacije.infrastructure.database.datastore import CorruptedDatabaseError, DataState, DataStoreError
@@ -106,6 +108,11 @@ def open_data(ctx: AppContext) -> bool:
     except (DataStoreError, MigrationError, KeyStoreError, BackupError) as exc:
         wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
         return False
+    try:
+        if changed := SettingsService(ctx.store).apply_changed_rules():
+            log.info("Rokovi ponovo izračunati po novim pravilima: %s", changed)
+    except SQLAlchemyError:  # oznaka ostaje, pa se pokušava pri sledećem pokretanju; stari rokovi su raniji
+        log.exception("Rokovi nisu ponovo izračunati")
     return True
 
 

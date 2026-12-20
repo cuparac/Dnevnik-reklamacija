@@ -30,6 +30,7 @@ class Rule:
     days: int
     day_type: DayType = DayType.CALENDAR
     # Dan događaja se ne računa; rok počinje narednog dana (pretpostavka N1).
+    # Rok koji ističe u nedelju ili na praznik pomera se na prvi naredni radni dan (N3, ADR-046).
     shift_if_nonworking: bool = False
     requires_legal_review: bool = True
 
@@ -38,9 +39,15 @@ def is_working_day(d: date, holidays: frozenset[date]) -> bool:
     return d.weekday() < 5 and d not in holidays
 
 
-def add_days(start: date, rule: Rule, holidays: Iterable[date] = ()) -> date:
-    """Poslednji dan roka koji počinje dan posle ``start``."""
-    hol = frozenset(holidays)
+def _shift(end: date, rule: Rule, holidays: frozenset[date]) -> date:
+    """Subota se ne pomera dok pravnik ne potvrdi da je neradna – raniji rok je bezbedniji (ADR-046)."""
+    if rule.shift_if_nonworking:
+        while end.weekday() == 6 or end in holidays:
+            end += timedelta(days=1)
+    return end
+
+
+def _last_day(start: date, rule: Rule, hol: frozenset[date]) -> date:
     if rule.day_type is DayType.CALENDAR:
         end = start + timedelta(days=rule.days)
     else:
@@ -49,10 +56,13 @@ def add_days(start: date, rule: Rule, holidays: Iterable[date] = ()) -> date:
             end += timedelta(days=1)
             if is_working_day(end, hol):
                 left -= 1
-    if rule.shift_if_nonworking:
-        while not is_working_day(end, hol):
-            end += timedelta(days=1)
     return end
+
+
+def add_days(start: date, rule: Rule, holidays: Iterable[date] = ()) -> date:
+    """Poslednji dan roka koji počinje dan posle ``start``."""
+    hol = frozenset(holidays)
+    return _shift(_last_day(start, rule, hol), rule, hol)
 
 
 @dataclass(frozen=True)
@@ -96,12 +106,16 @@ def compute(
         if t.consumer_reply_received is not None:
             stall_end = t.consumer_reply_received
         else:
-            # N4: bez izjašnjenja zastoj traje najduže do isteka roka za izjašnjenje.
-            stall_end = min(reply_due, today) if today else reply_due
+            # N4: bez izjašnjenja zastoj traje najduže do isteka roka za izjašnjenje. Dok to pravnik ne
+            # potvrdi, pomeranje tog roka zbog neradnog dana ne produžava zastoj (raniji rok za trgovca).
+            last = _last_day(t.response_delivered, reply_rule, hol)
+            stall_end = min(last, today) if today else last
             notes.append("N4: potrošač se nije izjasnio – zastoj se računa do isteka roka za izjašnjenje")
         stall = max(0, (stall_end - t.response_delivered).days)
 
-    resolution_due = base + timedelta(days=stall)
+    # Pomera se tek konačan rok (posle zastoja), ne i osnovni – inače bi se neradni dan računao dvaput.
+    resolution_due = _shift(_last_day(t.received, resolution_rule, hol) + timedelta(days=stall),
+                            resolution_rule, hol)
     if t.extension_until is not None:
         resolution_due = t.extension_until
         notes.append("Rok produžen uz saglasnost potrošača")

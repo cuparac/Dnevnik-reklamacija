@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 import pytest
+from sqlalchemy import select
 
 from conftest import PASSWORD
 from reklamacije.core.complaints.status import Status
@@ -180,3 +181,21 @@ def test_rows_sorting_and_update_details(world):
                        employee_note="Proveriti kabl", consumer_statement="Kupljeno pre 2 nedelje")
     c = svc.get(world.admin, first.complaint_id)["complaint"]
     assert c.defect_description == "Ne pali se" and c.version == v + 1
+
+
+def test_changed_rules_are_applied_once_to_open_complaints(world):
+    """ADR-046: migracija menja pravila i ostavlja oznaku; program jednom preračuna otvorene reklamacije."""
+    from reklamacije.core.services.settings import RULES_CHANGED_KEY
+    from reklamacije.infrastructure.database.models import AppMeta, ComplaintDeadline, LegalRule
+
+    r = b2c(world)
+    with world.store.session() as s, s.begin():
+        assert s.scalars(select(LegalRule.shift_if_nonworking)).all() == [True] * 5
+        for d in s.scalars(select(ComplaintDeadline).where(ComplaintDeadline.complaint_id == r.complaint_id)):
+            d.due_date = date(2020, 1, 1)
+        s.add(AppMeta(key=RULES_CHANGED_KEY, value="1"))
+    st = world.svc["settings"]
+    assert st.apply_changed_rules() == 1 and st.apply_changed_rules() == 0
+    with world.store.session() as s:
+        due = s.scalars(select(ComplaintDeadline.due_date)).all()
+        assert due and min(due) > date(2020, 1, 1) and all(d.weekday() != 6 for d in due)

@@ -282,7 +282,7 @@ def test_consumer_reply_stall_and_single_extension(world):
                         decision=Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
     svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 12), agreed=True)
     dl = svc.get(world.admin, r.complaint_id)["deadlines"]
-    assert dl["izjasnjenje"].due_date == date(2026, 12, 13)
+    assert dl["izjasnjenje"].due_date == date(2026, 12, 14)
     assert dl["resavanje"].due_date == date(2026, 12, 24)  # 15 dana + 2 dana zastoja
     assert dl["odgovor"].fulfilled_at is not None
     with pytest.raises(ValidationError):

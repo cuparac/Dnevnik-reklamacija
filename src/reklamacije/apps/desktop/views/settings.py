@@ -159,7 +159,7 @@ class SettingsView(wx.Panel):
         s.Add(self.rules, 1, wx.EXPAND | wx.ALL, 12)
         s.Add(theme.muted(p, _("Zakonska pravila se ne menjaju u programu: nova pravila stižu nadogradnjom programa\n"
                                "(vidi dokument ZAKONSKI-ROKOVI.md). „Čeka pravnu proveru“ znači da tumačenje treba da\n"
-                               "potvrdi pravnik.")), 0, wx.LEFT | wx.BOTTOM, 12)
+                               "potvrdi pravnik. Rok koji ističe u nedelju ili na unet praznik pomera se na prvi radni dan.")), 0, wx.LEFT | wx.BOTTOM, 12)
         p.SetSizer(s)
         return p
 

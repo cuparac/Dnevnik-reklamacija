@@ -190,3 +190,36 @@ def test_upgrade_assigns_catalog_only_when_there_is_one_firm(store, app_paths, k
                  "uq_customers_tid", "ix_customers_name", "ix_products_name", "ix_products_code"):
         assert part in ddl
     ds.close()
+
+
+def test_upgrade_moves_sunday_deadlines(store, app_paths, keystore):
+    """ADR-046: postojeća baza 0010 sa otvorenom reklamacijom → posle nadogradnje rok iz nedelje je u ponedeljak."""
+    from datetime import UTC, datetime
+
+    from reklamacije.core.complaints.enums import ConsumerRequest
+    from reklamacije.core.security.permissions import AuthContext, Role
+    from reklamacije.core.services.complaints import B2CInput, ComplaintService, ConsumerData, ItemInput
+    from reklamacije.core.services.org import EntityData, OrgService, StoreData
+    from reklamacije.core.services.settings import SettingsService
+    from reklamacije.core.services.setup import SetupService
+
+    tid, uid = SetupService(store).create_local_installation("Firma", "admin1", "Admin", "Probna-lozinka-2026")
+    ctx = AuthContext(user_id=uid, tenant_id=tid, role=Role.TENANT_ADMIN)
+    org = OrgService(store)
+    shop = org.create_store(ctx, org.create_business_entity(ctx, EntityData(name="Firma")), StoreData(name="P"))
+    migrate._run_upgrade(store.engine, migrate._config(), "0010", downgrade=True)  # noqa: SLF001
+    r = ComplaintService(store).create_b2c(ctx, B2CInput(
+        store_id=shop, consumer=ConsumerData(name="K", phone="060"), items=[ItemInput(name="X")],
+        received_at=datetime(2026, 12, 5, 10, tzinfo=UTC), purchase_date=datetime(2026, 11, 1).date(),
+        proof_of_purchase="R", defect_description="Ne radi", consumer_request=ConsumerRequest.OPRAVKA))
+
+    def due(ds) -> dict[str, str]:
+        return {k: str(d.due_date) for k, d in ComplaintService(ds).get(ctx, r.complaint_id)["deadlines"].items()}
+
+    assert due(store) == {"odgovor": "2026-12-13", "resavanje": "2026-12-20"}
+    store.close()
+    ds = DataStore(app_paths, keystore)
+    ds.open()
+    assert SettingsService(ds).apply_changed_rules() == 1
+    assert due(ds) == {"odgovor": "2026-12-14", "resavanje": "2026-12-21"}
+    ds.close()

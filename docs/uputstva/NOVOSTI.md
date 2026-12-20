@@ -1,5 +1,10 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 6 – 20.12.2026.
+
+- **Rokovi (B2C):** rok koji ističe u nedelju ili na praznik sada se pomera na prvi naredni radni dan. Subota se ne
+  pomera. Rokovi otvorenih reklamacija se posle nadogradnje sami preračunaju.
+
 ## Izmena 5 – 20.12.2026.
 
 - **Nova reklamacija i kada nema interneta:** administrator za svaku prodavnicu određuje jedan računar (Organizacija →

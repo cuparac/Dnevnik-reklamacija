@@ -19,6 +19,9 @@ from reklamacije.infrastructure.database.models import (
 )
 
 
+RULES_CHANGED_KEY = "pravila_rokova_promenjena"  # upisuje migracija 0011 / s0013
+
+
 @dataclass(frozen=True)
 class SettingDef:
     key: str
@@ -117,14 +120,29 @@ class SettingsService(ServiceBase):
             else:
                 row.value = value[:255]
 
-    def _recompute_open(self, s: Session, tid: uuid.UUID | None) -> None:
+    def _recompute_open(self, s: Session, tid: uuid.UUID | None) -> int:
         """Rokovi otvorenih reklamacija firme; ``None`` – svih firmi (praznici na serveru)."""
         today = self.clock().date()
         q = select(Complaint).where(Complaint.status.not_in([f.value for f in FINAL]))
         if tid is not None:
             q = q.where(Complaint.tenant_id == tid)
+        n = 0
         for c in s.scalars(q):
             deadlines.recompute(s, c, today)
+            n += 1
+        return n
+
+    def apply_changed_rules(self) -> int:
+        """Posle nadogradnje koja je promenila zakonska pravila (migracija ostavlja oznaku) preračunava rokove
+        otvorenih reklamacija svih firmi. Poziva se samo tamo gde su podaci izvorni – u lokalnom radu i na serveru,
+        nikad nad kopijom sa servera. Vraća broj preračunatih."""
+        with self.store.session() as s, s.begin():
+            flag = s.get(AppMeta, RULES_CHANGED_KEY)
+            if flag is None:
+                return 0
+            n = self._recompute_open(s, None)
+            s.delete(flag)
+            return n
 
     # ---------------------------------------------------------------- praznici
     def list_holidays(self, year: int | None = None) -> list[Holiday]:

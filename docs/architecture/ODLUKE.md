@@ -827,3 +827,16 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Usput ispravljeno:** unos reklamacije iz prethodne godine posle prvih iz nove godine (godišnji brojač).
 - **Posledice:** lokalna migracija `0010`, server `s0012`; `__revision__` 5. Stariji program na računaru prodavnice radi uz vezu;
   nov program uz stariji server radi kao do sada.
+
+## ADR-046 Rok koji ističe u nedelju ili na praznik – P (20.12.2026, odgovor advokata, odobrio vlasnik)
+
+- **Osnov:** advokat je potvrdio da se računa svaki dan, a da se rok koji ističe u neradni dan pomera na prvi naredni radni
+  dan. ZZP to ne uređuje; isto pravilo je u ZOO čl. 77.
+- **Važi za** zakonska B2C pravila (`legal_rules.shift_if_nonworking`). B2B ugovoreni rokovi i dogovoreno produženje se ne menjaju.
+- **Subota se ne pomera** dok advokat ne potvrdi da je neradna: raniji rok je bezbedniji. Isto važi i za praznik koji nije unet.
+- **Zastoj:** pomera se konačan rok za rešavanje, jednom. Pomeranje roka za izjašnjenje ne produžava zastoj kada se kupac ne
+  javi (N4 čeka odgovor).
+- **Postojeći rokovi:** migracija (lokalna `0011`, server `s0013`) ostavlja oznaku, a program pri pokretanju, odnosno server pri
+  nadogradnji, jednom preračuna otvorene reklamacije (`SettingsService.apply_changed_rules`). Kopije na računarima dobijaju ih
+  sinhronizacijom, pa stariji program prikazuje nove rokove. `__revision__` je 6.
+- Pravila i dalje nose oznaku „čeka pravnu proveru“, jer ostala pitanja (N1, N4–N9) nemaju odgovor.

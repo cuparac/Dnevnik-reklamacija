@@ -529,3 +529,32 @@ def test_older_server_gets_no_firm_for_catalog(live, tmp_path, monkeypatch):
         a.mode.info = info
         a.catalog.create_product(a.ctx, "X", "1", entity_id=entity)
         assert seen.pop() == expected
+
+
+def test_new_deadline_rules_reach_computers(live, server_db, tmp_path):
+    """ADR-046: posle nadogradnje servera preračunati rokovi stižu i na računar koji je već sinhronizovan."""
+    from reklamacije.core.services.settings import SettingsService
+    from reklamacije.infrastructure.database.models import LegalRule
+    from reklamacije.infrastructure.server_db.migrate import upgrade
+
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="Prodavnica Centar", code="P1"))
+    with server_db.system.session() as s, s.begin():  # stanje pre nadogradnje
+        for rule in s.scalars(select(LegalRule)):
+            rule.shift_if_nonworking = False
+        s.execute(text("UPDATE alembic_version_server SET version_num = 's0012'"))
+    r = a.complaints.create_b2c(a.ctx, B2CInput(
+        store_id=store, consumer=ConsumerData(name="K", phone="060"), items=[ItemInput(name="X")],
+        received_at=datetime(2026, 12, 5, 10), purchase_date=datetime(2026, 11, 1).date(), proof_of_purchase="R",
+        defect_description="Ne radi", consumer_request=ConsumerRequest.OPRAVKA))
+    a.mode.sync()
+
+    def due() -> set[str]:
+        return {str(d.due_date) for d in a.mode.local["complaints"].get(a.ctx, r.complaint_id)["deadlines"].values()}
+
+    assert due() == {"2026-12-13", "2026-12-20"}
+    upgrade(server_db.system.engine)  # prava migracija s0013 nad bazom sa reklamacijom
+    assert SettingsService(server_db.system).apply_changed_rules() == 1
+    a.mode.sync()
+    assert due() == {"2026-12-14", "2026-12-21"}

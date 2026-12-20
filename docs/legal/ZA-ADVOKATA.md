@@ -33,8 +33,8 @@ da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
 | # | Pitanje | Pretpostavka u programu sada |
 |---|---|---|
 | A1 (N1) | Da li dan prijema reklamacije ulazi u rok? | Ne ulazi; rok počinje narednog dana |
-| A2 (N2) | Kalendarski ili radni dani? | Kalendarski |
-| A3 (N3) | Ako poslednji dan roka pada u neradni dan ili praznik, da li se rok pomera? | Ne pomera se |
+| A2 (N2) | Kalendarski ili radni dani? | Kalendarski – **odgovoreno 20.12.2026, potvrđeno** |
+| A3 (N3) | Ako poslednji dan roka pada u neradni dan ili praznik, da li se rok pomera? | **Odgovoreno 20.12.2026:** pomera se na prvi naredni radni dan. Ostaje pitanje: da li je **subota** neradni dan? Program je sada ne pomera |
 | A4 (N4) | Ako se potrošač ne izjasni u roku od 3 dana, kada se završava zastoj roka? | Istekom roka od 3 dana |
 | A5 (N5) | Rok za rešavanje teče od „podnošenja“ ili od „prijema“ reklamacije (čl. 63 st. 9 koristi oba izraza)? | Od datuma prijema |
 | A6 (N6) | Važi li rok za odgovor (8 dana) i za reklamaciju rešenu odmah pri prijemu? | Ne važi (st. 12) |

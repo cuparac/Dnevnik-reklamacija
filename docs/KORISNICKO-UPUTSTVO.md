@@ -413,6 +413,8 @@ Dnevnik rada programa (`Logs`) možete poslati podršci – ne sadrži lične po
 
 - Zakonski rokovi se računaju po pravilima iz Zakona o zaštiti potrošača (Podešavanja →
   Zakonska pravila, samo pregled). Pravila označena „čeka pravnu proveru“ treba da potvrdi
-  pravnik pre oslanjanja na njih. Praznike unosi firma (Podešavanja → Praznici).
+  pravnik pre oslanjanja na njih. Praznike unosi firma (Podešavanja → Praznici), a u
+  radu sa serverom vlasnik platforme. B2C rok koji ističe u nedelju ili na unet praznik pomera se na prvi naredni
+  radni dan; subota se ne pomera.
 - Program tehnički štiti podatke (šifrovanje, prava pristupa, evidencija aktivnosti), ali
   usklađenost sa Zakonom o zaštiti podataka o ličnosti zavisi i od pravila rada u firmi.

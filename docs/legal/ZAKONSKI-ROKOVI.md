@@ -68,14 +68,16 @@ poslednji dan u neradni dan). Aplikacija zato koristi podesiva pravila i, dok pr
 | # | Pitanje | Privremena pretpostavka u aplikaciji |
 |---|---|---|
 | N1 | Da li dan prijema ulazi u rok? | Ne ulazi; rok počinje narednog dana (opšte pravilo obligacionog prava, nije provereno u izvoru) |
-| N2 | Kalendarski ili radni dani? | Kalendarski (zakon kaže „dana“) |
-| N3 | Ako poslednji dan pada u neradni dan/praznik – pomera li se? | **Ne pomera se** (raniji rok). Podešavanje postoji po pravilu |
+| N2 | Kalendarski ili radni dani? | Kalendarski. **Potvrdio advokat 20.12.2026** |
+| N3 | Ako poslednji dan pada u neradni dan/praznik – pomera li se? | **Pomera se na prvi naredni radni dan – advokat, 20.12.2026** (ADR-046; ZOO čl. 77). Nedelja i uneti praznici; da li je subota neradna nije odgovoreno, pa se ne pomera (raniji rok) |
 | N4 | Ako se potrošač ne izjasni u roku od 3 dana – kada se završava zastoj? | Zastoj se završava istekom roka od 3 dana |
 | N5 | Da li rok za rešavanje počinje od „podnošenja“ ili „prijema“ (različiti izrazi u st. 9) | Isti dan – datum prijema reklamacije |
 | N6 | Da li rok za odgovor (8 dana) teče i za reklamacije rešene na licu mesta | Ne (st. 12) – opcija „rešeno pri prijemu“ |
 | N7 | Datum početka primene: 01.08. ili 02.08.2026 | 02.08.2026 (Paragraf); razlika utiče samo na reklamacije primljene 01.08.2026 |
 | N8 | Gume i akumulatori – tehnička roba (30 dana) ili ostala roba (15)? | **Ostala roba, 15 dana.** Guma nije „uređaj“ kome je za rad neophodno napajanje ili motor (čl. 5. tač. 41). Akumulator zakon pominje samo kao sredstvo napajanja drugih uređaja – nije izričito, uzet kraći rok. Zvanično mišljenje nije nađeno (pretraga 19.12.2026). Podela guma na putničke, poluteretne i teretne (klase C1, C2, C3) je tehnička i ne utiče na rok; isto važi za traktorske, viljuškarske, moto, gume za bicikl i unutrašnje gume |
 | N9 | Koje su vrste robe po delatnosti (ADR-041) tehnička roba? | 30 dana samo za uređaje kojima je za rad neophodna struja, baterija ili motor (čl. 5. tač. 41). Auto-delovi, rasveta, satovi, dušeci, pribor za računare i medicinska pomagala: **15 dana** (nejasno, uzet kraći rok) |
+
+Advokat je 20.12.2026. odgovorio samo na N2 i N3; ostalo čeka odgovor.
 
 Sve pretpostavke su upisane u pravila (`legal_rules.requires_legal_review = 1`) i vidljive su u
 aplikaciji dok ih administrator, posle pravne provere, ne potvrdi ili izmeni.
@@ -90,7 +92,7 @@ dane potreban je kalendar praznika – **tabela praznika postoji, ali nije popun
 * Usvojeni tekst upoređen je član po član sa tekstom 35/2026 na paragraf.rs: suštinskih razlika nema. PIS i dalje nije
   upoređen. Podzakonski akti se donose u roku od godinu dana (čl. 216); do tada važe raniji ako nisu suprotni (čl. 217).
 * Zakon o obligacionim odnosima, čl. 77: rok u danima počinje prvog dana posle događaja (potvrđuje N1), a ako poslednji
-  dan pada u neradni dan, ističe sledećeg radnog (N3: program ga ne pomera, pa računa raniji rok).
+  dan pada u neradni dan, ističe sledećeg radnog (N3: od 20.12.2026. tako računa i program, ADR-046).
 * Nije u programu (predlozi, nisu odobreni): podsetnik za povraćaj novca u roku od 3 dana posle raskida (čl. 57),
   saglasnost za ponovnu opravku (čl. 56), upozorenja na 2 godine i godinu dana od isporuke i polovnu robu (čl. 59),
   „pogrešno obračunata cena“ kao poseban razlog (čl. 63), a za B2B rokovi za prijavu nedostatka (ZOO čl. 481–482).
