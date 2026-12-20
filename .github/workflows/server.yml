@@ -50,8 +50,16 @@ jobs:
           sudo docker compose up -d --build && cekaj
           # ADR-037: prava provera GitHub izdanja iz kontejnera (HTTPS, sertifikati slike); bez novijeg
           # izdanja nadogradnja ne menja ništa, server i dalje radi
-          sudo ./nadogradi.sh --proveri
-          sudo ./nadogradi.sh --da
+          # GitHub ograničava broj upita bez prijave po adresi, a runner-i dele adrese: odbijen upit (403/429)
+          # nije greška paketa – samo upozorenje; svaka druga greška obara proveru
+          izdanja() {
+            if o=$(sudo ./nadogradi.sh "$1" 2>&1); then echo "$o"; return 0; fi
+            echo "$o"
+            echo "$o" | grep -Eq 'greškom \((403|429)\)' || return 1
+            echo "::warning::GitHub je odbio upit o izdanjima – nadogradi.sh $1 nije proveren u ovom pokretanju"
+          }
+          izdanja --proveri
+          izdanja --da
           sudo ./nadogradi.sh --stanje
           cekaj
           sudo docker compose ps
