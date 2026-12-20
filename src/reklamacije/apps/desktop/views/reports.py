@@ -12,6 +12,7 @@ from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
 from reklamacije.apps.desktop.presenters import PERIOD_PRESETS, fmt_date, parse_date, period_preset
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, run_action, show_info
+from reklamacije.core.complaints.enums import Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.reports.model import KIND_DATE, KIND_DEC, KIND_INT, KIND_PCT, Report, cell_text
 from reklamacije.core.services.reports import ReportFilter
@@ -64,6 +65,9 @@ class ReportsView(wx.Panel):
         self.xlsx_btn = button(self, _("Sačuvaj kao Excel…"), lambda _e: self.excel())
         out.Add(self.pdf_btn, 0, wx.RIGHT, 6)
         out.Add(self.xlsx_btn, 0)
+        self.notice_btn = button(self, _("Obaveštenje za prodavnicu…"), lambda _e: self.store_notice())
+        self.notice_btn.SetToolTip(_("Obaveštenje o prijemu reklamacija koje se ističe u prodavnici"))
+        out.Add(self.notice_btn, 0, wx.LEFT, 24)
         s.Add(out, 0, wx.ALL, 18)
         self.SetSizer(s)
 
@@ -84,7 +88,9 @@ class ReportsView(wx.Panel):
         self.kind.Set([_(v) for v in kinds.values()])
         self.kind.SetSelection(self.kind_keys.index(current) if current in self.kind_keys else 0)
         self.scope.SetLabel(_("Pravno lice, B2B/B2C i prodavnica biraju se u gornjoj traci."))
+        self.notice_btn.Show(sel.module is Module.B2C)
         self._clear()
+        self.Layout()
 
     def _apply_preset(self) -> None:
         rng = period_preset(self.preset_keys[self.preset.GetSelection()], self.state.clock().astimezone().date())
@@ -178,6 +184,22 @@ class ReportsView(wx.Panel):
         dlg = PdfPreviewDialog(self, data, _(rep.title), rep.filename + ".pdf",
                                on_issue=lambda: st.reports.record_export(st.user, rep, f, "pdf"),
                                note=_("Štampa i čuvanje PDF-a beleže se u dnevniku aktivnosti (audit)."))
+        dlg.ShowModal()
+        dlg.Destroy()
+
+    def store_notice(self) -> None:
+        st = self.state
+
+        def build() -> tuple[bytes, str]:
+            if st.selection.store_id is None:
+                raise ValidationError(_("U gornjoj traci izaberite prodavnicu za koju pravite obaveštenje."))
+            doc = st.documents.store_notice(st.user, st.selection.store_id)
+            return st.documents.render(doc), doc.filename
+
+        result = run_action(self, build)
+        if result is None:
+            return
+        dlg = PdfPreviewDialog(self, result[0], _("Obaveštenje za prodavnicu"), result[1])
         dlg.ShowModal()
         dlg.Destroy()
 

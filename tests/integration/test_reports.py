@@ -34,7 +34,7 @@ def data(world):
     c = b2c(world)
     b2c(world, received=datetime(2025, 3, 10, 10, 0))  # prethodna godina
     cs.record_response(world.admin, a.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
-                       decision=Decision.PRIHVACENA)
+                       decision=Decision.PRIHVACENA, proposed_resolution="Zamena do 11.12.2026.")
     cs.record_response(world.admin, b.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
                        decision=Decision.ODBIJENA, decision_reason="Oštećenje.")
     cs.resolve(world.admin, a.complaint_id, resolved_on=date(2026, 12, 11), method="Zamena")
@@ -90,6 +90,24 @@ def test_overdue_and_register(world):
     assert len(reg.rows) == 3 and reg.landscape  # i stornirana je u evidenciji
     assert any("Prihvaćena" in r for r in reg.rows)
     assert "Prodavnica" in [c.title for c in reg.columns]  # sve prodavnice → kolona prodavnice
+
+
+def test_register_has_fields_required_by_law(world):
+    """Čl. 63 st. 8: opis nedostatka, datum dostavljanja odluke, ugovoreni rok i podaci o produženju."""
+    cs, rs = world.svc["complaints"], world.svc["reports"]
+    r = b2c(world, defect_description="Ne usisava. " * 60)
+    cs.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 8), delivered_on=date(2026, 12, 10),
+                       decision=Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
+    cs.extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 1, 10), reason="čeka se deo",
+                       consent_on=date(2026, 12, 14))
+    rep = rs.build(world.admin, "evidencija", flt(world, store_id=world.store_a))
+    row = dict(zip([c.title for c in rep.columns], rep.rows[0], strict=True))
+    assert str(row["Opis nedostatka"]).startswith("Ne usisava.") and len(str(row["Opis nedostatka"])) > 600
+    assert row["Odgovor primljen"] == date(2026, 12, 10) and row["Predlog i rok"] == "Opravka do 20.12.2026."
+    assert row["Produženje roka"] == "do 10.01.2027, saglasnost 14.12.2026: čeka se deo"
+    doc = rs.document(world.admin, rep, flt(world))
+    assert "…" in repr(doc.blocks)  # u PDF-u je skraćeno, pa red staje na stranu
+    assert len(pdfium.PdfDocument(DocumentService.render(doc))) == 1
 
 
 def test_permissions_validation_and_audit(world):

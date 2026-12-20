@@ -112,6 +112,14 @@ def _group_values(rows: list[_Row]) -> tuple[Cell, ...]:
             _avg(r.days for r in rows))
 
 
+def _extension(c: Complaint) -> str:
+    """Podaci o produženju koje evidencija mora da sadrži (čl. 63): novi rok, saglasnost i razlog."""
+    if c.extension_until is None:
+        return ""
+    consent = f", saglasnost {c.extension_consent_at:%d.%m.%Y}" if c.extension_consent_at else ""
+    return f"do {c.extension_until:%d.%m.%Y}{consent}: {c.extension_reason.strip()}".rstrip(": ")
+
+
 class ReportService(ServiceBase):
     def __init__(self, store: Store, clock: Clock = utc_clock) -> None:
         super().__init__(store, clock)
@@ -347,30 +355,35 @@ class ReportService(ServiceBase):
         cols = [Column("Broj", width=0.7), Column("Primljena", KIND_DATE, 1.0)]
         if all_stores:
             cols.append(Column("Prodavnica", width=1.2))
-        cols += [Column("Podnosilac" if b2c else "Partner", width=1.4), Column("Roba", width=1.5)]
+        cols += [Column("Podnosilac" if b2c else "Partner", width=1.4), Column("Roba", width=1.5),
+                 Column("Opis nedostatka", width=1.6)]
         if b2c:
             cols += [Column("Zahtev", width=1.0), Column("Potvrda", KIND_DATE, 1.0)]
-        cols += [Column("Odluka", width=1.0), Column("Odgovor", KIND_DATE, 1.0), Column("Dostava", width=0.9)]
+        cols += [Column("Odluka", width=1.0), Column("Predlog i rok", width=1.4),
+                 Column("Odgovor poslat", KIND_DATE, 1.0), Column("Odgovor primljen", KIND_DATE, 1.0),
+                 Column("Dostava", width=0.9)]
         if b2c:
-            cols += [Column("Izjašnjenje", width=0.95), Column("Produženo do", KIND_DATE, 1.0)]
+            cols.append(Column("Izjašnjenje", width=0.95))
+        cols.append(Column("Produženje roka", width=1.3))
         cols += [Column("Rešena", KIND_DATE, 1.0), Column("Način rešavanja", width=1.5), Column("Status", width=1.0)]
         rows = []
         for c in cs:
             row: list[Cell] = [Raw(c.number_display), c.received_at.date()]
             if all_stores:
                 row.append(str((c.store_snapshot or {}).get("name", "")))
-            row += [str((c.customer_snapshot or {}).get("name", "")), ", ".join(items[c.id])]
+            row += [str((c.customer_snapshot or {}).get("name", "")), ", ".join(items[c.id]), c.defect_description.strip()]
             if b2c:
                 rcpt = c.receipt_confirmation_at
                 row += [label(REQUEST_LABELS, ConsumerRequest, c.consumer_request),
                         rcpt.date() if rcpt else None]
-            row += [_decision_short(c.decision), c.response_sent_at,
+            row += [_decision_short(c.decision), c.proposed_resolution.strip(), c.response_sent_at,
+                    c.response_delivered_at,
                     label(DELIVERY_LABELS, DeliveryMethod, c.response_delivery_method)]
             if b2c:
                 reply = ("" if c.consumer_reply_received_at is None else
                          f"{'saglasan' if c.consumer_agreed else 'nije saglasan'} {c.consumer_reply_received_at:%d.%m.%Y}")
-                row += [reply, c.extension_until]
-            row += [c.resolved_at, c.resolution_method, LABELS.get(Status(c.status), c.status)]
+                row.append(reply)
+            row += [_extension(c), c.resolved_at, c.resolution_method, LABELS.get(Status(c.status), c.status)]
             rows.append(tuple(row))
         note = ("Evidencija primljenih reklamacija (čl. 63 Zakona o zaštiti potrošača) za izabrani period."
                 if b2c else "Evidencija primljenih reklamacija poslovnih partnera za izabrani period.")

@@ -51,12 +51,14 @@ da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
 | # | Pitanje |
 |---|---|
 | B1 | Da li **potvrda o prijemu** (uzorak 1) sadrži sve što čl. 63 traži? Da li je obaveštenje o rokovima na njoj pravilno napisano? |
-| B2 | **Odgovor kada se reklamacija odbija** (uzorak 3) **ne sadrži** obaveštenje o vansudskom rešavanju potrošačkih sporova i o nadležnim telima. Molim tačan tekst koji treba da stoji (naziv tela, adresa, veb-stranica). Program ću dopuniti po vašem tekstu. |
+| B2 | **Odgovor kada se reklamacija odbija** (uzorak 3; uzorak je raniji, bez ovog teksta) od 20.12.2026. sadrži obaveštenje o vansudskom rešavanju (čl. 63 st. 13): „Ako niste saglasni sa ovom odlukom, spor možete rešiti vansudskim putem, pred telom za vansudsko rešavanje potrošačkih sporova. Trgovac je po zakonu obavezan da učestvuje u tom postupku. Predlog se podnosi nekom od nadležnih tela sa liste koju objavljuje ministarstvo nadležno za zaštitu potrošača.“ i adresu liste vansudsko.mtt.gov.rs/adrbodies. Isti tekst stoji i kada je reklamacija delimično prihvaćena. Da li je to dovoljno ili tela treba navesti poimence? |
 | B3 | Odgovor o odbijanju traži od potrošača izjašnjenje u roku od 3 dana i navodi zastoj roka. Da li to važi i kada trgovac ništa ne predlaže (reklamacija odbijena), ili se izjašnjenje odnosi samo na predlog? |
 | B4 | Da li su **odgovor sa prihvatanjem** (uzorak 4), **obaveštenje o produženju roka** (uzorak 5) i **zahtev za dodatnu dokumentaciju** (uzorak 2) u skladu sa zakonom? Da li nešto nedostaje? |
 | B5 | Da li je dovoljno da se potvrda i odgovor pošalju kupcu kao PDF mejlom („elektronskim putem“, trajni nosač podataka)? Ova mogućnost se planira. |
 | B6 | Da li na potvrdi o prijemu treba da stoji i obaveštenje o obradi podataka o ličnosti kupca (veza sa L5)? |
 | B7 | Za B2B reklamacije dokumenti namerno ne navode Zakon o zaštiti potrošača, već ugovorene rokove. Da li je to ispravno? |
+| B8 | **Obaveštenje za prodavnicu** (novo, 20.12.2026; čl. 63 st. 4 i čl. 173 st. 3): mesto i način prijema, rokovi, obaveza učešća u vansudskom rešavanju. Da li sadrži sve što mora da bude istaknuto u prodavnici i na sajtu? |
+| B9 | Odgovor sada kaže: „Dužni ste da se o ovom odgovoru izjasnite najkasnije u roku od 3 dana od dana kada ste ga primili“, uz posledicu i zastoj roka (čl. 63 st. 10). Da li je formulacija dobra i kada je reklamacija odbijena (veza sa B3)? |
 
 ## C. Podaci o ličnosti (prilog 2)
 

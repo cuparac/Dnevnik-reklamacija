@@ -1,5 +1,16 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 4 – 20.12.2026.
+
+- **Odgovor kupcu (B2C):** program traži odluku, a kada se reklamacija prihvata i predlog: kako će biti rešena i do
+  kada. Na odgovoru sada piše šta je kupac tražio i da je dužan da se izjasni.
+- **Odbijena i delimično prihvaćena reklamacija:** na odgovoru piše da kupac spor može da reši vansudskim putem i gde
+  je lista nadležnih tela.
+- **Obaveštenje za prodavnicu…** (Izveštaji): štampa se i ističe u prodavnici. Piše gde i kako se primaju reklamacije,
+  koji su rokovi i da firma mora da učestvuje u vansudskom rešavanju sporova.
+- **Evidencija reklamacija** sada sadrži i opis nedostatka, predlog i rok, datum kada je kupac primio odgovor i
+  podatke o produženju roka sa saglasnošću kupca.
+
 ## Izmena 3 – 19.12.2026.
 
 - **Meni Pomoć:** uputstvo za vaše radno mesto otvara se u programu i može da se odštampa. Na istom

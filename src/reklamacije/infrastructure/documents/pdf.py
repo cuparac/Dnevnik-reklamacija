@@ -167,9 +167,11 @@ def _fields(block: Fields, st: dict[str, ParagraphStyle], width: float) -> Flowa
 
 
 CELL_PAD = 12.5  # levi + desni razmak ćelije (ReportLab podrazumevano po 6 pt) + zaokruživanje
+CELL_PAD_S = 5.0  # široke tabele: po 2,25 pt sa svake strane
 
 
-def _column_widths(block: Table, width: float, cell: ParagraphStyle, head: ParagraphStyle) -> list[float]:
+def _column_widths(block: Table, width: float, cell: ParagraphStyle, head: ParagraphStyle,
+                   pad: float = CELL_PAD) -> list[float]:
     """Relativne širine, ali nijedna reč (datum, broj, „Prihvaćena“) ne sme da se prelomi."""
     rel = block.widths or tuple(1.0 for _ in block.columns)
     widths = [width * r / sum(rel) for r in rel]
@@ -179,7 +181,7 @@ def _column_widths(block: Table, width: float, cell: ParagraphStyle, head: Parag
         for row in (*block.rows, *([block.totals] if block.totals else [])):
             words += [(w, cell) for w in str(row[i]).split()]
         need.append(max((pdfmetrics.stringWidth(w, stl.fontName, stl.fontSize) for w, stl in words), default=0)
-                    + CELL_PAD)
+                    + pad)
     if sum(need) >= width:  # ne može sve da stane – zadržava srazmerne širine
         return widths
     for _ in range(len(widths)):
@@ -201,7 +203,7 @@ def _column_widths(block: Table, width: float, cell: ParagraphStyle, head: Parag
 def _table(block: Table, st: dict[str, ParagraphStyle], width: float, accent: colors.Color = NAVY) -> Flowable:
     sfx = "_s" if len(block.columns) > 9 else ""  # široke tabele (evidencija) – sitniji font
     cell, cell_r, head, bold = st["cell" + sfx], st["cell_r" if not sfx else "cell_s_r"], st["head" + sfx], st["bold" + sfx]
-    widths = _column_widths(block, width, cell, head)
+    widths = _column_widths(block, width, cell, head, CELL_PAD_S if sfx else CELL_PAD)
     data = [[_p(c, head) for c in block.columns]]
     for row in block.rows:
         data.append([_p(v, cell_r if i in block.right else cell) for i, v in enumerate(row)])
@@ -213,6 +215,8 @@ def _table(block: Table, st: dict[str, ParagraphStyle], width: float, accent: co
     style = [("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]
+    if sfx:
+        style += [("LEFTPADDING", (0, 0), (-1, -1), 2.25), ("RIGHTPADDING", (0, 0), (-1, -1), 2.25)]
     for i in range(2, len(data), 2):
         style.append(("BACKGROUND", (0, i), (-1, i), ZEBRA))
     if block.totals:

@@ -14,16 +14,21 @@ from datetime import UTC, date
 
 from sqlalchemy import select
 
+from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.complaints.status import FINAL, LABELS, Status
+from reklamacije.core.deadlines.calculator import DeadlineKind
 from reklamacije.core.documents.model import Document, in_script
 from reklamacije.core.documents.style import DocumentStyle, stored_style
-from reklamacije.core.documents.templates import BUILDERS, KINDS, DocInput, RuleInfo, build, style_preview
+from reklamacije.core.documents.templates import BUILDERS, KINDS, DocInput, RuleInfo, build, store_notice, style_preview
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
-from reklamacije.core.services.complaints import SNAP_ENTITY, AttachmentInput, ComplaintService
+from reklamacije.core.services.complaints import SNAP_ENTITY, SNAP_STORE, AttachmentInput, ComplaintService
 from reklamacije.infrastructure.database.models import BusinessEntity, LegalRule, User
+from reklamacije.infrastructure.database.models import Store as StoreRow
+
+from reklamacije.core.services.deadlines import find_rule
 
 
 def rule_basis(r: LegalRule) -> RuleInfo:
@@ -81,6 +86,28 @@ class DocumentService(ServiceBase):
             logo_ref, script = e.logo_ref, e.document_script
         logo = self.blobs.get(uuid.UUID(logo_ref)) if logo_ref else None
         return in_script(style_preview(style, snap, logo, self._today()), script)
+
+    def store_notice(self, ctx: AuthContext, store_id: uuid.UUID) -> Document:
+        """Obaveštenje o reklamacijama za isticanje u prodavnici, sa rokovima koji važe danas."""
+        today = self._today()
+        with self.store.session() as s:
+            st = s.get(StoreRow, store_id)
+            if st is None or st.tenant_id != ctx.tenant_id or st.deleted_at is not None:
+                raise ValidationError("Prodavnica nije pronađena.")
+            ctx.require(Action.VIEW, business_entity_id=st.business_entity_id, store_id=st.id, module="B2C")
+            e = s.get(BusinessEntity, st.business_entity_id)
+            assert e is not None
+            snap, style = {k: getattr(e, k) for k in SNAP_ENTITY}, stored_style(e.document_style)
+            shop = {k: getattr(st, k) for k in SNAP_STORE}
+            logo_ref, script = e.logo_ref, e.document_script
+            rules = {name: rule_basis(r) for name, kind, category in (
+                ("odgovor", DeadlineKind.ODGOVOR, GoodsCategory.OSTALO),
+                ("resavanje", DeadlineKind.RESAVANJE, GoodsCategory.OSTALO),
+                ("resavanje_duze", DeadlineKind.RESAVANJE, GoodsCategory.TEHNICKA_ROBA))
+                if (found := find_rule(s, kind, "B2C", category, today))
+                and (r := s.scalar(select(LegalRule).where(LegalRule.code == found.code)))}
+        logo = self.blobs.get(uuid.UUID(logo_ref)) if logo_ref else None
+        return in_script(store_notice(snap, shop, rules, style, logo, today), script)
 
     @staticmethod
     def render(doc: Document) -> bytes:

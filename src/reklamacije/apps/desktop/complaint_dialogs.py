@@ -33,6 +33,7 @@ from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import (
     MAX_ATTACHMENT, AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput, SaveResult,
+    required_response,
 )
 from reklamacije.infrastructure.database.models import Complaint
 
@@ -520,14 +521,18 @@ class ResponseDialog(FormDialog):
         f.choice("delivery", _("Način dostavljanja"), [(None, _("— izaberite —"))] + list(DELIVERY_LABELS.items()),
                  DeliveryMethod(c.response_delivery_method) if c.response_delivery_method else None)
         f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=320)
-        f.text("proposal", _("Predlog rešavanja"), c.proposed_resolution, multiline=True, width=320)
-        self.finish(note=_("Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
+        f.text("proposal", _("Predlog: kako i do kada"), c.proposed_resolution, multiline=True, width=320)
+        self.finish(note=_("Ako se reklamacija prihvata, upišite kako će biti rešena i do kada. Ako se ne prihvata\n"
+                           "ili se prihvata delimično, upišite obrazloženje.\n"
+                           "Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
                            "miruje (čl. 63 ZZP)."))
 
     def submit(self) -> bool:
         f = self.form
         sent = parse_date(f.get("sent"), _("Datum slanja"))
         assert sent is not None
+        # i ovde, jer stariji server ovo još ne proverava
+        required_response(self.c.module, f.value("decision"), f.get("reason"), f.get("proposal"))
         self.state.complaints.record_response(
             self.state.user, self.c.id, sent_on=sent,
             delivered_on=parse_date(f.get("delivered"), _("Datum prijema odgovora"), required=False),

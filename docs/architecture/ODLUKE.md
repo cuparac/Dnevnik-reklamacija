@@ -785,3 +785,15 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   `__revision__` na vrh se upisuje odeljak „Izmena N – datum“, jezikom korisnika; test to proverava.
 - **Posledice:** sve radi bez interneta i servera; server i baza se ne menjaju. Paket je veći za oko 3,5 MB (slike).
   `__revision__` je 3.
+
+## ADR-044 Dopune po čl. 63 i 173 ZZP: evidencija, odgovor, obaveštenje za prodavnicu – P (20.12.2026, odobrio vlasnik)
+
+- **Evidencija reklamacija** dobija opis nedostatka, predlog i rok, datum prijema odgovora i produženje sa saglasnošću i
+  razlogom. U PDF-u se tekst u ćeliji skraćuje na 200 znakova (red mora da stane na stranu); Excel sadrži ceo tekst.
+- **Odgovor (B2C):** servis traži odluku, a uz prihvatanje i predlog (`complaints.required_response`). Isto proverava i
+  prozor, jer stariji server to ne radi. Stariji program uz nov server dobija poruku šta nedostaje.
+- **Vansudsko rešavanje:** tekst i adresa zvanične liste tela (`templates.ADR_LIST_URL`) na odgovoru kada je reklamacija
+  odbijena ili delimično prihvaćena. Imena tela se ne upisuju, jer se lista menja. Tekst čeka potvrdu advokata (B2).
+- **Obaveštenje za prodavnicu** (`documents.store_notice`, dugme u Izveštajima): podaci prodavnice i rokovi iz
+  `legal_rules`; čita lokalnu kopiju i ne čuva se uz reklamaciju.
+- **Posledice:** baza se ne menja; `__revision__` je 4.

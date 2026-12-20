@@ -38,6 +38,13 @@ KINDS: dict[str, str] = {
 }
 
 
+# Zvanična lista tela (čl. 172 ZZP 35/2026), vodi je ministarstvo; provereno 20.12.2026.
+ADR_LIST_URL = "https://vansudsko.mtt.gov.rs/adrbodies"
+
+
+NOTICE_FONT = 12.5  # obaveštenje se čita sa zida
+
+
 @dataclass(frozen=True)
 class RuleInfo:
     days: int
@@ -171,6 +178,10 @@ def _base(inp: DocInput, kind: str, recipient: bool = True) -> dict[str, Any]:
     }
 
 
+def _request(c: Any) -> str:
+    return _join(label(REQUEST_LABELS, ConsumerRequest, c.consumer_request), c.consumer_request_note, sep=" – ")
+
+
 def _received_fields(c: Any) -> list[tuple[str, str]]:
     return [("Broj reklamacije", _number(c)), ("Datum i vreme prijema", _dt(c.received_at)),
             ("Način prijema", label(RECEIPT_LABELS, ReceiptMethod, c.receipt_method))]
@@ -181,10 +192,9 @@ def receipt_confirmation(inp: DocInput) -> Document:
     c = inp.complaint
     rows = _received_fields(c)
     if c.module == "B2C":
-        req = _join(label(REQUEST_LABELS, ConsumerRequest, c.consumer_request), c.consumer_request_note, sep=" – ")
         rows += [("Dokaz o kupovini", c.proof_of_purchase), ("Datum kupovine", _d(c.purchase_date)),
                  ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, legal_category(c.goods_category))),
-                 ("Zahtev potrošača", req)]
+                 ("Zahtev potrošača", _request(c))]
     else:
         rows += [("Broj fakture", Raw(c.invoice_number or "")), ("Broj otpremnice", Raw(c.delivery_note_number or "")),
                  ("Datum isporuke", _d(c.delivery_date))]
@@ -224,7 +234,9 @@ def response(inp: DocInput) -> Document:
     c = inp.complaint
     if not c.decision:
         raise ValidationError("Za odgovor prvo evidentirajte odluku (dugme „Odgovor…“ u reklamaciji).")
-    rows = _received_fields(c) + [
+    b2c = c.module == "B2C"
+    rows = [  # broj i datum prijema su u uvodnoj rečenici
+        ("Vaš zahtev", _request(c) if b2c else ""),
         ("Odluka", label(DECISION_LABELS, Decision, c.decision)),
         ("Način dostavljanja", label(DELIVERY_LABELS, DeliveryMethod, c.response_delivery_method)),
     ]
@@ -236,15 +248,24 @@ def response(inp: DocInput) -> Document:
         blocks += [Heading("Obrazloženje"), Paragraph(c.decision_reason)]
     if c.proposed_resolution.strip():
         blocks += [Heading("Predlog rešavanja reklamacije"), Paragraph(c.proposed_resolution)]
-    if c.module == "B2C" and inp.reply_rule:
+    if b2c and c.decision in (Decision.ODBIJENA.value, Decision.DELIMICNO.value):
+        blocks += [Heading("Vansudsko rešavanje spora"), Paragraph(
+            "Ako niste saglasni sa ovom odlukom, spor možete rešiti vansudskim putem, pred telom za vansudsko "
+            "rešavanje potrošačkih sporova. Trgovac je po zakonu obavezan da učestvuje u tom postupku. Predlog se "
+            "podnosi nekom od nadležnih tela sa liste koju objavljuje ministarstvo nadležno za zaštitu potrošača."),
+            Fields((("Lista nadležnih tela", Raw(ADR_LIST_URL)),))]
+    if b2c and inp.reply_rule:
+        what = "ovim odgovorom" if c.decision == Decision.ODBIJENA.value else "predlogom"
+        blocks.append(Heading("Vaša obaveza da se izjasnite"))
         blocks.append(Paragraph(
-            f"Molimo vas da se o predlogu izjasnite najkasnije u roku od {inp.reply_rule.days} dana od dana "
-            "prijema ovog odgovora. Ako se ne izjasnite u tom roku, smatraće se da niste saglasni sa predlogom. "
-            "Rok za rešavanje reklamacije miruje od dana prijema ovog odgovora do dana prijema vašeg izjašnjenja."))
+            f"Dužni ste da se o ovom odgovoru izjasnite najkasnije u roku od {inp.reply_rule.days} dana od dana kada "
+            f"ste ga primili. Ako se ne izjasnite u tom roku, smatraće se da niste saglasni sa {what}. "
+            "Rok za rešavanje reklamacije zastaje kada primite ovaj odgovor i nastavlja da teče kada primimo vaše "
+            "izjašnjenje."))
         blocks.append(Paragraph(f"Osnov: {inp.reply_rule.basis}."))
         blocks.append(Heading("Izjašnjenje potrošača"))
         box = "[\u00a0\u00a0\u00a0\u00a0]"  # ReportLab sažima obične razmake
-        blocks.append(Paragraph(f"{box} Saglasan/na sam sa predlogom" + "\u00a0" * 12 + f"{box} Nisam saglasan/na sa predlogom"))
+        blocks.append(Paragraph(f"{box} Saglasan/na sam sa {what}" + "\u00a0" * 12 + f"{box} Nisam saglasan/na sa {what}"))
         blocks.append(Signatures(("Za trgovca", "Potrošač (datum i potpis)")))
     else:
         blocks.append(Signatures(("Za trgovca", "Primio")))
@@ -302,7 +323,7 @@ def internal_sheet(inp: DocInput) -> Document:
     rows = _received_fields(c) + [
         ("Modul", c.module), ("Status", STATUS_LABELS.get(Status(c.status), str(c.status))),
         ("Vrsta robe", label(CATEGORY_LABELS, GoodsCategory, legal_category(c.goods_category))),
-        ("Zahtev potrošača", _join(label(REQUEST_LABELS, ConsumerRequest, c.consumer_request), c.consumer_request_note, sep=" – ")),
+        ("Zahtev potrošača", _request(c)),
         ("Dokaz o kupovini", c.proof_of_purchase), ("Datum kupovine", _d(c.purchase_date)),
         ("Broj fakture", Raw(c.invoice_number or "")), ("Broj otpremnice", Raw(c.delivery_note_number or "")),
         ("Potvrda o prijemu izdata", _dt(c.receipt_confirmation_at)),
@@ -331,6 +352,49 @@ def internal_sheet(inp: DocInput) -> Document:
     base = _base(inp, "interni", recipient=False)
     base["footer"] = _join("Interni dokument – nije za potrošača", inp.style.footer_text, sep=" · ")
     return Document(**base, blocks=tuple(blocks))
+
+
+def store_notice(entity: dict[str, Any], store: dict[str, Any], rules: dict[str, RuleInfo],
+                 style: DocumentStyle, logo: bytes | None, today: date) -> Document:
+    """Obaveštenje koje se ističe na prodajnom mestu (čl. 63 st. 4 i čl. 173 st. 3 ZZP 35/2026).
+
+    ``rules``: rok → pravilo (``odgovor``, ``resavanje``, ``resavanje_duze``); bez pravila se rok ne navodi.
+    """
+    name = store["name"]
+    place = _place(store)
+    phone = store.get("phone") or entity.get("phone") or ""
+    email = store.get("email") or entity.get("email") or ""
+    blocks: list[Any] = [
+        Heading("Gde se primaju reklamacije"),
+        Fields((("Prodavnica", name), ("Adresa", place), ("Telefon", Raw(phone)), ("E-mail", Raw(email)))),
+        Paragraph("Reklamacije prima ovlašćeno lice tokom celog radnog vremena."),
+        Heading("Kako se izjavljuje reklamacija"),
+        Paragraph("Usmeno u prodavnici, telefonom, pisanim putem, elektronskim putem ili na trajnom nosaču podataka, "
+                  "uz račun na uvid ili drugi dokaz o kupovini (kopija računa, slip i slično)."),
+        Paragraph("Reklamacija se prima i bez originalne ambalaže. Utvrđivanje nesaobraznosti se ne "
+                  "naplaćuje."),
+    ]
+    text = "O prijemu reklamacije izdajemo potvrdu sa brojem pod kojim je zavedena."
+    resp, reso, longer = (rules.get(k) for k in ("odgovor", "resavanje", "resavanje_duze"))
+    if resp:
+        text += f" Na reklamaciju odgovaramo najkasnije u roku od {resp.days} dana od dana prijema."
+    if reso:
+        text += f" Rok za rešavanje reklamacije je najduže {reso.days} dana"
+        text += f", a za tehničku robu i nameštaj {longer.days} dana" if longer else ""
+        text += ", od dana podnošenja reklamacije."
+    blocks += [Heading("Šta sledi posle prijema"), Paragraph(text)]
+    if resp:
+        blocks.append(Paragraph(f"Osnov za rokove: {resp.basis}."))
+    blocks += [Heading("Vansudsko rešavanje sporova"),
+               Paragraph("Trgovac je po zakonu obavezan da učestvuje u postupku vansudskog rešavanja potrošačkih "
+                         "sporova.", bold=True),
+               Paragraph("Postupak može da pokrene potrošač koji je prethodno izjavio reklamaciju trgovcu."),
+               Fields((("Lista nadležnih tela", Raw(ADR_LIST_URL)),))]
+    fields: dict[str, Any] = {**style_fields(style), "font_size": NOTICE_FONT}
+    return Document(kind="obavestenje", title="OBAVEŠTENJE O REKLAMACIJAMA", subtitle=name,
+                    issuer=issuer_party(entity, style), place_date=_join(store.get("city", ""), _d(today)),
+                    logo=logo if style.logo_position != "bez" else None, footer="Obaveštenje o reklamacijama",
+                    blocks=tuple(blocks), filename="obavestenje-o-reklamacijama.pdf", **fields)
 
 
 def with_texts(doc: Document, inp: DocInput) -> Document:

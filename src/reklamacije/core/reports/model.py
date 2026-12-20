@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from reklamacije.core.documents.model import Document, Heading, Paragraph, Party, Table, in_script
-from reklamacije.core.script import to_cyrillic
+from reklamacije.core.script import Raw, to_cyrillic
 
 KIND_TEXT, KIND_INT, KIND_DEC, KIND_DATE, KIND_PCT = "text", "int", "dec", "date", "pct"
 Cell = str | int | float | Decimal | date | None
@@ -34,6 +34,13 @@ class Report:
     summary: tuple[tuple[str, str], ...] = field(default=())  # kratki pregled iznad tabele
 
 
+PDF_CELL_MAX = 200  # duži opis se u PDF tabeli skraćuje (red mora stati na stranu); Excel sadrži ceo tekst
+
+
+def short_text(text: str, limit: int = PDF_CELL_MAX) -> str:
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
 def cell_text(value: Cell, kind: str) -> str:
     if value is None or value == "":
         return ""
@@ -52,7 +59,8 @@ def to_document(report: Report, issuer: Party | None, *, logo: bytes | None, scr
     right = tuple(i for i, c in enumerate(cols) if c.kind in (KIND_INT, KIND_DEC, KIND_PCT))
     table = Table(
         columns=tuple(c.title for c in cols),
-        rows=tuple(tuple(cell_text(v, c.kind) for v, c in zip(row, cols, strict=True)) for row in report.rows),
+        rows=tuple(tuple(v if isinstance(v, Raw) else short_text(cell_text(v, c.kind))
+                         for v, c in zip(row, cols, strict=True)) for row in report.rows),
         widths=tuple(c.width for c in cols), right=right,
         totals=(tuple(cell_text(v, c.kind) for v, c in zip(report.totals, cols, strict=True))
                 if report.totals else None))

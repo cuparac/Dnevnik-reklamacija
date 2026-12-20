@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import delete, func, select
 
-from reklamacije.core.complaints.enums import ConsumerRequest, GoodsCategory
+from reklamacije.core.complaints.enums import ConsumerRequest, Decision, GoodsCategory
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import ConflictError, NotFound, ValidationError
 from reklamacije.core.services import numbering
@@ -278,7 +278,8 @@ def test_consumer_reply_stall_and_single_extension(world):
     r = b2c(world)
     with pytest.raises(ValidationError):  # izjašnjenje pre evidentiranog odgovora
         svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 11), agreed=True)
-    svc.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 9), delivered_on=date(2026, 12, 10))
+    svc.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 9), delivered_on=date(2026, 12, 10),
+                        decision=Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
     svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 12), agreed=True)
     dl = svc.get(world.admin, r.complaint_id)["deadlines"]
     assert dl["izjasnjenje"].due_date == date(2026, 12, 13)

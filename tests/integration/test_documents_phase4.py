@@ -9,7 +9,7 @@ from sqlalchemy import select
 from conftest import PASSWORD
 from reklamacije.core.complaints.enums import Decision, DeliveryMethod
 from reklamacije.core.errors import PermissionDenied, ValidationError
-from reklamacije.core.security.permissions import Role
+from reklamacije.core.security.permissions import Role, Scope
 from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.org import EntityData
 from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity
@@ -133,3 +133,49 @@ def test_read_only_can_view_but_not_issue(world):
     doc = ds.prepare(ro, r.complaint_id, "potvrda_prijema")
     with pytest.raises(PermissionDenied):
         ds.issue(ro, r.complaint_id, doc, ds.render(doc))
+
+
+def respond(world, r, decision, **kw):
+    world.svc["complaints"].record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
+                                            decision=decision, **kw)
+    return text_of(svc(world).prepare(world.admin, r.complaint_id, "odgovor"))
+
+
+def test_consumer_response_requires_decision_and_proposal(world):
+    r = b2c(world)
+    with pytest.raises(ValidationError, match="odluku"):
+        respond(world, r, None, proposed_resolution="Zamena")
+    for d in (Decision.PRIHVACENA, Decision.DELIMICNO):
+        with pytest.raises(ValidationError, match="do kada"):
+            respond(world, r, d, decision_reason="Razlog")
+    # B2B: ugovor, ne zakon o zaštiti potrošača
+    world.svc["complaints"].record_response(world.admin, b2b(world).complaint_id, sent_on=date(2026, 12, 8),
+                                            delivered_on=None)
+
+
+def test_response_tells_duty_to_reply_and_dispute_resolution(world):
+    accepted = respond(world, b2c(world), Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
+    assert "Dužni ste da se o ovom odgovoru izjasnite" in accepted and "roku od 3 dana" in accepted
+    assert "zastaje" in accepted and "Vaš zahtev" in accepted and "Opravka" in accepted
+    assert "vansudsk" not in accepted
+    for d, kw in ((Decision.ODBIJENA, {}), (Decision.DELIMICNO, {"proposed_resolution": "Popust do 20.12.2026."})):
+        t = respond(world, b2c(world), d, decision_reason="Mehaničko oštećenje.", **kw)
+        assert "Vansudsko rešavanje spora" in t and "https://vansudsko.mtt.gov.rs/adrbodies" in t
+    firm = respond(world, b2b(world), Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.")
+    assert "ansudsk" not in firm and "Dužni ste" not in firm and "('Vaš zahtev', '')" in firm  # prazno se ne štampa
+
+
+def test_store_notice(world):
+    ds = svc(world)
+    doc = ds.store_notice(world.admin, world.store_a)
+    t = text_of(doc)
+    assert "Prodavnica Centar" in t and "obavezan da učestvuje" in t
+    assert "8 dana" in t and "15 dana" in t and "30 dana" in t and "35/2026" in t
+    pages = pdf_pages(ds.render(doc))
+    assert len(pages) == 1 and "OBAVEŠTENJE O REKLAMACIJAMA" in pages[0]
+    uid = world.svc["users"].create_user(world.admin, "menadzer", "Menadžer", PASSWORD, Role.MANAGER)
+    world.svc["users"].set_scopes(world.admin, uid, [Scope(world.entity, world.store_a, "B2C")])
+    mgr = world.svc["auth"].context(uid, world.tenant)
+    assert ds.store_notice(mgr, world.store_a)
+    with pytest.raises(PermissionDenied):
+        ds.store_notice(mgr, world.store_b)

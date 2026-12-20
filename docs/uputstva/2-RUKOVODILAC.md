@@ -40,9 +40,10 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
 3. **Promeni status…** → **Prihvaćena**, **Delimično prihvaćena** ili **Odbijena**.
 4. **Odgovor…** – popunite polja sa slike ispod: datum slanja (1), datum kada je kupac primio odgovor
    (2, može i kasnije), odluka (3), obrazloženje (4, obavezno za odbijenu i delimično prihvaćenu) i
-   predlog rešavanja (5).
+   predlog (5: kako će reklamacija biti rešena i do kada; obavezno kada se prihvata, i delimično).
 5. **Dokumenti / štampa…** → **Odgovor na reklamaciju** → **Štampaj…** ili **Sačuvaj kao PDF…**.
-   Izdat dokument se čuva uz reklamaciju.
+   Izdat dokument se čuva uz reklamaciju. Na odgovoru piše da je kupac dužan da se izjasni, a kada
+   je odluka „odbijena“ ili „delimično prihvaćena“ i gde može da reši spor vansudskim putem.
 6. Ako kupac treba da se izjasni o predlogu: status **Čeka se izjašnjenje potrošača**, a kada odgovori
    – **Izjašnjenje potrošača…**.
 
@@ -87,7 +88,11 @@ reklamacija. Izvoz se beleži u evidenciji.
 1. Izaberite izveštaj.
 2. Izaberite period, pa **Prikaži**.
 3. **Pregled i štampa (PDF)…** – za štampu ili slanje.
-4. **Sačuvaj kao Excel…** – za dalju obradu.
+4. **Sačuvaj kao Excel…** – za dalju obradu. U PDF-u se predugi opisi skraćuju, a u Excel-u je ceo tekst.
+
+**Obaveštenje za prodavnicu…** (B2C): izaberite prodavnicu u gornjoj traci, odštampajte obaveštenje i
+istaknite ga na vidnom mestu. Na njemu piše gde i kako se primaju reklamacije, koji su rokovi i da firma
+učestvuje u vansudskom rešavanju sporova. Ako prodajete i preko interneta, isto obaveštenje mora da bude i na sajtu.
 
 ## 6. Šifarnik i partneri
 

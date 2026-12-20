@@ -42,7 +42,9 @@ Izvori:
 | **Zastoj roka** | rok za rešavanje „zastaje kada potrošač primi odgovor trgovca … i nastavlja da teče kada trgovac primi izjašnjenje potrošača“ | računanje zastoja |
 | **Izjašnjenje potrošača** | „najkasnije u roku od **tri dana** od dana prijema odgovora trgovca“; ako se ne izjasni, „smatraće se da nije saglasan sa predlogom trgovca“ | `ZZP2026_IZJASNJENJE` = 3 dana |
 | **Produženje** | iz objektivnih razloga; obavestiti potrošača, navesti rok, „dobije njegovu saglasnost“, evidentirati; „Produžavanje … moguće je samo jednom.“ | produženje samo jednom, samo uz evidentiranu saglasnost; zakon ne propisuje najduži produženi rok |
-| Odbijanje | obavestiti o vansudskom rešavanju sporova i nadležnim telima | sadržaj dokumenta (Faza 4) |
+| Odbijanje | obavestiti o vansudskom rešavanju sporova i nadležnim telima (st. 13) | tekst i lista tela u odgovoru (ADR-044) |
+| Obaveštenje potrošača u odgovoru | obaveza izjašnjenja, posledice propuštanja i zastoj (st. 10) | tekst odgovora (ADR-044) |
+| Isticanje na prodajnom mestu i sajtu | način i mesto prijema (st. 4); obaveza učešća u vansudskom rešavanju (čl. 173 st. 3) | dokument „Obaveštenje o reklamacijama“ (ADR-044) |
 | Rešeno odmah | ako usmenu reklamaciju reši prilikom izjavljivanja po zahtevu potrošača, nije dužan da postupi po st. 7 (potvrda) i 9 (odgovor) | opcija „rešeno pri prijemu“ |
 
 **Tehnička roba** (čl. 5. tač. 41): „složena stvar, odnosno uređaj industrijske proizvodnje
@@ -83,3 +85,13 @@ Zakon o zaštiti potrošača se ne primenjuje na odnose između privrednih subje
 koriste samo ugovoreni rokovi po partneru ili ugovoru (kalendarski ili radni dani). Za radne
 dane potreban je kalendar praznika – **tabela praznika postoji, ali nije popunjena automatski**
 (Zakon o državnim i drugim praznicima nije istražen u ovoj fazi); korisnik je popunjava.
+
+## 5. Pregled propisa 20.12.2026
+* Usvojeni tekst upoređen je član po član sa tekstom 35/2026 na paragraf.rs: suštinskih razlika nema. PIS i dalje nije
+  upoređen. Podzakonski akti se donose u roku od godinu dana (čl. 216); do tada važe raniji ako nisu suprotni (čl. 217).
+* Zakon o obligacionim odnosima, čl. 77: rok u danima počinje prvog dana posle događaja (potvrđuje N1), a ako poslednji
+  dan pada u neradni dan, ističe sledećeg radnog (N3: program ga ne pomera, pa računa raniji rok).
+* Nije u programu (predlozi, nisu odobreni): podsetnik za povraćaj novca u roku od 3 dana posle raskida (čl. 57),
+  saglasnost za ponovnu opravku (čl. 56), upozorenja na 2 godine i godinu dana od isporuke i polovnu robu (čl. 59),
+  „pogrešno obračunata cena“ kao poseban razlog (čl. 63), a za B2B rokovi za prijavu nedostatka (ZOO čl. 481–482).
+* Nije provereno: Zakon o fiskalizaciji (račun pri povraćaju novca) i posebni zakoni po oblastima.

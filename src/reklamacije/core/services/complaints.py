@@ -208,6 +208,18 @@ def required_b2c(d: "B2CInput") -> None:
         raise ValidationError("Popunite obavezna polja: " + ", ".join(missing) + ".")
 
 
+def required_response(module: str, decision: Decision | None, reason: str, proposal: str) -> None:
+    """Šta odgovor mora da sadrži: obrazloženje odbijanja (svi), a B2C i odluku i predlog (čl. 63 st. 9)."""
+    if decision in (Decision.ODBIJENA, Decision.DELIMICNO) and not reason.strip():
+        raise ValidationError("Kada reklamacija nije u potpunosti prihvaćena, obrazloženje je obavezno.")
+    if module != Module.B2C.value:
+        return
+    if decision is None:
+        raise ValidationError("Izaberite odluku: da li se reklamacija prihvata.")
+    if decision is not Decision.ODBIJENA and not proposal.strip():
+        raise ValidationError("Upišite predlog: kako će reklamacija biti rešena i do kada.")
+
+
 def required_b2b(d: "B2BInput") -> None:
     if not d.defect_description.strip():
         raise ValidationError("Popunite obavezna polja: opis nedostatka.")
@@ -489,8 +501,7 @@ class ComplaintService(ServiceBase):
         def apply(s: Session, c: Complaint) -> None:
             if delivered_on and delivered_on < sent_on:
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
-            if decision in (Decision.ODBIJENA, Decision.DELIMICNO) and not decision_reason.strip():
-                raise ValidationError("Kada reklamacija nije u potpunosti prihvaćena, obrazloženje je obavezno.")
+            required_response(c.module, decision, decision_reason, proposed_resolution)
             c.response_sent_at, c.response_delivered_at = sent_on, delivered_on
             c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
             c.decision = decision.value if decision else None
