@@ -342,6 +342,9 @@ administrator firme):
 3. Program napravi rezervnu kopiju „pre nadogradnje“, zatvori se, zameni svoje fajlove i za
    nekoliko sekundi se sam ponovo pokrene. Ako zamena ne uspe, vraća se stara verzija.
 
+Pre nadogradnje zatvorite prozore File Explorer-a u kojima je otvoren folder programa: dok je folder otvoren, Windows
+ne dozvoljava njegovu zamenu. Program tada pokrene staru verziju i kaže to; zatvorite prozor i ponovite nadogradnju.
+
 Folder pored programa koji se zove `….nadogradnja` ili `….stara-…` je privremen i program ga sam
 briše.
 

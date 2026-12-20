@@ -49,6 +49,7 @@ OLD_SUFFIX = ".stara-"
 FINISH_ARG = "--dovrsi-nadogradnju"
 CLEANUP_ARG = "--pocisti-nadogradnju"
 FAILED_ARG = "--nadogradnja-nije-uspela"
+BUSY_ARG = "--folder-zauzet"  # uz FAILED_ARG: Windows nije dozvolio zamenu foldera (npr. otvoren u Explorer-u)
 
 
 class UpdateError(DomainError):
@@ -339,6 +340,11 @@ def cleanup_stale(install_root: Path, min_age_seconds: float = 600.0) -> None:
             cleanup(install_root, [p], wait_seconds=10.0)
 
 
+def folder_busy(exc: BaseException) -> bool:
+    """Windows odbija zamenu foldera dok ga drži drugi program (Explorer, antivirus, otvoren fajl)."""
+    return isinstance(exc, PermissionError) or getattr(exc, "winerror", None) in (5, 32)
+
+
 def run_cli(args: list[str]) -> int | None:
     """Režimi nadogradnje iz komandne linije (bez GUI-ja); None = nije režim nadogradnje.
 
@@ -359,12 +365,12 @@ def run_cli(args: list[str]) -> int | None:
         os.chdir(install_root.resolve().parent)
         finish(pid, install_root, new_root)
         return 0
-    except Exception:  # noqa: BLE001 – nema prozora; greška ide u dnevnik
+    except Exception as exc:  # noqa: BLE001 – nema prozora; greška ide u dnevnik
         log.exception("Nadogradnja nije završena")
         try:
             if (install_root / MANIFEST).is_file():
                 info = PackageInfo.parse((install_root / MANIFEST).read_bytes())
-                launch(install_root / info.exe, [FAILED_ARG])
+                launch(install_root / info.exe, [FAILED_ARG] + ([BUSY_ARG] if folder_busy(exc) else []))
         except Exception:  # noqa: BLE001
             log.exception("Nadogradnja: stara verzija nije ponovo pokrenuta")
         return 1

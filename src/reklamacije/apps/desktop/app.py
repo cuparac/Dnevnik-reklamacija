@@ -57,7 +57,12 @@ def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
     cleanup_leftovers(ctx.paths)
     args = sys.argv[1:]
     current = update.current_package()
-    if update.FAILED_ARG in args:
+    if update.FAILED_ARG in args and update.BUSY_ARG in args:
+        wx.MessageBox(_("Nadogradnja programa nije uspela – pokrenuta je dosadašnja verzija; podaci nisu menjani.\n\n"
+                        "Windows nije dozvolio zamenu foldera programa, jer ga koristi drugi prozor ili program – "
+                        "najčešće je folder otvoren u File Explorer-u. Zatvorite te prozore pa ponovo pokrenite "
+                        "nadogradnju."), _("Nadogradnja"), wx.OK | wx.ICON_WARNING)
+    elif update.FAILED_ARG in args:
         wx.MessageBox(_("Nadogradnja programa nije uspela – pokrenuta je dosadašnja verzija; podaci nisu menjani.\n\n"
                         f"Detalji su u dnevniku programa ({ctx.paths.logs / 'dnevnik.log'}). Novu verziju možete "
                         "instalirati i ručno (uputstvo, odeljak 9)."), _("Nadogradnja"), wx.OK | wx.ICON_WARNING)

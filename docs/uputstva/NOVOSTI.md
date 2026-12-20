@@ -1,5 +1,10 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 9 – 21.12.2026.
+
+- **Nadogradnja:** program pre nadogradnje podseti da zatvorite folder programa u File Explorer-u. Ako je folder ipak
+  otvoren, posle neuspele nadogradnje jasno kaže zašto, umesto opšte poruke.
+
 ## Izmena 8 – 21.12.2026.
 
 - **Evidencija aktivnosti** (Podešavanja → Bezbednost, samo administrator): sada piše ko je šta uradio – korisnik i

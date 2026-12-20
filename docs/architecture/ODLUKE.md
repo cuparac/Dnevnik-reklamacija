@@ -861,4 +861,6 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Stariji server** (bez `audit.entries`, ADR-040): prikazuje se stari spisak sa razumljivim nazivima i porukom da treba
   nadograditi server. Stariji program uz novi server radi kao do sada. Baza se ne menja; `__revision__` je 8.
 - **Ograničenje:** prijave i odjave se ne upisuju uz firmu, pa se ovde ne vide.
-
+- **Ispravka nadogradnje (21.12.2026), izmena 9:** dok je folder programa otvoren u File Explorer-u, Windows ne dozvoljava
+  njegovo preimenovanje (WinError 5). Stara verzija se i dalje vraća, a pomoćni proces joj šalje i `--folder-zauzet`, pa
+  poruka kaže šta treba zatvoriti. Potvrda pre nadogradnje na to podseća. Način nadogradnje se ne menja; `__revision__` je 9.

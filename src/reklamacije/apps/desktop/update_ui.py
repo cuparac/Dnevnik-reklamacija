@@ -33,7 +33,8 @@ def install(parent: wx.Window | None, cand: update.Candidate, info: update.Packa
             "" if cand.newer else _("\n\nPAŽNJA: paket nije noviji od instalirane verzije."))
     if not confirm(parent, _(f"Instalirana verzija: {info.label()}\nNova verzija: {cand.info.label()}{note}\n\n"
                              "Program će se zatvoriti, zameniti svoje fajlove i ponovo pokrenuti. Podaci se ne "
-                             "brišu. Nastaviti?")):
+                             "brišu.\n\nPre toga zatvorite prozore File Explorer-a u kojima je otvoren folder "
+                             "programa – inače Windows ne dozvoljava zamenu. Nastaviti?")):
         return False
 
     def stage() -> Path:

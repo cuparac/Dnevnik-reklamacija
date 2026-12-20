@@ -165,3 +165,19 @@ def test_cleanup_waits_for_helper_and_removes_stale_leftovers(tmp_path, monkeypa
     os.utime(other, (long_ago, long_ago))
     update.cleanup_stale(root)
     assert fresh.exists() and not old.exists() and other.exists() and root.exists()  # sveži = u toku
+
+
+def test_failed_update_because_folder_is_open_says_so(tmp_path, monkeypatch):
+    """Folder programa otvoren u Explorer-u (Windows: WinError 5): stara verzija dobija razlog za poruku."""
+    root = tmp_path / "DnevnikReklamacija"
+    install(root, info("0.1.0"), "stara verzija")
+    new_root = update.stage(update.inspect_zip(make_zip(tmp_path / "n.zip", info()), None, T), root)
+    launched = []
+    monkeypatch.setattr(update, "launch", lambda exe, args, gui=True: launched.append((exe, args)))
+    monkeypatch.setattr(update, "finish", lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "Access is denied")))
+    monkeypatch.chdir(tmp_path)
+    assert update.run_cli([update.FINISH_ARG, "1", str(root), str(new_root)]) == 1
+    assert launched == [(root / EXE, [update.FAILED_ARG, update.BUSY_ARG])]
+    busy = OSError(13, "x")
+    busy.winerror = 32  # type: ignore[attr-defined]  # fajl koristi drugi proces
+    assert update.folder_busy(busy) and not update.folder_busy(OSError("disk"))
