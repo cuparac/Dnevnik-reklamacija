@@ -22,11 +22,12 @@ jobs:
       # samo serverski paketi: wxPython nema paket za Linux, a server ga ne koristi (ADR-030)
       - name: Zavisnosti servera (zaključane verzije)
         run: uv sync --locked --only-group server --only-group server-dev --only-group dev
-      # bez dva testa koji koriste lokalnu bazu računara (SQLCipher) – oni idu na macOS-u/Windows-u
+      # bez tri testa koji koriste lokalnu bazu računara (SQLCipher) – oni idu na macOS-u/Windows-u
       - name: Testovi servera na Linux-u (PostgreSQL iz pgembed)
         run: >-
           uv run --no-sync pytest -q tests/server
           --ignore tests/server/test_desktop_server_mode.py --ignore tests/server/test_server_migration.py
+          --ignore tests/server/test_offline_entry.py
       - name: Paket za Docker Compose
         run: uv run --no-sync python installers/server/build_server.py --linux
       - name: Instalacija po uputstvu (bez pitanja)
