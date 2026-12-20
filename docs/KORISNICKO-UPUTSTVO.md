@@ -374,7 +374,8 @@ rade sa istim podacima.
   vlasnik platforme); svi podaci, korisnici i prilozi prelaze na server, a pre toga se pravi
   rezervna kopija.
 - **Bez veze sa serverom** program prikazuje podatke samo za pregled, najviše 7 dana od poslednje
-  veze; izmene su moguće kada se veza vrati. Statusna traka pokazuje stanje veze i poslednju
+  veze; izmene su moguće kada se veza vrati. Na računaru koji je administrator odredio za prodavnicu
+  (Organizacija → Računar za unos…) i tada može da se unese nova B2C reklamacija. Statusna traka pokazuje stanje veze i poslednju
   sinhronizaciju, a tokom sinhronizacije i napredak („podaci 45 %“, „prilozi 120 od 800“).
 - **Prva sinhronizacija** na računaru (i posle ponovnog povezivanja) prikazuje prozor sa napretkom:
   korak 1 – podaci (procenat), korak 2 – prilozi (broj preuzetih od ukupno). Računar u režimu

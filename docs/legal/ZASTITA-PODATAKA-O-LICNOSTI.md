@@ -67,6 +67,7 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 | **Server firme** (rad sa serverom) | baza PostgreSQL i prilozi | prilozi šifrovani; baza nije šifrovana na nivou fajla – preporuka šifrovan disk |
 | Rezervne kopije servera | baza servera i prilozi (jedan fajl po kopiji) | raspored po izboru firme (podrazumevano svaki dan, čuva se 14) + ručne; prilozi šifrovani; provera svih kopija jednom nedeljno |
 | Računari u radu sa serverom | lokalna kopija podataka za koje korisnik ima pravo (prilozi: otvorene reklamacije i one iz poslednjih 6 meseci; stariji se otvaraju sa servera) | šifrovana; bez veze najviše 7 dana pregleda, posle zaključano; brisanje posle opoziva računara |
+| Računar prodavnice: reklamacije unete bez veze (od 20.12.2026) | podaci iz reklamacije i prilozi, dok ih server ne primi | šifrovano; posle slanja sadržaj se briše; ne briše se opozivom računara, jer je to jedini primerak |
 | Dnevnik rada programa i servera (logovi) | tehničke poruke | **bez podataka o ličnosti** (pravilo projekta) |
 
 ## 5. Zaštita (tehničke mere)

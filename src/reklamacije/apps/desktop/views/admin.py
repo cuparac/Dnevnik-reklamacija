@@ -94,11 +94,15 @@ class OrganizationView(wx.Panel):
         self.stores_title = theme.heading(self, _("Prodavnice"), 13)
         s.Add(self.stores_title, 0, wx.LEFT | wx.TOP, 18)
         self.stores = SimpleList(self, [(_("Naziv"), 220), (_("Oznaka"), 80), (_("Adresa"), 220), (_("Mesto"), 130),
-                                        (_("Status"), 90)])
+                                        (_("Status"), 90)]
+                                 + ([(_("Računar za unos"), 220)] if state.server is not None else []))
         self.stores.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_store(None))
         s.Add(self.stores, 1, wx.EXPAND | wx.ALL, 18)
-        s.Add(_toolbar(self, [(_("Nova prodavnica…"), self._new_store),
-                              (_("Izmeni prodavnicu i numeraciju…"), self._edit_store)]), 0, wx.LEFT | wx.BOTTOM, 18)
+        items = [(_("Nova prodavnica…"), self._new_store), (_("Izmeni prodavnicu i numeraciju…"), self._edit_store)]
+        # rad bez veze (ADR-045) – samo uz server koji to podržava
+        if state.server is not None and state.server.info.actions is not None and state.supports("complaints", "receive_b2c"):
+            items.append((_("Računar za unos…"), self._store_device))
+        s.Add(_toolbar(self, items), 0, wx.LEFT | wx.BOTTOM, 18)
         self.SetSizer(s)
 
     def refresh_all(self) -> None:
@@ -119,7 +123,8 @@ class OrganizationView(wx.Panel):
         e = self.entities.selected()
         stores = (run_action(self, lambda: self.state.org.list_stores(self.state.user, e.id)) or []) if e else []
         self.stores_title.SetLabel(_(f"Prodavnice – {e.name}") if e else _("Prodavnice"))
-        self.stores.set_rows([(st, [st.name, st.code, st.address, st.city, "aktivna" if st.is_active else "neaktivna"])
+        self.stores.set_rows([(st, [st.name, st.code, st.address, st.city, "aktivna" if st.is_active else "neaktivna"]
+                               + ([st.device_name or _("svi, samo uz vezu")] if self.state.server is not None else []))
                               for st in stores])
 
     def _run(self, dlg: wx.Dialog) -> None:
@@ -169,6 +174,15 @@ class OrganizationView(wx.Panel):
             show_info(self, _("Izaberite prodavnicu."))
             return
         self._run(ad.StoreDialog(self, self.state, e.id, st))
+
+    def _store_device(self, _evt: wx.CommandEvent) -> None:
+        from reklamacije.apps.desktop.unsent_ui import choose_store_device
+
+        e, st = self.entities.selected(), self.stores.selected()
+        if e is None or st is None:
+            show_info(self, _("Izaberite prodavnicu."))
+            return
+        choose_store_device(self, self.state, e.id, st, self._load_stores)
 
 
 def describe_scopes(state: AppState, scopes: tuple[Scope, ...]) -> str:

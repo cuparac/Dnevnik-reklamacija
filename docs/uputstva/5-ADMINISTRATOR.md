@@ -89,9 +89,28 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 - **Podešavanja → Server:** kod za novi računar („Kopiraj kod“, „Kopiraj poruku“, slanje mejlom).
   Otisak sertifikata recite telefonom.
 - **Podešavanja → Mejl:** slanje mejla iz programa (za Gmail lozinka za aplikacije).
-- Status veze i sinhronizacije je u statusnoj traci. Bez veze program radi samo za pregled
-  (najviše 7 dana).
+- Status veze i sinhronizacije je u statusnoj traci. Bez veze program radi samo za pregled, najviše 7 dana. Izuzetak je
+  računar prodavnice, na kome mogu da se unose i nove B2C reklamacije (ispod).
 - Rezervne kopije u radu sa serverom pravi server.
+
+### Računar prodavnice (unos bez interneta)
+
+1. **Organizacija** → izaberite prodavnicu → **Računar za unos…** → izaberite računar u toj prodavnici → **Sačuvaj**.
+2. Na tom računaru neka se svaki prodavac bar jednom prijavi uz vezu i sačeka da se sinhronizacija završi.
+
+![Računar za unos](slike/racunar-prodavnice.png)
+
+Od tada nove reklamacije za tu prodavnicu unosi **samo taj računar**, sa vezom i bez nje. Zato se brojevi ne mogu ponoviti.
+Ostali računari ih vide i vode kao i do sada.
+
+- **Zamena računara:** sačekajte da na starom u statusnoj traci ne piše „NEPOSLATO“, pa odredite novi.
+- **Računar se pokvario:** pogledajte poslednju odštampanu potvrdu prodavnice. Odredite novi računar i kao **Sledeći broj**
+  upišite broj veći od njenog. Reklamacije koje nisu poslate unesite ponovo sa papirnih potvrda; dobiće nove brojeve, pa
+  ih javite kupcima.
+- **Server nije primio reklamaciju:** Podešavanja → Server → **Neposlate reklamacije…** Izaberite je i pročitajte razlog.
+  Ako je broj zauzet, kliknite **Dodeli novi broj…** i odštampajte novu potvrdu. Stari broj ostaje u napomeni.
+- **Ukloni…** koristite samo ako je reklamacija već uneta na drugi način. Brisanje je trajno, a razlog ostaje u evidenciji.
+- Dok se ne pošalje, reklamacija postoji samo na tom računaru, zato kupcu uvek odštampajte potvrdu.
 
 ## 5. Rezervne kopije i podaci (lokalni režim)
 

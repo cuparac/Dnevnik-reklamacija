@@ -44,7 +44,8 @@ TABLES = ("tenants", "users", "tenant_users", "business_entities", "stores", "us
           "complaint_status_history", "complaint_documents", "complaint_deadlines")
 EXPORT_ONLY = ("audit_logs",)
 # kolone koje se menjaju same od sebe (prijave) – ne smatraju se sukobom
-VOLATILE = {"users": {"failed_logins", "locked_until", "last_login_at"}}
+DEVICE_COLUMNS = {"device_id", "device_name"}  # računar prodavnice važi samo na serveru na kome je registrovan
+VOLATILE = {"users": {"failed_logins", "locked_until", "last_login_at"}, "stores": DEVICE_COLUMNS}
 MAX_ENTRY = 512 * 1024 * 1024  # zaštita od oštećenog/zlonamernog ZIP-a
 MOVED_KEY = "prebaceno_na_server"  # lokalna baza posle prelaska firme na server (ADR-028, 7.5)
 
@@ -320,6 +321,8 @@ class DataTransferService(ServiceBase):
 
         for raw in rows:
             row = _dec(t, raw)
+            if name == "stores":
+                row |= dict.fromkeys(DEVICE_COLUMNS)
             cur = s.execute(select(t).where(*(c == row[c.name] for c in pk))).first()
             if cur is not None:
                 same = all(_enc(cur._mapping[k]) == _enc(v) for k, v in row.items() if k not in skip)

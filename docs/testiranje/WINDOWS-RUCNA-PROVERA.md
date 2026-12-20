@@ -53,6 +53,8 @@ dnevnik-server kod-prelaska`) – zapišite kod i **otisak sertifikata** koji je
 | S10 | Računar 1: Podešavanja → Server → **Računari firme…** → izaberite računar 2 → **Opozovi izabrani računar** | Računar 2 pri sledećoj vezi javi da je pristup opozvan, obriše lokalnu kopiju i zatvori se; ponovno povezivanje traži novi kod |
 | S11 | Na serveru: `dnevnik-server kopija`, pa vraćanje te kopije po uputstvu (odeljak 6) | Kopija napravljena i proverena; posle vraćanja računari vide stanje iz kopije |
 | S12 | Restart računara sa serverom | Server se sam pokreće; računari se same povežu |
+| S13 | Organizacija → Računar za unos… → računar 2. Na računaru 2 sačekajte sinhronizaciju, isključite mrežu, unesite B2C reklamaciju sa slikom i odštampajte potvrdu; zatvorite i otvorite program; uključite mrežu | Reklamacija odmah ima pravi broj, vidi se i posle ponovnog otvaranja, „NEPOSLATO: 1“ nestaje za oko minut, a računar 1 je vidi sa istim brojem, slikom i potvrdom |
+| S14 | Na računaru 1 pokušajte novu reklamaciju za istu prodavnicu | Poruka da je unosi samo računar 2 |
 
 ### Telefon i e-mail – stavka K3
 

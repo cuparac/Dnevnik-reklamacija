@@ -183,6 +183,9 @@ class Store(SyncMixin, Base):
     responsible_person: Mapped[str] = mapped_column(String(200), default="")
     extra: Mapped[dict[str, Any]] = mapped_column(default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # računar koji jedini unosi nove reklamacije prodavnice, i bez veze (ADR-045); prazno = svi, uz vezu
+    device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    device_name: Mapped[str | None] = mapped_column(String(200))
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_stores_tid"),
         tenant_fk("business_entity_id", "business_entities", "fk_store_entity"),

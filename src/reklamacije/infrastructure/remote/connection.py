@@ -50,6 +50,7 @@ class ServerConnection:
         self.transport = transport
         self.token: str | None = None
         self.seller = ""
+        self.seller_sent = True  # prodavac izabran bez veze javlja se serveru kad se veza vrati (ADR-045)
         self.services = {name: RemoteService(name, transport, self._token_for, self._current_token)
                          for name in SERVICES}
 
@@ -86,6 +87,12 @@ class ServerConnection:
 
     def create_device_code(self) -> str:
         return self._call("POST", "/uredjaji/kod")["kod"]
+
+    def assign_store_device(self, store_id: uuid.UUID, device_id: uuid.UUID | None,
+                            next_number: int | None = None) -> None:
+        """Računar koji unosi nove reklamacije prodavnice, i bez veze (ADR-045)."""
+        self._call("POST", f"/prodavnice/{store_id}/racunar",
+                   {"uredjaj_id": str(device_id) if device_id else None, "sledeci_broj": next_number})
 
     def devices(self) -> list[dict[str, Any]]:
         return self._call("GET", "/uredjaji")
@@ -136,13 +143,17 @@ class ServerConnection:
         self.token = r["token"]
         if self.seller:  # nova prijava (npr. posle isteka) – isti prodavac radi dalje
             self._call("POST", "/prodavac", {"ime": self.seller})
+            self.seller_sent = True
         return self.context()
 
     def choose_seller(self, name: str) -> AuthContext:
         """Nalog prodavnice (ADR-038): prodavac koji radi; vraća prava sa izabranim prodavcem."""
         self._call("POST", "/prodavac", {"ime": name})
-        self.seller = name
+        self.seller, self.seller_sent = name, True
         return self.context()
+
+    def choose_seller_offline(self, name: str) -> None:
+        self.seller, self.seller_sent = name, False
 
     def context(self) -> AuthContext:
         ctx = codec.decode(self._call("GET", "/ja/kontekst")["kontekst"], allow_orm=True)

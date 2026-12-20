@@ -96,7 +96,8 @@ ništa ne rade.
   izričitog zahteva. Status na ekranu: Online / Offline / Sinhronizacija u toku / Potrebna
   sinhronizacija + vreme poslednje uspešne sinhronizacije (dok nema servera: "Lokalni režim").
 - Lokalni režim bez servera = pun unos i izmene (ADR-011). Kada se uvede server: offline je u
-  prvoj verziji samo za pregled.
+  prvoj verziji samo za pregled. Izuzetak (ADR-045, odobrio vlasnik 20.12.2026): nova B2C reklamacija na
+  računaru određenom za prodavnicu.
 - Priprema za sinhronizaciju (ne implementirati server/sync sada): UUID (v7), `created_at`,
   `updated_at`, `version`, `updated_by`, meko brisanje, `sync_state`, `pending_changes`,
   delta-sinhronizacija sa nastavkom prekida, kontrola konflikata – stariji podaci nikad ne

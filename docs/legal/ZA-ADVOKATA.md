@@ -59,6 +59,7 @@ da trgovac ne bi zakasnio. Molim potvrdu ili ispravku:
 | B7 | Za B2B reklamacije dokumenti namerno ne navode Zakon o zaštiti potrošača, već ugovorene rokove. Da li je to ispravno? |
 | B8 | **Obaveštenje za prodavnicu** (novo, 20.12.2026; čl. 63 st. 4 i čl. 173 st. 3): mesto i način prijema, rokovi, obaveza učešća u vansudskom rešavanju. Da li sadrži sve što mora da bude istaknuto u prodavnici i na sajtu? |
 | B9 | Odgovor sada kaže: „Dužni ste da se o ovom odgovoru izjasnite najkasnije u roku od 3 dana od dana kada ste ga primili“, uz posledicu i zastoj roka (čl. 63 st. 10). Da li je formulacija dobra i kada je reklamacija odbijena (veza sa B3)? |
+| B10 | Reklamacija primljena bez interneta odmah dobija broj i papirnu potvrdu. Ako se izuzetno pokaže da je broj zauzet, dobija nov broj i novu potvrdu, a stari ostaje u napomeni. Da li je to dovoljno i kako o tome obavestiti kupca? |
 
 ## C. Podaci o ličnosti (prilog 2)
 

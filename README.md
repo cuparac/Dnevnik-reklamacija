@@ -76,7 +76,7 @@ flowchart LR
 |---|---|---|
 | Za koga | jedna prodavnica, jedan računar | više računara ili prodavnica |
 | Internet | nije potreban | nije potreban ako su svi u istoj mreži |
-| Kada nema veze sa serverom | ne odnosi se | pregled podataka, bez unosa |
+| Kada nema veze sa serverom | ne odnosi se | pregled podataka; na računaru prodavnice i unos nove B2C reklamacije |
 
 ## Bezbednost podataka
 

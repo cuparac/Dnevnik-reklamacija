@@ -21,12 +21,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select, text
+from sqlalchemy.orm import Session
 
 from reklamacije.core.errors import AuthenticationError
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.database.models import (
-    AppMeta, BusinessEntity, Complaint, ComplaintDocument, Holiday, Tenant, User,
+    AppMeta, BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem, ComplaintStatusHistory,
+    Customer, Holiday, Notification, NotificationRead, NumberingSequence, Store, Tenant, User,
 )
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
 from reklamacije.infrastructure.remote import codec
@@ -34,6 +36,7 @@ from reklamacije.infrastructure.remote.sync_server import MODELS
 from reklamacije.infrastructure.security.keystore import KeyStore
 from reklamacije.infrastructure.security.passwords import hash_password, verify_password
 
+UNSENT = "server_neposlate"  # reklamacije upisane u kopiju pre slanja na server (ADR-045)
 CURSOR = "server_kursor"
 LAST_SYNC = "server_poslednja_sinhronizacija"
 RIGHTS = "server_prava"            # otisak uloge i opsega – promena prava = nova kopija
@@ -193,6 +196,14 @@ class Replica:
             # firma i korisnici pre izmena – izmene upućuju na njih (vidi _parents_first)
             if page.get("zajednicko"):
                 self._shared(s, page["zajednicko"])
+            # reklamacija uneta na ovom računaru stigla je i sa servera – njen zapis zamenjuje privremeni
+            mine = self._unsent(s)
+            arrived = {codec.decode(ch["id"], allow_orm=False) for ch in page.get("izmene", [])
+                       if ch.get("tabela") == "complaints"} & mine if mine else set()
+            for complaint_id in arrived:
+                self._drop(s, complaint_id)
+            if arrived:
+                self._set_unsent(s, mine - arrived)
             for ch in _parents_first(page.get("izmene", [])):
                 model = MODELS.get(str(ch.get("tabela", "")))
                 if model is None:
@@ -213,6 +224,61 @@ class Replica:
             else:
                 row.value = cursor
         return n
+
+    # ---------------------------------------------------------------- neposlate reklamacije (ADR-045)
+    @staticmethod
+    def _unsent(s: Session) -> set[uuid.UUID]:
+        row = s.get(AppMeta, UNSENT)
+        return {uuid.UUID(x) for x in row.value.split()} if row else set()
+
+    @staticmethod
+    def _set_unsent(s: Session, ids: set[uuid.UUID]) -> None:
+        s.merge(AppMeta(key=UNSENT, value=" ".join(sorted(i.hex for i in ids))))
+
+    def has_complaint(self, complaint_id: uuid.UUID) -> bool:
+        with self.store.session() as s:
+            return s.get(Complaint, complaint_id) is not None
+
+    def expect_unsent(self, complaint_id: uuid.UUID) -> None:
+        """Pre upisa neposlate reklamacije u kopiju: zapis sa servera će je zameniti."""
+        with self.store.session() as s, s.begin():
+            self._set_unsent(s, self._unsent(s) | {complaint_id})
+
+    def drop_unsent(self, complaint_id: uuid.UUID) -> None:
+        with self.store.session() as s, s.begin():
+            s.execute(text("PRAGMA defer_foreign_keys = ON"))
+            mine = self._unsent(s)
+            if complaint_id in mine:
+                self._drop(s, complaint_id)
+                self._set_unsent(s, mine - {complaint_id})
+
+    @staticmethod
+    def _drop(s: Session, complaint_id: uuid.UUID) -> None:
+        """Briše privremeni zapis iz kopije. Istorija statusa ima okidač koji zabranjuje brisanje; ovde se
+        zamenjuje zapisom sa servera, pa se okidač skida i vraća u istoj transakciji."""
+        c = s.get(Complaint, complaint_id)
+        if c is None:
+            return
+        customer_id = c.customer_id
+        s.expunge(c)
+        trigger = s.execute(text("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+                                 "AND tbl_name = 'complaint_status_history' AND name LIKE '%_no_delete'")).first()
+        if trigger is not None:
+            s.execute(text(f'DROP TRIGGER "{trigger.name}"'))
+        for model in (NotificationRead, Notification, ComplaintItem, ComplaintDocument, ComplaintDeadline, ComplaintStatusHistory):
+            s.execute(delete(model).where(model.complaint_id == complaint_id))
+        s.execute(delete(Complaint).where(Complaint.id == complaint_id))
+        s.execute(delete(Customer).where(Customer.id == customer_id, Customer.kind == "person"))
+        if trigger is not None:
+            s.connection().exec_driver_sql(trigger.sql)
+
+    def own_stores(self, device_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int | None]]:
+        """Prodavnice ovog računara → sledeći broj i godina."""
+        with self.store.session() as s:
+            rows = s.execute(select(Store.id, NumberingSequence.next_number, NumberingSequence.current_year)
+                             .join(NumberingSequence, NumberingSequence.store_id == Store.id)
+                             .where(Store.device_id == device_id, NumberingSequence.module == "B2C")).all()
+        return {r[0]: (r[1], r[2]) for r in rows}
 
     def _shared(self, s: Any, shared: dict[str, Any]) -> None:
         firm = shared["firma"]

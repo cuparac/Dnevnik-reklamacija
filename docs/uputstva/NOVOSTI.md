@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 5 – 20.12.2026.
+
+- **Nova reklamacija i kada nema interneta:** administrator za svaku prodavnicu određuje jedan računar (Organizacija →
+  **Računar za unos…**). Na njemu prodavac unosi B2C reklamaciju i bez veze, kupac odmah dobija pravi broj i potvrdu, a
+  program je sam šalje na server kada se veza vrati.
+- **Neposlate reklamacije…** (Podešavanja → Server): šta još čeka slanje. Ako server nešto ne primi, program javi razlog i
+  šta treba uraditi. Ništa se ne briše samo.
+- Kada prodavnica ima određen računar, nove reklamacije za nju ne mogu da se unose sa drugih računara.
+- **Ispravka:** reklamacija iz prethodne godine može da se unese i posle prvih reklamacija iz nove godine.
+
 ## Izmena 4 – 20.12.2026.
 
 - **Odgovor kupcu (B2C):** program traži odluku, a kada se reklamacija prihvata i predlog: kako će biti rešena i do

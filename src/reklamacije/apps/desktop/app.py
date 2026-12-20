@@ -314,7 +314,7 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
     sign = server_sign_in(None, ctx.paths, ctx.store.keystore, cfg)
     if sign is None:
         return 0
-    state = build_state(sign)
+    state = build_state(sign, cfg=cfg)
     try:
         first_sync(None, state)
         frame = MainFrame(state, temp, server_cfg=cfg)
@@ -323,6 +323,7 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
         app.MainLoop()
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+        state.close_server()
         state.store.close()
     # nadogradnja iz Podešavanja → Program i u radu sa serverom (ranije se ovde nije pokretala)
     return run_after_exit(app)

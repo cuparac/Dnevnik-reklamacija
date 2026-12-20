@@ -30,7 +30,8 @@ SERVICES: dict[str, type] = {
 # Namerno NIJE ovde: izvoz/uvoz firme (DataTransferService) – radi sa putanjama fajlova, a preko
 # servera bi to bile putanje na disku servera. Preko servera dolazi u 7.5, sa prenosom sadržaja.
 # Javne metode sa ``ctx`` koje se NE izlažu (interne ili samo lokalne)
-EXCLUDED = {("complaints", "scoped")}
+EXCLUDED = {("complaints", "scoped"), ("complaints", "show_unsent"),
+            ("org", "assign_device")}  # poseban put na serveru – prvo se proverava računar (ADR-045)
 # Metode bez ``ctx`` koje prijavljen korisnik sme da pozove
 NO_CTX_ALLOWED = {
     ("settings", "get_int"), ("settings", "get_text"), ("settings", "legal_rules"),

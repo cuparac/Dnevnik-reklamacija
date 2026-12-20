@@ -296,7 +296,7 @@ posle neaktivnosti, telefon/e-mail u pogrešnom polju (K3).
 * prelazak firme (S1) i odbijen otisak koji se ne poklapa (S2);
 * kod za novi računar (S3), povezivanje računara 2 (S4); izmena na jednom vidi se na drugom (S5);
 * isti zapis istovremeno na dva računara (S6);
-* bez veze: samo pregled, izmena nije sačuvana (S7), povratak veze (S8), prijava bez veze (S9);
+* bez veze: samo pregled, izmena nije sačuvana, a na računaru prodavnice radi nova reklamacija (S7, S13), povratak veze (S8), prijava bez veze (S9);
 * opoziv računara (S10), kopija servera i vraćanje (S11), restart računara sa serverom (S12).
 
 Zatim **O1–O4** (provera nadogradnje).
@@ -305,7 +305,7 @@ Zatim **O1–O4** (provera nadogradnje).
 1. ručna kopija i provera kopija (3.3 korak 5 / Windows: `dnevnik-server kopija`, `dnevnik-server proveri-kopije`);
 2. nekoliko reklamacija sa fotografijama sa telefona i PDF-om (B2C i B2B);
 3. zauzeće: `dnevnik-server zauzece` (baza, prilozi, kopije, poslednja provera);
-4. rad na računaru bez veze sa serverom (isključite mrežu) – samo pregled; vraćanje veze;
+4. rad na računaru bez veze sa serverom (isključite mrežu) – samo pregled, a na računaru prodavnice i unos nove reklamacije; vraćanje veze;
 5. nova ručna kopija – druga kopija je mala (sadrži samo nove priloge).
 
 **Napomena za probu:** brisanje probnih podataka je u ovoj verziji još uključeno (verzija 0.1.0);

@@ -128,13 +128,33 @@ class AppState:
 
         ctx = self.user
         if self.server is not None:
-            new = self.server.connection.choose_seller(name)
+            new = self._server_seller(ctx, name)
             self.server.ctx = new
         else:
             new = replace(ctx, extra={"prodavac": self.users.check_seller(ctx, name)})
         self.ctx = new
         if self.session is not None:
             self.session.ctx = new
+
+    def _server_seller(self, ctx: AuthContext, name: str) -> AuthContext:
+        from dataclasses import replace
+
+        from reklamacije.infrastructure.remote.http import ConnectionLost
+
+        assert self.server is not None
+        if self.server.online:
+            try:
+                return self.server.connection.choose_seller(name)
+            except ConnectionLost:
+                self.server.went_offline()
+        # bez veze (ADR-045): ime se proverava u lokalnoj kopiji, a serveru se javlja kad se veza vrati
+        chosen = self.users.check_seller(ctx, name)
+        self.server.connection.choose_seller_offline(chosen)
+        return replace(ctx, extra={**ctx.extra, "prodavac": chosen})
+
+    def close_server(self) -> None:
+        if self.server is not None and self.server.outbox is not None:
+            self.server.outbox.close()
 
     @property
     def authenticator(self) -> AuthService | ServerAuth:

@@ -801,3 +801,29 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Podsetnici:** broj fiskalnog računa „refundacija“ u prozoru „Rešeno…“ dopisuje se uz način rešavanja (nema posebnu
   kolonu, pa radi i sa starijim serverom); u prozoru „Odgovor…“ stoji obaveza prijave opasnog proizvoda.
 - **Posledice:** baza se ne menja; `__revision__` je 4.
+
+## ADR-045 Unos nove B2C reklamacije bez veze, na računaru određenom za prodavnicu – P (20.12.2026, odobrio vlasnik)
+
+- **Zašto:** prodavac mora da primi reklamaciju i kada nema interneta. Menja ADR-028 (bez veze samo pregled) samo za
+  unos nove B2C reklamacije; sve ostalo bez veze je i dalje samo pregled.
+- **Računar prodavnice** (`stores.device_id`, `device_name`): određuje ga administrator (`POST /prodavnice/{id}/racunar`, server
+  proverava da je računar firme i aktivan). Nove reklamacije te prodavnice prima samo sa njega, i uz vezu; ostali dobijaju
+  poruku. Bez određenog računara sve je kao ranije. Vezuje se računar, a ne korisnik, jer isti nalog radi na više računara.
+- **Broj dodeljuje računar** i uz vezu. Reklamacija i broj se prvo trajno upisuju u `Neposlato/<firma>/neposlato.db` (zasebna
+  SQLCipher baza, jedna za sve korisnike računara, `synchronous=FULL`), pa se šalju (`complaints.receive_b2c`). Broj je veći od
+  svega što računar zna: lokalne kopije, poslednje sinhronizacije i svojih brojeva. Posle prijema sadržaj se briše.
+- **Ponovljeno slanje** iste reklamacije (ID daje računar) vraća već sačuvanu, pa izgubljen odgovor ne pravi duplikat.
+- **Server proverava broj** pod bravom reda numeracije; istu bravu uzima i promena računara. Zauzet broj se odbija
+  (`NumberTaken`). Broj sa bivšeg računara prima se samo ako je slobodan i manji od sledećeg.
+- **Problem:** reklamacija ostaje na računaru sa razlogom. Zauzet broj: korisnik bira „Dodeli novi broj…“, a stari ostaje u
+  napomeni, jer ga kupac ima na papiru. Uklanja samo administrator, uz razlog u evidenciji na serveru.
+- **Ko je uneo:** u reklamaciji autor i prodavac iz trenutka unosa; u evidenciji i ko je poslao.
+- **Lokalna kopija** prikazuje neposlatu reklamaciju (redni broj negativan, prikazani broj pravi); zapis sa servera je zamenjuje.
+  Potvrda o prijemu izdata bez veze šalje se zajedno sa reklamacijom.
+- **Opoziv računara** briše lokalne kopije, ali ne i neposlate reklamacije (jedini primerak, šifrovan); šalju se kada se računar
+  ponovo poveže sa istom firmom.
+- **Ograničenja:** posle 7 dana bez veze računar se zaključava i za unos; prilozi uz reklamaciju zajedno najviše 50 MB; kvar diska
+  pre slanja znači da ostaje samo papirna potvrda. B2B se unosi samo uz vezu.
+- **Usput ispravljeno:** unos reklamacije iz prethodne godine posle prvih iz nove godine (godišnji brojač).
+- **Posledice:** lokalna migracija `0010`, server `s0012`; `__revision__` 5. Stariji program na računaru prodavnice radi uz vezu;
+  nov program uz stariji server radi kao do sada.

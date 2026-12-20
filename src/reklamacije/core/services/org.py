@@ -251,6 +251,34 @@ class OrgService(ServiceBase):
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="prodavnica.izmenjena", object_type="store", object_id=st.id)
 
+    def assign_device(self, ctx: AuthContext, store_id: uuid.UUID, device_id: uuid.UUID | None, device_name: str,
+                      next_number: int | None = None) -> None:
+        """Računar koji jedini unosi nove reklamacije prodavnice, i bez veze (ADR-045); ``None`` – svi, uz vezu.
+
+        Poziva ga server pošto proveri računar. ``next_number`` – sledeći broj kada se menja računar (veći od
+        poslednjeg na papirnim potvrdama), da se ne ponovi broj koji je stari računar dodelio bez veze."""
+        tid = self._tid(ctx)
+        with self.store.session() as s, s.begin():
+            st = s.get(Store, store_id)
+            if st is None or st.tenant_id != tid:
+                raise NotFound("Prodavnica nije pronađena.")
+            seq = numbering.lock(s, numbering.sequence_for(s, tid, "B2C", st.business_entity_id, st.id).id)
+            assert seq is not None
+            s.refresh(st)
+            if next_number is not None and next_number != seq.next_number:
+                if next_number < seq.next_number:
+                    raise ValidationError(f"Sledeći broj ne može biti manji od {seq.next_number}.")
+                seq.next_number, seq.version = next_number, seq.version + 1
+                if seq.current_year is None:
+                    seq.current_year = self.clock().astimezone().year
+            old = st.device_id
+            st.device_id, st.device_name = device_id, (device_name[:200] if device_id else None)
+            st.updated_by, st.version = ctx.user_id, st.version + 1
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="prodavnica.racunar",
+                         object_type="store", object_id=st.id,
+                         details={"stari": str(old) if old else "", "novi": str(device_id) if device_id else "",
+                                  "sledeci": seq.next_number})
+
     def list_stores(self, ctx: AuthContext, entity_id: uuid.UUID) -> list[Store]:
         if ctx.tenant_id is None:
             return []

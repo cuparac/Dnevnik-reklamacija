@@ -1,6 +1,7 @@
 """Izvoz i uvoz kompletnih podataka firme (verzionisan ZIP, bez dupliranja, bez prepisivanja)."""
 
 import json
+import uuid
 import zipfile
 import pytest
 from sqlalchemy import func, select
@@ -13,7 +14,7 @@ from reklamacije.core.services.complaints import AttachmentInput, ComplaintServi
 from reklamacije.core.services.org import OrgService
 from reklamacije.core.services.transfer import DataTransferService, describe
 from reklamacije.infrastructure.database.datastore import DataStore
-from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument, NumberingSequence
+from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument, NumberingSequence, Store
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
 from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
@@ -146,3 +147,23 @@ def test_corrupted_or_foreign_files_rejected(world, tmp_path):
         svc.import_merge(world.admin, bad)
     assert count(world.store, Complaint) == before
     assert svc.inspect(good).rows["complaints"] == 2
+
+
+def test_store_computer_is_not_imported(world, tmp_path):
+    """Računar prodavnice (ADR-045) važi samo na serveru na kome je registrovan."""
+    with world.store.session() as s, s.begin():
+        for st in s.scalars(select(Store)):
+            st.device_id, st.device_name = uuid.uuid4(), "Centar-1"
+    zip_path = tmp_path / "izvoz.zip"
+    svc = DataTransferService(world.store, world.clock)
+    svc.export_tenant(world.admin, zip_path)
+    other = new_store(tmp_path, world.clock)
+    try:
+        DataTransferService(other, world.clock).import_new(zip_path)
+        with other.session() as s:
+            stores = s.scalars(select(Store)).all()
+            assert stores and all(st.device_id is None and st.device_name is None for st in stores)
+    finally:
+        other.close()
+    # dodela računara posle izvoza nije razlika u podacima
+    assert not svc.import_merge(world.admin, zip_path).conflicts

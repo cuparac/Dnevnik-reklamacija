@@ -25,6 +25,7 @@ from reklamacije.apps.desktop.views.help import HelpView
 from reklamacije.apps.desktop.views.notifications import NotificationsView
 from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
+from reklamacije.apps.desktop.unsent_ui import show_unsent
 from reklamacije.apps.desktop.widgets import Sidebar, display_area, run_action, show_error, show_info
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.errors import NotSupported
@@ -33,6 +34,8 @@ from reklamacije.core.services.complaints import ComplaintRow
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
 from reklamacije.infrastructure.diagnostics import disk_status
 from reklamacije.infrastructure.remote.config import ServerConfig
+from reklamacije.infrastructure.remote.mode import ServerMode
+from reklamacije.infrastructure.remote.outbox import PROBLEM
 
 log = logging.getLogger("reklamacije.gui")
 CONNECTION_STATUS = "Lokalni režim – server nije podešen"  # ADR-011; Online/Offline/Sinhronizacija – sa serverom
@@ -65,6 +68,9 @@ class MainFrame(wx.Frame):
         self._asked_relogin = False
         self._revoked_handled = False
         self._newer_told = False
+        self._sent_seen = 0
+        self._problems_told: set[uuid.UUID] = set()
+        self._telling = False
         apply_icon(self)
         area = display_area(self)
         self.SetMinSize(wx.Size(min(1080, area.width), min(680, area.height)))
@@ -281,9 +287,32 @@ class MainFrame(wx.Frame):
                              _("Ponovna prijava"), wx.YES_NO | wx.ICON_QUESTION, self) == wx.YES:
                 wx.CallAfter(self.relogin)
         self.update_status()
+        if mode is not None:
+            self._unsent_news(mode)
         settings = self.pages.get("settings")
         if isinstance(settings, SettingsView) and settings.server_panel is not None:
             settings.server_panel.refresh()
+
+    def _unsent_news(self, mode: ServerMode) -> None:
+        """Naknadno poslate reklamacije osvežavaju prikaz; za odbijenu se jednom pojavi poruka (ADR-045)."""
+        if not self.IsShown():
+            return
+        if mode.sent_count != self._sent_seen:
+            self._sent_seen = mode.sent_count
+            self.refresh_current()
+        new = {r.id for r in mode.unsent() if r.state == PROBLEM} - self._problems_told
+        if not new or self._telling:
+            return
+        self._problems_told |= new
+        self._telling = True
+        try:
+            if wx.MessageBox(_("Server nije primio reklamaciju koja je uneta na ovom računaru. Ništa nije izgubljeno – "
+                               "reklamacija je i dalje sačuvana ovde.\n\nPogledati razlog i šta treba da se uradi?"),
+                             _("Neposlata reklamacija"), wx.YES_NO | wx.ICON_WARNING, self) == wx.YES:
+                show_unsent(self, self.state, self.temp_dir)
+        finally:
+            self._telling = False
+        self.update_status()
 
     def reload_selection(self) -> None:
         st = self.state
@@ -469,7 +498,13 @@ class MainFrame(wx.Frame):
             self.background.stop()
             self.background = None
         self.state.ctx = None
+        left = [r.display for r in mode.unsent()]
+        self.state.close_server()
         forget_this_device(self, mode.replica, self.server_cfg)
+        if left:  # jedini primerak – ne briše se (ADR-045)
+            show_info(self, _(f"Na ovom računaru je ostalo neposlatih reklamacija: {len(left)} ({', '.join(left[:10])}).\n\n"
+                              "Nisu obrisane. Kada administrator ponovo poveže ovaj računar sa serverom firme, program "
+                              "će ih poslati. Do tada ih javite administratoru sa papirnih potvrda."))
         self.Close(force=True)
 
     def relogin(self) -> None:
@@ -500,7 +535,7 @@ class MainFrame(wx.Frame):
         sign = server_sign_in(None, app_paths, old.keystore, self.server_cfg, before_wipe=old.close)
         if sign is None:
             return False
-        build_state(sign, self.state)
+        build_state(sign, self.state, self.server_cfg)
         old.close()
         self._asked_relogin = False
         first_sync(None, self.state)

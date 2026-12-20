@@ -64,6 +64,16 @@ kako se koriste njegovi lični podaci. Odštampana potvrda se sama čuva uz rekl
 
 ![Potvrda o prijemu pre štampe](slike/potvrda.png)
 
+### Kada nema interneta
+
+Ako je vaš računar određen za prodavnicu, reklamaciju unosite **isto kao i inače**. Broj je konačan i potvrdu odmah štampate.
+Dole u prozoru piše „NEPOSLATO“ dok se veza ne vrati, a program je tada sam šalje. Ne unosite je ponovo.
+
+- Odgovor, status i ostale izmene mogu tek kada se veza vrati.
+- Ako se pojavi poruka da server nije primio reklamaciju, kliknite **Da**, pročitajte šta treba da uradite ili pozovite
+  administratora.
+- Ako program kaže da reklamacije unosi drugi računar, unesite je na tom računaru.
+
 ## 4. Pronalaženje reklamacije
 
 Na kontrolnoj tabli kucajte u pretragu broj reklamacije, ime kupca, naziv ili šifru artikla ili

@@ -257,6 +257,11 @@ class PraznikOdgovor(BaseModel):
     naziv: str
 
 
+class RacunarProdavnice(BaseModel):
+    uredjaj_id: uuid.UUID | None = None
+    sledeci_broj: int | None = Field(default=None, ge=1, le=999_999_999)
+
+
 class JaOdgovor(BaseModel):
     korisnik_id: uuid.UUID
     vlasnik_platforme: bool
@@ -523,6 +528,21 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
                 with request_context(ctx.tenant_id, ctx.user_id):
                     name = UserService(data, clock).check_seller(ctx, z.ime)
             access.set_seller(token, name)
+            return {"ok": True}
+
+        @app.post(f"{API}/prodavnice/{{prodavnica_id}}/racunar")
+        def racunar_prodavnice(prodavnica_id: uuid.UUID, z: RacunarProdavnice,
+                               ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+            """Računar koji unosi nove reklamacije prodavnice, i bez veze (ADR-045); samo aktivan računar firme."""
+            name = ""
+            devices = access.list_devices(ctx)  # samo administrator firme
+            if z.uredjaj_id is not None:
+                found = next((x for x in devices if x.id == z.uredjaj_id and x.status == "active"), None)
+                if found is None:
+                    raise NotFound("Računar nije pronađen ili mu je pristup opozvan.")
+                name = found.name
+            with request_context(ctx.tenant_id, ctx.user_id):
+                services["org"].assign_device(ctx, prodavnica_id, z.uredjaj_id, name, z.sledeci_broj)
             return {"ok": True}
 
         @app.get(f"{API}/mogucnosti")

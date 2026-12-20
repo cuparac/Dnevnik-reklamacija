@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import wx
+from sqlalchemy.exc import SQLAlchemyError
 
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import fmt_datetime
@@ -34,6 +35,7 @@ from reklamacije.infrastructure.remote.http import (
     split_url,
 )
 from reklamacije.infrastructure.remote.mode import REVOKED_MESSAGE, ServerMode, Status
+from reklamacije.infrastructure.remote.outbox import PROBLEM, OutboxError, open_outbox
 from reklamacije.infrastructure.remote.replica import Replica, SyncProgress
 from reklamacije.infrastructure.remote.services import SERVICES
 from reklamacije.infrastructure.security.keystore import KeyStore
@@ -253,8 +255,9 @@ class ServerLoginDialog(FormDialog):
         f = self.form
         user = f.text("username", _("Korisničko ime"), username, required=True, on_enter=self._to_password)
         self._pwd = f.text("password", _("Lozinka"), required=True, password=True)
-        self.finish(_("Prijavi se"), note=_(f"Server: {cfg.url}\nBez veze sa serverom moguć je samo pregled "
-                                            "podataka sa poslednje sinhronizacije."))
+        self.finish(_("Prijavi se"), note=_(f"Server: {cfg.url}\nBez veze sa serverom moguć je pregled podataka sa "
+                                            "poslednje sinhronizacije,\na na računaru prodavnice i unos novih "
+                                            "reklamacija."))
         (self._pwd if username else user).SetFocus()
 
     def _to_password(self) -> None:
@@ -365,16 +368,28 @@ def forget_this_device(parent: wx.Window | None, replica: Replica, cfg: ServerCo
     forget_device_files(parent, AppPaths(replica.paths.root.parent.parent), replica.keystore, cfg)
 
 
-def build_state(sign: ServerSignIn, state: AppState | None = None) -> AppState:
+def build_state(sign: ServerSignIn, state: AppState | None = None, cfg: ServerConfig | None = None) -> AppState:
     """Stanje programa za prijavljenog korisnika; postojeće stanje (ponovna prijava) se preusmerava na
     njegovu lokalnu kopiju, pa ekrani koji ga drže rade dalje."""
     if state is None:
         state = AppState(sign.replica.store)
     else:
+        state.close_server()
         state.use_store(sign.replica.store)
     local = {name: getattr(state, name) for name in SERVICES}
-    mode = ServerMode(sign.connection, sign.replica, local, sign.ctx, online=sign.online)
+    outbox = None
+    if cfg is not None:
+        try:
+            root = sign.replica.paths.root.parent.parent  # <podaci>/ServerKopija/<korisnik>
+            outbox = open_outbox(AppPaths(root), sign.replica.keystore, cfg.tenant_id)
+        except (OutboxError, OSError, SQLAlchemyError):
+            log.exception("Neposlate reklamacije nisu otvorene")
+            show_error(None, _("Reklamacije sačuvane bez veze sa serverom ne mogu da se otvore na ovom računaru. "
+                               "Unos bez veze sada nije moguć. Javite administratoru; fajl nije obrisan."))
+    mode = ServerMode(sign.connection, sign.replica, local, sign.ctx, online=sign.online, outbox=outbox,
+                      device_id=cfg.device_id if cfg is not None else None)
     state.enter_server_mode(mode, sign.username, sign.device_token)
+    mode.restore_unsent()
     return state
 
 
@@ -485,7 +500,15 @@ def status_text(state: AppState) -> str:
         return f"●  {_(mode.status.value)}{where} – " + _(progress.text)
     last = mode.last_sync
     when = fmt_datetime(last) if last else _("još nije")
-    return f"●  {_(mode.status.value)}{where} – " + _(f"poslednja sinhronizacija: {when}")
+    unsent = mode.unsent()
+    text = mode.status.value
+    if mode.status is Status.OFFLINE and mode.enters_offline:
+        text = "Bez veze – nove reklamacije se čuvaju na ovom računaru"
+    waiting = ""
+    if unsent:
+        waiting = _(f"NEPOSLATO: {len(unsent)}") + (_(" (ima problema)") if any(r.state == PROBLEM for r in unsent) else "")
+        waiting += " – "
+    return f"●  {_(text)}{where} – {waiting}" + _(f"poslednja sinhronizacija: {when}")
 
 
 # ---------------------------------------------------------------------- Podešavanja → Server
@@ -500,6 +523,9 @@ class ServerPanel(wx.Panel):
         sync = wx.Button(self, label=_("Sinhronizuj sada"))
         sync.Bind(wx.EVT_BUTTON, lambda _e: self._sync())
         row.Add(sync, 0, wx.RIGHT, 8)
+        self.unsent_btn = wx.Button(self, label=_("Neposlate reklamacije…"))
+        self.unsent_btn.Bind(wx.EVT_BUTTON, lambda _e: self._unsent())
+        row.Add(self.unsent_btn, 0, wx.RIGHT, 8)
         if state.can(Action.MANAGE_USERS):
             code = wx.Button(self, label=_("Kod za novi računar…"))
             code.Bind(wx.EVT_BUTTON, lambda _e: self._code())
@@ -518,12 +544,19 @@ class ServerPanel(wx.Panel):
         mode = self.state.server
         if mode is None or self.cfg is None:
             return
+        self.unsent_btn.Show(mode.enters_offline or bool(mode.unsent()))
         current = mode.connection.transport.base_url
         server = self.cfg.url if current == self.cfg.url else _(f"{current} (glavna adresa: {self.cfg.url})")
         others = len(self.cfg.alternates)
         extra = _(f"\nRezervnih adresa: {others}") if others else ""
         self.info.SetLabel(_(f"Server: {server}{extra}\nOvaj računar: {self.cfg.device_name}\n")
                            + status_text(self.state))
+
+    def _unsent(self) -> None:
+        from reklamacije.apps.desktop.unsent_ui import show_unsent
+
+        show_unsent(self, self.state, self.state.store.paths.data / "privremeno")
+        self.refresh()
 
     def _addresses(self) -> None:
         if self.cfg is None:
@@ -723,6 +756,17 @@ class DevicesDialog(wx.Dialog):
                              fmt_datetime(datetime.fromisoformat(last)) if last else ""]))
         self.list.set_rows(rows)
 
+    def _stores_of(self, device_id: str) -> str:
+        """Upozorenje ako računar unosi reklamacije neke prodavnice (ADR-045)."""
+        st = self.state
+        names = run_action(self, lambda: [s.name for e in st.org.list_business_entities(st.user)
+                                          for s in st.org.list_stores(st.user, e.id)
+                                          if s.device_id is not None and str(s.device_id) == device_id]) or []
+        if not names:
+            return ""
+        return _(f"\n\nPAŽNJA: ovaj računar unosi nove reklamacije za: {', '.join(names)}. Prvo proverite da na njemu nema "
+                 "neposlatih reklamacija. Posle opoziva odredite drugi računar (Organizacija → Računar za unos…).")
+
     def _revoke(self) -> None:
         d = self.list.selected()
         mode = self.state.server
@@ -731,7 +775,7 @@ class DevicesDialog(wx.Dialog):
         if wx.MessageBox(_(f"Opozvati računar „{d['naziv']}“?\n\nNa njemu se više niko neće moći prijaviti na "
                            "server. Lokalna kopija podataka na tom računaru briše se kada se sledeći put poveže sa "
                            "serverom; računar koji se više ne poveže drži kopiju zaključanu (posle 7 dana bez veze "
-                           "pregled nije moguć)."),
+                           "pregled nije moguć).") + self._stores_of(str(d["id"])),
                          _("Opoziv računara"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) != wx.YES:
             return
         run_action(self, lambda: mode.connection.revoke_device(uuid.UUID(d["id"])))

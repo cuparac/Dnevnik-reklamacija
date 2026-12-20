@@ -158,7 +158,7 @@ def test_two_computers_same_firm_then_offline_view_only(live, tmp_path):
     got = a.complaints.get(a.ctx, r1.complaint_id)
     assert a.mode.status is Status.OFFLINE and got["complaint"].number == 1
     assert a.complaints.open_attachment(a.ctx, got["documents"][0].id) == ("racun.pdf", b"%PDF-1.4 racun")
-    with pytest.raises(ValidationError, match="samo pregled"):
+    with pytest.raises(ValidationError, match="NIJE sačuvana"):
         b2c(a, p1)
     assert a.replica_rows()[1] == 3
     # veza se vraća

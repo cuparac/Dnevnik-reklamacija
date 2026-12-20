@@ -23,6 +23,10 @@ class ConflictError(DomainError):
     pass
 
 
+class NumberTaken(ConflictError):
+    """Broj reklamacije unete na računaru prodavnice je na serveru već iskorišćen (ADR-045)."""
+
+
 class AuthenticationError(DomainError):
     pass
 

@@ -270,7 +270,9 @@ class ServerAccessService(ServiceBase):
             sess.last_used_at = now
             user_id, tenant_id, seller = sess.user_id, sess.tenant_id, sess.seller_name
         ctx = AuthService(self.store, self.clock).context(user_id, tenant_id)
-        return replace(ctx, extra={"prodavac": seller}) if seller else ctx
+        # računar (ADR-045): nove reklamacije prodavnice unosi samo računar određen za nju
+        extra = ({"prodavac": seller} if seller else {}) | ({"uredjaj": d.id.hex} if d is not None else {})
+        return replace(ctx, extra=extra) if extra else ctx
 
     def set_seller(self, token: str, name: str) -> None:
         """Izabrani prodavac za ovu prijavu (ADR-038); ime je već provereno sa spiska naloga."""
