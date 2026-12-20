@@ -60,3 +60,14 @@ def news_html(md: str) -> str:
         else:
             out.append(f"<p>{text}</p>")
     return re.sub(r"((?:<li>.*?</li>\n?)+)", r"<ul>\1</ul>", "\n".join(out))
+
+
+def news_since(md: str, seen: int | None) -> str:
+    """Odeljci „## Izmena N …“ noviji od izmene ``seen`` (bez nje: samo najnoviji), redom kao u fajlu."""
+    sections = re.split(r"\n(?=## )", md.strip())
+    out = []
+    for sec in sections:
+        m = re.match(r"## Izmena (\d+)\b", sec)
+        if m and (int(m.group(1)) > seen if seen is not None else not out):
+            out.append(sec)
+    return "\n\n".join(out)

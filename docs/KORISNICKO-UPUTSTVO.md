@@ -341,6 +341,8 @@ administrator firme):
    pokaže instaliranu i novu verziju i traži potvrdu.
 3. Program napravi rezervnu kopiju „pre nadogradnje“, zatvori se, zameni svoje fajlove i za
    nekoliko sekundi se sam ponovo pokrene. Ako zamena ne uspe, vraća se stara verzija.
+4. Pre prijave se pojavi poruka „Nadogradnja je uspela“ sa novom verzijom i spiskom novosti. Spisak je uvek i u meniju
+   Pomoć → Novosti u programu. Prozor se sam zatvori posle 15 sekundi i otvara se prijava.
 
 Pre nadogradnje zatvorite prozore File Explorer-a u kojima je otvoren folder programa: dok je folder otvoren, Windows
 ne dozvoljava njegovu zamenu. Program tada pokrene staru verziju i kaže to; zatvorite prozor i ponovite nadogradnju.

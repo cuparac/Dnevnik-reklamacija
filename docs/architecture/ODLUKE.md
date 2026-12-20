@@ -785,6 +785,10 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
   `__revision__` na vrh se upisuje odeljak „Izmena N – datum“, jezikom korisnika; test to proverava.
 - **Posledice:** sve radi bez interneta i servera; server i baza se ne menjaju. Paket je veći za oko 3,5 MB (slike).
   `__revision__` je 3.
+- **Poruka posle nadogradnje (21.12.2026, izmena 10):** pri prvom pokretanju posle nadogradnje, pre prijave, prozor
+  „Nadogradnja je uspela“ sa verzijom i odeljcima NOVOSTI novijim od izmene koju je računar imao. Poslednja viđena izmena
+  je u `Config/izmena.json` (bez ličnih podataka). Prikazuje se posle nadogradnje iz programa i posle ručne zamene
+  foldera kada je izmena veća; ne pri prvom pokretanju programa. Sam se zatvara posle 15 s (odbrojavanje na dugmetu).
 
 ## ADR-044 Dopune po čl. 63 i 173 ZZP: evidencija, odgovor, obaveštenje za prodavnicu – P (20.12.2026, odobrio vlasnik)
 

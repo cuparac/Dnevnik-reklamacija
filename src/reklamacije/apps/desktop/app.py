@@ -47,8 +47,10 @@ class DesktopApp(wx.App):
         return self.Event_Skip
 
 
-def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
-    """Ostaci reseta za probu i nadogradnje (stari/privremeni folder programa) – u pozadini."""
+def _cleanup_after_update_or_reset(ctx: AppContext) -> bool:
+    """Ostaci reseta za probu i nadogradnje (stari/privremeni folder programa) – u pozadini.
+
+    Vraća True kada je ovo prvo pokretanje posle uspešne nadogradnje iz programa."""
     import threading
 
     from reklamacije.infrastructure import update
@@ -75,8 +77,28 @@ def _cleanup_after_update_or_reset(ctx: AppContext) -> None:
         helper = int(args[i + 3]) if len(args) > i + 3 and args[i + 3].isdigit() else None
         threading.Thread(target=update.cleanup, args=(current[0], targets, helper), daemon=True).start()
         log.info("Nadogradnja završena: verzija %s", current[1].label())
-    elif update.FAILED_ARG not in args and current is not None:  # zaostalo od ranije nadogradnje
+        return True
+    if update.FAILED_ARG not in args and current is not None:  # zaostalo od ranije nadogradnje
         threading.Thread(target=update.cleanup_stale, args=(current[0],), daemon=True).start()
+    return False
+
+
+def _announce_update(ctx: AppContext, updated: bool) -> None:
+    """Posle nadogradnje (iz programa ili ručne zamene foldera): poruka da je uspela i šta je novo."""
+    from reklamacije import __revision__
+    from reklamacije.apps.desktop.update_ui import UpdatedDialog
+
+    seen = preferences.load_seen_revision(ctx.paths.config)
+    if seen != __revision__:
+        try:
+            preferences.save_seen_revision(ctx.paths.config, __revision__)
+        except OSError:
+            log.warning("Izmena programa nije zapisana u podešavanja računara")
+    if ctx.state is DataState.NEW or not (updated or (seen is not None and seen < __revision__)):
+        return
+    dlg = UpdatedDialog(None, seen, from_program=updated)
+    dlg.ShowModal()
+    dlg.Destroy()
 
 
 def temp_dir_for(ctx: AppContext) -> Path:
@@ -221,8 +243,9 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
         apply_appearance(app, preferences.DEFAULT)
         wx.MessageBox(str(exc), _("Podaci nisu dostupni"), wx.OK | wx.ICON_ERROR)
         return 2
-    _cleanup_after_update_or_reset(ctx)
+    updated = _cleanup_after_update_or_reset(ctx)
     apply_appearance(app, appearance or preferences.load_appearance(ctx.paths.config))
+    _announce_update(ctx, updated)
     from reklamacije.infrastructure.remote import config as remote_config
 
     server_cfg = remote_config.load(ctx.paths)

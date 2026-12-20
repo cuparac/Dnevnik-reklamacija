@@ -1,5 +1,11 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 10 – 21.12.2026.
+
+- **Posle nadogradnje** program pre prijave pokaže poruku „Nadogradnja je uspela“, novu verziju i šta je novo od verzije
+  koju je računar imao. Prozor se sam zatvori posle 15 sekundi (odbrojavanje piše na dugmetu „U redu“). Isto i kada
+  se folder programa zameni ručno novim.
+
 ## Izmena 9 – 21.12.2026.
 
 - **Nadogradnja:** program pre nadogradnje podseti da zatvorite folder programa u File Explorer-u. Ako je folder ipak

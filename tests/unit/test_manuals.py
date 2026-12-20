@@ -29,3 +29,58 @@ def test_news_html():
     html = manuals.news_html("# Naslov\n\n## Prvo\n\n- **Jedan** i\n  nastavak <x>\n- dva\n\nPasus.\n")
     assert html.replace("\n", "") == ("<h3>Prvo</h3><ul><li><b>Jedan</b> i nastavak &lt;x&gt;</li><li>dva</li></ul>"
                                       "<p>Pasus.</p>")
+
+
+def test_news_since_shows_only_what_this_computer_did_not_have():
+    md = "# Novosti\n\n## Izmena 9 – x\n\n- devet\n\n## Izmena 8 – x\n\n- osam\n\n## Izmena 7 – x\n\n- sedam\n"
+    assert "devet" in manuals.news_since(md, 7) and "osam" in manuals.news_since(md, 7)
+    assert "sedam" not in manuals.news_since(md, 7)
+    assert manuals.news_since(md, 9) == ""
+    only = manuals.news_since(md, None)  # ne zna se šta je bilo: samo najnovije
+    assert "devet" in only and "osam" not in only
+
+
+def test_seen_revision_file(tmp_path):
+    from reklamacije.apps.desktop import preferences
+
+    assert preferences.load_seen_revision(tmp_path) is None
+    preferences.save_seen_revision(tmp_path, 9)
+    assert preferences.load_seen_revision(tmp_path) == 9
+    (tmp_path / preferences.SEEN_FILE).write_text('{"izmena": "x"}', encoding="utf-8")
+    assert preferences.load_seen_revision(tmp_path) is None  # neispravan sadržaj se ne poštuje
+
+
+def test_announce_after_update(tmp_path, monkeypatch):
+    """Poruka posle nadogradnje: iz programa uvek; posle ručne zamene samo kada je izmena veća; ne pri prvom pokretanju."""
+    from types import SimpleNamespace
+    from typing import Any
+
+    from reklamacije.apps.desktop import app, preferences, update_ui
+    from reklamacije.infrastructure.database.datastore import DataState
+
+    shown = []
+
+    class Fake:
+        def __init__(self, _parent, seen, from_program=True):
+            shown.append((seen, from_program))
+
+        def ShowModal(self):  # noqa: N802
+            return 0
+
+        def Destroy(self):  # noqa: N802
+            pass
+
+    monkeypatch.setattr(update_ui, "UpdatedDialog", Fake)
+    ctx: Any = SimpleNamespace(paths=SimpleNamespace(config=tmp_path), state=DataState.READY)
+    app._announce_update(ctx, updated=False)  # prvi put: samo zapiše izmenu
+    assert shown == [] and preferences.load_seen_revision(tmp_path) == __revision__
+    app._announce_update(ctx, updated=False)  # ista izmena: ništa
+    assert shown == []
+    preferences.save_seen_revision(tmp_path, __revision__ - 2)  # ručno zamenjen folder programa
+    app._announce_update(ctx, updated=False)
+    assert shown == [(__revision__ - 2, False)] and preferences.load_seen_revision(tmp_path) == __revision__
+    app._announce_update(ctx, updated=True)  # nadogradnja iz programa (npr. ista izmena ponovo)
+    assert shown[-1] == (__revision__, True)
+    new: Any = SimpleNamespace(paths=SimpleNamespace(config=tmp_path / "novo"), state=DataState.NEW)
+    app._announce_update(new, updated=True)  # prvo pokretanje programa: bez poruke
+    assert len(shown) == 2

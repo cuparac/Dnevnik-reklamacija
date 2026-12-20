@@ -107,3 +107,64 @@ def required_by_server(message: str, config_dir: Path, temp_folder: Path) -> boo
         log.info("Nadogradnja programa jer je server traži: %s → %s", old.label(), new.label())
 
     return check_online(None, config_dir, temp_folder, prepare, lambda start: start())
+
+
+class UpdatedDialog(wx.Dialog):
+    """Prvo pokretanje posle nadogradnje: potvrda da je uspela i šta je novo od izmene koju je računar imao."""
+
+    SECONDS = 15  # posle toga se zatvara sam i ide prijava
+
+    def __init__(self, parent: wx.Window | None, seen: int | None, from_program: bool = True,
+                 seconds: int = SECONDS) -> None:
+        import wx.html
+
+        from reklamacije import __revision__
+        from reklamacije.apps.desktop import theme
+        from reklamacije.infrastructure import manuals
+
+        super().__init__(parent, title=_("Nadogradnja je uspela"), style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        self.SetBackgroundColour(theme.colour(theme.PAGE_BG))
+        s = wx.BoxSizer(wx.VERTICAL)
+        s.Add(theme.heading(self, _("Nadogradnja je uspela") if from_program else _("Program je nadograđen"), 14),
+              0, wx.ALL, 18)
+        s.Add(wx.StaticText(self, label=_(f"Na ovom računaru je sada verzija {__version__}, izmena {__revision__}. "
+                                          "Podaci su sačuvani.")), 0, wx.LEFT | wx.RIGHT, 18)
+        try:
+            news = manuals.news_since((manuals.folder() / manuals.NEWS).read_text(encoding="utf-8"), seen)
+        except OSError:
+            news = ""
+        if news:
+            s.Add(theme.heading(self, _("Šta je novo"), 12), 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
+            html = wx.html.HtmlWindow(self, size=wx.Size(620, 300), style=wx.html.HW_SCROLLBAR_AUTO | wx.BORDER_THEME)
+            html.SetStandardFonts(theme.font().GetPointSize())
+            html.SetBorders(12)
+            html.SetPage(f'<html><body bgcolor="{theme.CARD_BG}" text="{theme.TEXT}">'
+                         f"{manuals.news_html(news)}</body></html>")
+            s.Add(html, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 18)
+        s.Add(theme.muted(self, _("Sve izmene su uvek u meniju Pomoć → Novosti u programu.")), 0, wx.ALL, 18)
+        self.left = seconds
+        self.ok = wx.Button(self, wx.ID_OK, self._label())
+        self.ok.SetDefault()
+        s.Add(self.ok, 0, wx.ALIGN_RIGHT | wx.LEFT | wx.RIGHT | wx.BOTTOM, 18)
+        self.SetSizerAndFit(s)
+        self.CentreOnScreen()
+        self.timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self._tick, self.timer)
+        self.Bind(wx.EVT_WINDOW_DESTROY, lambda e: (self.timer.Stop(), e.Skip()))
+        self.timer.Start(1000)
+
+    def _label(self) -> str:
+        return _(f"U redu ({self.left})")
+
+    def _tick(self, _evt: wx.TimerEvent) -> None:
+        """Odbrojavanje na dugmetu; na nuli se prozor zatvara kao da je kliknuto „U redu“."""
+        self.left -= 1
+        if self.left <= 0:
+            self.timer.Stop()
+            if self.IsModal():
+                self.EndModal(wx.ID_OK)
+            else:
+                self.Close()
+            return
+        self.ok.SetLabel(self._label())
+        self.Layout()

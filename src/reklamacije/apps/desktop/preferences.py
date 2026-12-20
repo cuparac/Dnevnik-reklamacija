@@ -98,3 +98,24 @@ def update_check_due(config_dir: Path, now_iso: str) -> bool:
         return datetime.fromisoformat(now_iso) - datetime.fromisoformat(last) >= timedelta(hours=CHECK_INTERVAL_HOURS)
     except ValueError:
         return True
+
+
+# ------------------------------------------------------------------ poslednja izmena koju je ovaj računar video
+SEEN_FILE = "izmena.json"
+
+
+def load_seen_revision(config_dir: Path) -> int | None:
+    """Izmena programa pri prethodnom pokretanju na ovom računaru; None = nije zapisana (prvi put)."""
+    try:
+        value = json.loads((config_dir / SEEN_FILE).read_text(encoding="utf-8")).get("izmena")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def save_seen_revision(config_dir: Path, revision: int) -> None:
+    config_dir.mkdir(parents=True, exist_ok=True)
+    target = config_dir / SEEN_FILE
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"izmena": revision}), encoding="utf-8")
+    os.replace(tmp, target)
