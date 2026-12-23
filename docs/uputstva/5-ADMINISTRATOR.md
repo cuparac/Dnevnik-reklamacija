@@ -134,8 +134,8 @@ nazive dobija sa servera. Kada postoji noviji program, to piše u statusnoj trac
 
 ## 7. Uputstva i novosti
 
-Meni **Pomoć** svakom korisniku nudi uputstvo za njegovo radno mesto, pa ne morate da ih šaljete. Ispod
-uputstava je spisak novosti – pogledajte ga posle svake nadogradnje.
+Meni **Pomoć** svakom korisniku nudi uputstvo za njegovo radno mesto, pa ne morate da ih šaljete. Sva uputstva vidite
+samo vi, kao administrator. Ispod uputstava je spisak novosti – pogledajte ga posle svake nadogradnje.
 
 ![Pomoć: uputstvo za vaše radno mesto (1) i novosti u programu (2)](slike/pomoc.png)
 

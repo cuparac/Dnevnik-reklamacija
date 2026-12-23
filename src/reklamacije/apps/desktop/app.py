@@ -351,7 +351,7 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
         return 0
     state = build_state(sign, cfg=cfg)
     try:
-        first_sync(None, state)
+        first_sync(None, state, cfg)
         frame = MainFrame(state, temp, server_cfg=cfg)
         app.frame = frame
         frame.Show()

@@ -84,3 +84,31 @@ def test_announce_after_update(tmp_path, monkeypatch):
     new: Any = SimpleNamespace(paths=SimpleNamespace(config=tmp_path / "novo"), state=DataState.NEW)
     app._announce_update(new, updated=True)  # prvo pokretanje programa: bez poruke
     assert len(shown) == 2
+
+
+def test_only_admin_sees_all_manuals():
+    for role in (*Role, None):
+        seen = manuals.visible_for(role)
+        assert seen == (manuals.MANUALS if role is Role.TENANT_ADMIN else (manuals.for_role(role),))
+
+
+def test_who_waits_for_first_sync():
+    """Čeka se samo prvi korisnik računara i računar za unos prodavnice; ostali rade odmah."""
+    from datetime import datetime
+    from types import SimpleNamespace
+    from typing import Any
+
+    from reklamacije.apps.desktop.server_ui import waits_for_first_sync
+
+    def waits(users: int, *, shop: bool = False, online: bool = True, synced: bool = False,
+              role: Role = Role.OPERATOR) -> bool:
+        mode: Any = SimpleNamespace(online=online, last_sync=datetime(2026, 12, 23) if synced else None,
+                                    enters_offline=shop, ctx=SimpleNamespace(role=role))
+        cfg: Any = SimpleNamespace(users={str(i): "x" for i in range(users)})
+        return waits_for_first_sync(mode, cfg)
+
+    assert waits(1) and not waits(2)
+    assert waits(2, shop=True) and not waits(2, shop=True, role=Role.TENANT_ADMIN)
+    assert waits(1, role=Role.TENANT_ADMIN)
+    assert not waits(1, synced=True) and not waits(2, shop=True, synced=True)
+    assert not waits(1, online=False)

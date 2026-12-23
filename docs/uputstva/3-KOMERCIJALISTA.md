@@ -41,4 +41,9 @@ Na kraju **Sačuvaj reklamaciju** – broj se dodeljuje po pravnom licu.
   Svaka firma ima svoje partnere: prikazuju se oni iz firme izabrane gore, u polju „Pravno lice“.
 - Meni **Izveštaji** – npr. „po poslovnom partneru“; izvoz u PDF ili Excel.
 
-Za unos datuma, pretragu i rokove važi isto kao u uputstvu za prodavca.
+## 5. Korisno
+
+- **Datumi** se kucaju samo ciframa: `71226` → `07.12.2026`. Kalendar je na dugmetu pored polja.
+- **Pretraga:** broj reklamacije, partner, artikal, šifra ili serijski broj, pa **Enter**. Dvoklik otvara reklamaciju.
+- **Rokovi:** kartica **Rokovi** u reklamaciji i meni **Obaveštenja** pokazuju rokove koji ističu i istekle.
+  Crveno – rok je istekao, žuto – uskoro ističe.

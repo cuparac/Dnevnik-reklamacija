@@ -440,6 +440,11 @@ Plan i obrazloženje: `docs/architecture/FAZA-7-PLAN-SERVER.md`. Odobreno:
   pri promeni prava kopija se pravi iznova. Prijava bez veze proverava lozinku prema scrypt proveri iz
   poslednje prijave uz vezu (lozinka se ne čuva). Evidencija aktivnosti se ne kopira (vodi je server).
   Lokalna baza „samo ovaj računar“ se u serverskom režimu ne otvara i ne menja.
+- **Prva kopija drugog korisnika (23.12.2026, izmena 11):** uz vezu se sve čita sa servera, pa se na prvu kopiju čeka samo
+  kod prvog korisnika računara i na računaru za unos prodavnice (brojevi se dodeljuju iz kopije, ADR-045). Ostalima se
+  pravi u pozadini (`server_ui.waits_for_first_sync`). Administrator ne čeka ni na računaru prodavnice, ali se nova
+  reklamacija tamo odbija dok kopija nije gotova (`ServerMode.copy_pending`). Kopije ostaju odvojene po korisniku. Otisak prava više ne zavisi od
+  redosleda opsega: ponovo sačuvana ista prava su ranije brisala kopiju. `__revision__` je 11.
 - **Tehnička razrada u 7.5**: prelazak firme lokalno → server šalje postojeći izvoz firme
   (`IZVOZ-FORMAT.md`) u delovima od 32 MB; uvoz na serveru je „sve ili ništa“, firma zadržava svoje
   ID-jeve, korisnike i lozinke (heš), brojevi se nastavljaju. Dozvoljava ga jednokratan **kod za prelazak**
@@ -781,6 +786,7 @@ prvu ili drugu, pa koja radi“. Mnogi ruteri iz lokalne mreže ne propuštaju v
 - **Uputstva** po radnom mestu (`docs/uputstva/*.md` i slike) ulaze u paket kao podaci; program ih pri otvaranju
   pretvara u PDF (`infrastructure/documents/manual_pdf.py`, postojeći ReportLab) i prikazuje u pregledu za štampu.
   PDF fajlovi se ne čuvaju u repozitorijumu. Uputstvo za radno mesto prijavljenog korisnika je prvo; ostala vide svi.
+  **Izmena (23.12.2026, zahtev vlasnika):** korisnik vidi samo uputstvo za svoje radno mesto, a administrator firme sva.
 - **Novosti** (`docs/uputstva/NOVOSTI.md`) prikazuje `wx.html` (deo wxPython-a, bez nove zavisnosti). Uz svako povećanje
   `__revision__` na vrh se upisuje odeljak „Izmena N – datum“, jezikom korisnika; test to proverava.
 - **Posledice:** sve radi bez interneta i servera; server i baza se ne menjaju. Paket je veći za oko 3,5 MB (slike).

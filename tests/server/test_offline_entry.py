@@ -414,3 +414,54 @@ def test_revoked_computer_keeps_unsent(live, server_db, firm, tmp_path):  # noqa
     c2.mode.sync()
     assert c2.mode.unsent() == [] and total(server_db, firm.store) == 1
     assert firm.admin.complaints.get(firm.admin.ctx, r.complaint_id)["complaint"].number_display == r.number
+
+
+def test_copy_is_kept_when_user_returns_and_rights_did_not_change(live, firm):  # noqa: F811
+    """Povratak korisnika na isti računar i ponovo sačuvana ista prava (drugi red) ne prave kopiju iznova."""
+    from reklamacije.infrastructure.remote.replica import RIGHTS, _fingerprint
+
+    a, bora = firm.admin, firm.users["bora"]
+    stores = [firm.store] + [a.org.create_store(a.ctx, firm.entity, StoreData(name=f"P{i}", code=f"X{i}"))
+                             for i in range(3)]
+    scopes = [Scope(business_entity_id=firm.entity, store_id=x, module="B2C") for x in stores]
+    a.users.set_scopes(a.ctx, bora, scopes)
+
+    def first_time(username: str) -> bool:
+        c = firm.shop.login(username)
+        first = c.mode.last_sync is None
+        c.mode.sync()
+        c.replica.close()
+        return first
+
+    assert [first_time(u) for u in ("ana", "bora", "ana", "bora")] == [True, True, False, False]
+    a.users.set_scopes(a.ctx, bora, scopes[::-1])
+    assert not first_time("bora")
+    c = firm.shop.login("bora")  # kopija iz programa pre izmene 11 (otisak po redosledu) se zadržava
+    c.replica.set_meta(**{RIGHTS: _fingerprint(c.ctx, c.ctx.scopes)})
+    c.replica.close()
+    assert not first_time("bora")
+    a.users.set_scopes(a.ctx, bora, scopes[:2])  # stvarno manja prava: kopija mora iznova
+    assert first_time("bora")
+
+
+def test_admin_on_shop_computer_works_before_first_copy(live, firm):  # noqa: F811
+    """Prodavac je radio, pa se prijavi administrator: ulazi odmah, a broj se ne dodeljuje dok kopija nije gotova."""
+    from types import SimpleNamespace
+    from typing import Any
+
+    from reklamacije.apps.desktop.server_ui import first_sync
+    from reklamacije.core.services.maintenance import MaintenanceService
+
+    ana = firm.shop.login("ana")
+    ana.mode.sync()
+    c = firm.shop.login("admin")
+    state: Any = SimpleNamespace(server=c.mode)
+    cfg: Any = SimpleNamespace(users={"ana": "1", "admin": "2"})
+    first_sync(None, state, cfg)  # bez prozora i čekanja
+    assert c.mode.copy_pending and c.mode.last_sync is None
+    assert [s.id for s in c.org.list_stores(c.ctx, firm.entity)] == [firm.store]  # čita se sa servera
+    with pytest.raises(ValidationError, match="još preuzimaju"):
+        b2c(c, firm.store)
+    MaintenanceService(c.replica.store).authorize_update(c.ctx, "10", "11")  # ni nadogradnja ne čeka
+    c.mode.sync()  # pozadinska sinhronizacija
+    assert not c.mode.copy_pending and b2c(c, firm.store).number == "P1-1/2026"

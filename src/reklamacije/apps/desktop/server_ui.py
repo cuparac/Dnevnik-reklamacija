@@ -20,7 +20,7 @@ from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, place_dialog, run_action, show_error
 from reklamacije.core.errors import AuthenticationError, DeviceRevoked, UpdateRequired, ValidationError
-from reklamacije.core.security.permissions import Action, AuthContext
+from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
@@ -393,10 +393,25 @@ def build_state(sign: ServerSignIn, state: AppState | None = None, cfg: ServerCo
     return state
 
 
-def first_sync(parent: wx.Window | None, state: AppState) -> None:
-    """Prva prijava na ovom računaru: kopija se pravi odmah (posle toga osvežavanje ide u pozadini)."""
+def waits_for_first_sync(mode: ServerMode, cfg: ServerConfig | None) -> bool:
+    """Da li se na prvu kopiju korisnika čeka. Uz vezu se sve čita sa servera, pa svaki sledeći korisnik istog
+    računara radi odmah, a kopija se pravi u pozadini (napredak je u statusnoj traci). Čeka se samo:
+    prvi korisnik računara i računar za unos prodavnice – tamo se brojevi dodeljuju iz kopije (ADR-045).
+    Administrator ne čeka ni tamo; do kraja preuzimanja ne može samo da unese reklamaciju (``copy_pending``)."""
+    if not mode.online or mode.last_sync is not None:
+        return False
+    if cfg is None or len(cfg.users) < 2:
+        return True
+    return mode.enters_offline and mode.ctx.role is not Role.TENANT_ADMIN
+
+
+def first_sync(parent: wx.Window | None, state: AppState, cfg: ServerConfig | None = None) -> None:
+    """Prva kopija uz prozor sa napretkom, kada na nju mora da se čeka; inače je pravi ``BackgroundSync``."""
     mode = state.server
-    if mode is None or not mode.online or mode.last_sync is not None:
+    if mode is None:
+        return
+    if not waits_for_first_sync(mode, cfg):
+        mode.copy_pending = mode.online and mode.last_sync is None
         return
     box: dict[str, object] = {}
 

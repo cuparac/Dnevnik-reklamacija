@@ -1,7 +1,7 @@
 # Dnevnik reklamacija – uputstvo za rukovodioca, poslovođu i referenta
 
 Za radna mesta **Rukovodilac (direktor, menadžer)**, **Poslovođa prodavnice** i **Referent za
-reklamacije**. Pored svega što radi prodavac (uputstvo za prodavca), vi **donosite odluku** o
+reklamacije**. Pored svega što radi prodavac (prijem je u odeljku 7), vi **donosite odluku** o
 reklamaciji, šaljete odgovor kupcu, pratite rokove i pravite izveštaje.
 
 Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slikama su izmišljeni.
@@ -103,3 +103,18 @@ učestvuje u vansudskom rešavanju sporova. Ako prodajete i preko interneta, ist
 Meni **Artikli** (novi artikal, izmena) i **Poslovni partneri** (B2B: kontakt i ugovoreni rokovi).
 Svaka firma ima svoje: prikazuju se podaci firme izabrane gore, u polju „Pravno lice“.
 Uvoz iz Excel-a radi administrator.
+
+## 7. Prijem reklamacije (kao prodavac)
+
+1. **+ Nova reklamacija** – upišite kupca (ime i prezime, telefon ili e-mail), vrstu robe, račun i datum kupovine,
+   zahtev i opis nedostatka. Podaci prodavnice se popune sami.
+2. **Dodaj artikal…** – kucajte šifru ili deo naziva i izaberite artikal; upišite serijski broj i količinu.
+3. **Dodaj fajlove…** – fotografije računa i oštećenja, pa **Sačuvaj reklamaciju**. Program dodeli broj.
+4. **Dokumenti / štampa…** → **Potvrda o prijemu** → **Štampaj…** – jedan primerak dobija kupac.
+
+- **Datumi** se kucaju samo ciframa: `71226` → `07.12.2026`.
+- **Pretraga:** broj, kupac, artikal, šifra ili serijski broj, pa **Enter**.
+- **Slanje robe u servis ili magacin:** **Poslato na pregled…**, a kada se vrati **Vraćeno sa pregleda…**.
+- **Bez interneta** se nova reklamacija unosi isto, ali samo na računaru određenom za prodavnicu. Dole piše „NEPOSLATO“
+  dok je program sam ne pošalje – ne unosite je ponovo.
+- **Nalog prodavnice:** na pitanje „Ko radi?“ prodavac bira svoje ime, a pri smeni **Promeni prodavca** (levo dole).

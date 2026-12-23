@@ -128,8 +128,8 @@ delatnost isključite, stare reklamacije i artikli zadržavaju svoju vrstu.
 - **Tabela reklamacija:** pretraga po broju, kupcu, artiklu, šifri i serijskom broju; filteri
   po statusu, datumu prijema i kupovine, „Samo istekli rokovi“; sortiranje klikom na kolonu;
   stranice po 100 redova (‹ Prethodna / Sledeća ›).
-- **Pomoć:** uputstvo za vaše radno mesto i ostala uputstva (otvaraju se u programu, mogu da se odštampaju ili
-  sačuvaju kao PDF) i **Novosti u programu** – šta je izmenjeno u kojoj verziji. Radi i bez interneta.
+- **Pomoć:** uputstvo za vaše radno mesto (otvara se u programu, može da se odštampa ili sačuva kao PDF;
+  administrator vidi sva uputstva) i **Novosti u programu** – šta je izmenjeno u kojoj verziji. Radi i bez interneta.
 - **Statusna traka:** „Lokalni režim – server nije podešen“, prijavljeni korisnik, slobodan
   prostor na disku i vreme poslednje automatske kopije.
 
@@ -385,7 +385,10 @@ rade sa istim podacima.
   (Organizacija → Računar za unos…) i tada može da se unese nova B2C reklamacija. Statusna traka pokazuje stanje veze i poslednju
   sinhronizaciju, a tokom sinhronizacije i napredak („podaci 45 %“, „prilozi 120 od 800“).
 - **Prva sinhronizacija** na računaru (i posle ponovnog povezivanja) prikazuje prozor sa napretkom:
-  korak 1 – podaci (procenat), korak 2 – prilozi (broj preuzetih od ukupno). Računar u režimu
+  korak 1 – podaci (procenat), korak 2 – prilozi (broj preuzetih od ukupno). Svaki korisnik ima svoju kopiju. Kada se na
+  istom računaru prvi put prijavi još neko, radi odmah, a njegova kopija se pravi u pozadini; dok se ne završi, bez veze
+  ne vidi sve podatke. Na računaru za unos reklamacija prodavnice čeka se kraj, jer se tamo dodeljuju brojevi. Administrator ni tamo ne
+  čeka, ali novu reklamaciju može da sačuva tek kada se preuzimanje završi. Računar u režimu
   servera čuva kopiju svih reklamacija koje korisnik vidi, a od priloga samo one iz **otvorenih
   reklamacija i reklamacija primljenih u poslednjih 6 meseci**. Stariji prilozi zatvorenih reklamacija
   otvaraju se sa servera kada zatrebaju; bez veze sa serverom program kaže da prilog nije preuzet.

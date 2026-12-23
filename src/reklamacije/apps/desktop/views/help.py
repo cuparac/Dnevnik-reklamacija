@@ -26,7 +26,8 @@ class HelpView(wx.Panel):
         s.Add(theme.heading(self, _("Uputstva"), 13), 0, wx.LEFT | wx.RIGHT, 18)
         self.mine = button(self, "", lambda _e: self.open(self._my_manual()), primary=True)
         s.Add(self.mine, 0, wx.LEFT | wx.TOP, 18)
-        s.Add(theme.muted(self, _("Ostala uputstva:")), 0, wx.LEFT | wx.TOP, 18)
+        self.others_label = theme.muted(self, _("Ostala uputstva:"))
+        s.Add(self.others_label, 0, wx.LEFT | wx.TOP, 18)
         self.others = wx.WrapSizer(wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES)
         self.buttons: dict[str, wx.Button] = {}
         for m in manuals.MANUALS:
@@ -55,12 +56,14 @@ class HelpView(wx.Panel):
         return manuals.for_role(self.state.user.role)
 
     def refresh_all(self) -> None:
-        """Uputstvo za radno mesto prijavljenog korisnika je na vrhu."""
+        """Uputstvo za radno mesto prijavljenog korisnika; ostala vidi samo administrator firme."""
         mine = self._my_manual()
         self.mine.SetLabel(_(f"Uputstvo za vaše radno mesto: {mine.title}"))
         self.mine.SetInitialSize()
+        others = {m.file for m in manuals.visible_for(self.state.user.role)} - {mine.file}
+        self.others_label.Show(bool(others))
         for file, b in self.buttons.items():
-            b.Show(file != mine.file)
+            b.Show(file in others)
         self.Layout()
 
     def open(self, manual: manuals.Manual) -> None:

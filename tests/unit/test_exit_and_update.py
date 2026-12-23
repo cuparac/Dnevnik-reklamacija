@@ -19,7 +19,7 @@ def test_update_after_exit_runs_in_server_mode(monkeypatch, tmp_path):
     store = types.SimpleNamespace(close=lambda: closed.append(True))
     monkeypatch.setattr(server_ui, "server_sign_in", lambda *a, **k: object())
     monkeypatch.setattr(server_ui, "build_state", lambda sign, cfg=None: types.SimpleNamespace(store=store, close_server=lambda: None))
-    monkeypatch.setattr(server_ui, "first_sync", lambda parent, state: None)
+    monkeypatch.setattr(server_ui, "first_sync", lambda parent, state, cfg=None: None)
 
     class FakeApp:
         after_exit = None

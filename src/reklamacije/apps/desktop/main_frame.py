@@ -539,7 +539,7 @@ class MainFrame(wx.Frame):
         build_state(sign, self.state, self.server_cfg)
         old.close()
         self._asked_relogin = False
-        first_sync(None, self.state)
+        first_sync(None, self.state, self.server_cfg)
         return True
 
     def switch_tenant(self) -> None:

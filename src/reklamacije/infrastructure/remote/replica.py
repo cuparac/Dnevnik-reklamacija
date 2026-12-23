@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import shutil
 import uuid
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from reklamacije.core.errors import AuthenticationError
-from reklamacije.core.security.permissions import AuthContext
+from reklamacije.core.security.permissions import AuthContext, Scope
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.database.models import (
     AppMeta, BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem, ComplaintStatusHistory,
@@ -35,6 +36,8 @@ from reklamacije.infrastructure.remote import codec
 from reklamacije.infrastructure.remote.sync_server import MODELS
 from reklamacije.infrastructure.security.keystore import KeyStore
 from reklamacije.infrastructure.security.passwords import hash_password, verify_password
+
+log = logging.getLogger("reklamacije.server")
 
 UNSENT = "server_neposlate"  # reklamacije upisane u kopiju pre slanja na server (ADR-045)
 CURSOR = "server_kursor"
@@ -84,9 +87,14 @@ class SyncProgress:
 ProgressFn = Callable[[SyncProgress], None]
 
 
-def rights_fingerprint(ctx: AuthContext) -> str:
-    raw = json.dumps(codec.encode((ctx.tenant_id, ctx.role, ctx.scopes)), sort_keys=True)
+def _fingerprint(ctx: AuthContext, scopes: tuple[Scope, ...]) -> str:
+    raw = json.dumps(codec.encode((ctx.tenant_id, ctx.role, scopes)), sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def rights_fingerprint(ctx: AuthContext) -> str:
+    """Otisak uloge i opsega. Redosled opsega nije važan: ista prava snimljena drugim redom nisu promena."""
+    return _fingerprint(ctx, tuple(sorted(set(ctx.scopes), key=str)))
 
 
 def _parents_first(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -172,7 +180,9 @@ class Replica:
     def remember_login(self, password: str, ctx: AuthContext) -> None:
         """Posle uspešne prijave na server: prava za pregled bez veze i heš lozinke (ne lozinka)."""
         fp = rights_fingerprint(ctx)
-        if self.meta(RIGHTS) not in (None, fp):
+        # do izmene 11 otisak je zavisio od redosleda – takva kopija istih prava se zadržava
+        if self.meta(RIGHTS) not in (None, fp, _fingerprint(ctx, ctx.scopes)):
+            log.info("Prava korisnika su promenjena – lokalna kopija se pravi iznova")
             self.rebuild()
         self.set_meta(**{RIGHTS: fp, CONTEXT: json.dumps(codec.encode(ctx)), VERIFIER: hash_password(password),
                          LAST_CONTACT: datetime.now(UTC).isoformat()})

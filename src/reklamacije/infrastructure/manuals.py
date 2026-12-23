@@ -46,6 +46,11 @@ def for_role(role: Role | None) -> Manual:
     return next((m for m in MANUALS if role in m.roles), MANUALS[0])
 
 
+def visible_for(role: Role | None) -> tuple[Manual, ...]:
+    """Administrator firme vidi sva uputstva, ostali samo uputstvo za svoje radno mesto."""
+    return MANUALS if role is Role.TENANT_ADMIN else (for_role(role),)
+
+
 def news_html(md: str) -> str:
     """Spisak izmena kao HTML: naslovi „## “, stavke „- “ (nastavak reda je uvučen), pasusi i **podebljano**."""
     out: list[str] = []

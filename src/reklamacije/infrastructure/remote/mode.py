@@ -44,6 +44,8 @@ from reklamacije.infrastructure.remote.services import UNKNOWN_ACTION
 from reklamacije.infrastructure.database.attachments import AttachmentError
 
 log = logging.getLogger("reklamacije.server")
+COPY_PENDING = ("Podaci za ovaj računar se još preuzimaju sa servera, a iz njih se dodeljuje broj reklamacije. Sačekajte da "
+                "se preuzimanje završi (napredak piše dole u prozoru), pa ponovo sačuvajte.")
 INFO = "server_mogucnosti"  # poslednji odgovor servera, za rad bez veze (ADR-040)
 NOT_SUPPORTED = "Server je starija verzija i ne podržava ovu radnju. Potrebno je nadograditi server."
 
@@ -107,6 +109,7 @@ class ServerMode:
         self.sent_count = 0  # poslate naknadno (ekran se osvežava kad se promeni)
         self._send_lock = threading.RLock()  # jedna reklamacija se nikad ne šalje iz dve niti istovremeno
         self._retry_problems = True  # posle svake prijave i neuspele se probaju još jednom
+        self.copy_pending = False  # radi se pre kraja prve kopije – broj se do tada ne dodeljuje iz nje
         self.info = ServerInfo()
         self.proxies = {name: ModeProxy(self, name) for name in READ_METHODS}
 
@@ -245,6 +248,8 @@ class ServerMode:
 
     def create_b2c(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
         assert self.outbox is not None
+        if self.copy_pending:
+            raise ValidationError(COPY_PENDING)
         if not self.online and self.replica.offline_expired():
             raise ValidationError(OFFLINE_EXPIRED)
         if sum(len(a.data) for a in d.attachments) > MAX_ATTACHMENT:  # server ne prima veći zahtev
@@ -461,6 +466,7 @@ class ServerMode:
             self.flush(problems=problems)
             result = self.replica.sync(self.connection, self.ctx, progress=report)
             self._learn()
+            self.copy_pending = False
             self.sync_failed = False
             self.refresh_info()  # server je možda u međuvremenu nadograđen
             return result

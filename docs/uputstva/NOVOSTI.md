@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 11 – 23.12.2026.
+
+- **Drugi korisnik na istom računaru** počinje da radi odmah: njegovi podaci za rad bez veze preuzimaju se u pozadini, a
+  napredak piše u statusnoj traci. Prozor „Prva sinhronizacija“ ostaje za prvog korisnika računara i za prodavce na
+  računaru određenom za unos reklamacija prodavnice. Administrator ni tamo ne čeka.
+- **Ispravljeno:** podaci se više ne preuzimaju iznova kada administrator ponovo sačuva ista prava korisnika.
+- **Pomoć:** svako vidi uputstvo za svoje radno mesto, a administrator sva uputstva.
+
 ## Izmena 10 – 21.12.2026.
 
 - **Posle nadogradnje** program pre prijave pokaže poruku „Nadogradnja je uspela“, novu verziju i šta je novo od verzije
