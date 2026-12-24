@@ -18,14 +18,16 @@ from pathlib import Path
 
 import pytest
 
-from reklamacije import __revision__
-from reklamacije.core.security.permissions import Role, Scope
-from reklamacije.core.services.org import EntityData, StoreData
-from reklamacije.infrastructure.remote.connection import ServerConnection
-from reklamacije.infrastructure.remote.http import HttpTransport
+pytest.importorskip("sqlcipher3")  # program na računaru; na Linux serveru (CI) nije instaliran
 
-from .conftest import PASSWORD
-from .test_desktop_server_mode import first_admin, live  # noqa: F401 – fixture
+from reklamacije import __revision__  # noqa: E402
+from reklamacije.core.security.permissions import Role, Scope  # noqa: E402
+from reklamacije.core.services.org import EntityData, StoreData  # noqa: E402
+from reklamacije.infrastructure.remote.connection import ServerConnection  # noqa: E402
+from reklamacije.infrastructure.remote.http import HttpTransport  # noqa: E402
+
+from .conftest import PASSWORD  # noqa: E402
+from .test_desktop_server_mode import first_admin, live  # noqa: E402, F401 – fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 INIT = "src/reklamacije/__init__.py"
