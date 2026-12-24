@@ -60,7 +60,7 @@ READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "users": {"list_users", "my_sellers", "check_seller"},
     "settings": {"get_int", "get_text", "legal_rules", "list_holidays", "notifications"},
     "documents": {"kinds", "prepare", "preview_style", "render", "store_notice", "with_name"},
-    "reports": {"build", "document", "excel_report", "kinds"},
+    "reports": {"build", "build_selected", "document", "excel_report", "kinds"},
     "audit": set(),  # evidencija se ne kopira na računare – samo uz vezu
 }.items()}
 

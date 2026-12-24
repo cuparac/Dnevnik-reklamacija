@@ -174,7 +174,7 @@ def test_templates_and_individual_rights(world):
     assert row.actions == {Action.EDIT, Action.APPROVE}
     # ista prava kao šablon → čuva se kao šablon; „vrati na šablon“
     users.set_role(world.admin, clerk, Role.OPERATOR, frozenset(
-        {Action.CREATE, Action.EDIT, Action.CATALOG}))
+        {Action.CREATE, Action.EDIT, Action.EXPORT, Action.CATALOG}))
     assert next(u for u in users.list_users(world.admin) if u.user_id == clerk).actions is None
     new_complaint(auth.context(clerk, world.tenant))
 

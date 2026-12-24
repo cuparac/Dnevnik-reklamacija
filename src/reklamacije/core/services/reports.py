@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -30,9 +30,12 @@ from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
 from reklamacije.core.services.complaints import SNAP_ENTITY, ComplaintService
+from reklamacije.core.text import natural_key
+from reklamacije.core.wire import ADDED
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintItem, User,
 )
+from reklamacije.infrastructure.database.models import Store as StoreModel
 
 REPORTS: dict[str, str] = {
     "period": "Reklamacije po periodu (mesečno)",
@@ -50,6 +53,7 @@ REPORTS: dict[str, str] = {
 MAX_PERIOD_DAYS = 3 * 366 + 1  # najviše tri godine u jednom izveštaju (veličina PDF-a)
 MONTHS = ("januar", "februar", "mart", "april", "maj", "jun", "jul", "avgust", "septembar", "oktobar",
           "novembar", "decembar")
+MAX_NAMES = 6  # toliko naziva prodavnica staje u podnaslov; duži spisak ide u napomenu ispod tabele
 DECIDED = {"prihvacena": "Prihvaćene", "delimicno": "Delimično prihvaćene", "odbijena": "Odbijene"}
 
 
@@ -60,6 +64,8 @@ class ReportFilter:
     date_from: date
     date_to: date
     store_id: uuid.UUID | None = None
+    # više izabranih prodavnica (ADR-049); šalje se samo kroz ``build_selected`` – stariji server bi polje preskočio
+    store_ids: tuple[uuid.UUID, ...] = field(default=(), metadata=ADDED)
 
 
 @dataclass
@@ -140,6 +146,10 @@ class ReportService(ServiceBase):
     @staticmethod
     def _require_export(ctx: AuthContext, f: ReportFilter) -> None:
         kw = {"business_entity_id": f.business_entity_id, "module": f.module.value}
+        if f.store_ids:
+            if all(ctx.can(Action.EXPORT, store_id=i, **kw) for i in f.store_ids):  # type: ignore[arg-type]
+                return
+            raise PermissionDenied("Nemate pravo na izveštaje za sve izabrane prodavnice.")
         if ctx.can(Action.EXPORT, store_id=f.store_id, **kw):  # type: ignore[arg-type]
             return
         # „sve prodavnice“ za korisnika ograničenog na prodavnice: podaci se ionako filtriraju opsegom
@@ -156,6 +166,8 @@ class ReportService(ServiceBase):
             Complaint.deleted_at.is_(None))
         if f.store_id:
             q = q.where(Complaint.store_id == f.store_id)
+        if f.store_ids:
+            q = q.where(Complaint.store_id.in_(f.store_ids))
         if period:
             q = q.where(Complaint.received_at >= datetime.combine(f.date_from, datetime.min.time()),
                         Complaint.received_at < datetime.combine(f.date_to + timedelta(days=1),
@@ -172,6 +184,13 @@ class ReportService(ServiceBase):
                     for i, n, st, rec, dec, res, ss, cs, cb in s.execute(q)]
 
     # ---------------------------------------------------------------- izveštaji
+    def build_selected(self, ctx: AuthContext, kind: str, f: ReportFilter) -> Report:
+        """Izveštaj za više izabranih prodavnica. Zasebna radnja: server koji je ne zna odbija zahtev, umesto da
+        tiho vrati podatke svih prodavnica (ADR-049)."""
+        if f.module is not Module.B2C or f.store_id or not f.store_ids:
+            raise ValidationError("Izaberite bar jednu prodavnicu.")
+        return self.build(ctx, kind, f)
+
     def build(self, ctx: AuthContext, kind: str, f: ReportFilter) -> Report:
         if kind not in self.kinds(f.module):
             raise ValidationError("Nepoznata vrsta izveštaja.")
@@ -184,24 +203,36 @@ class ReportService(ServiceBase):
         rep = builder(ctx, f)
         title = self.kinds(f.module)[kind]
         scope = "B2C – maloprodaja" if f.module is Module.B2C else "B2B – veleprodaja"
-        store = self._store_name(f)
+        store, store_notes = self._store_scope(ctx, f)
         period = (f"Stanje na dan {self._today():%d.%m.%Y}" if kind == "rokovi"
                   else f"Period: {f.date_from:%d.%m.%Y} – {f.date_to:%d.%m.%Y}")
         sub = " · ".join(x for x in (period, scope, store) if x)
         name = f"{kind}-{f.date_from:%Y%m%d}-{f.date_to:%Y%m%d}" if kind != "rokovi" else f"rokovi-{self._today():%Y%m%d}"
         return Report(kind=kind, title=title, subtitle=sub, columns=rep.columns, rows=rep.rows, totals=rep.totals,
-                      notes=rep.notes, landscape=rep.landscape, filename=name, summary=rep.summary)
+                      notes=(*store_notes, *rep.notes), landscape=rep.landscape, filename=name, summary=rep.summary)
 
-    def _store_name(self, f: ReportFilter) -> str:
+    def _store_scope(self, ctx: AuthContext, f: ReportFilter) -> tuple[str, tuple[str, ...]]:
+        """Koje su prodavnice u izveštaju: tekst za podnaslov i, za duži spisak, napomena sa nazivima."""
         if f.module is Module.B2B:
-            return ""
-        if f.store_id is None:
-            return "Sve prodavnice"
-        from reklamacije.infrastructure.database.models import Store as StoreModel
-
+            return "", ()
         with self.store.session() as s:
-            st = s.get(StoreModel, f.store_id)
-            return f"Prodavnica: {st.name}" if st else ""
+            stores = sorted(s.execute(select(StoreModel.id, StoreModel.name).where(
+                StoreModel.tenant_id == ctx.tenant_id, StoreModel.business_entity_id == f.business_entity_id)).all(),
+                key=lambda x: natural_key(x[1]))
+        mine = [(i, n) for i, n in stores if ctx.can(Action.EXPORT, business_entity_id=f.business_entity_id,
+                                                     store_id=i, module=f.module.value)]
+        chosen = {f.store_id} if f.store_id else set(f.store_ids) or {i for i, _n in mine}
+        names = [n for i, n in mine if i in chosen]
+        if len(names) == len(stores) or not names:
+            return "Sve prodavnice", ()
+        if len(names) == 1:
+            return f"Prodavnica: {names[0]}", ()
+        rest = [n for i, n in mine if i not in chosen]
+        if rest and len(rest) < len(names) and len(rest) <= MAX_NAMES and len(mine) == len(stores):
+            return f"Sve prodavnice osim: {', '.join(rest)}", ()
+        if len(names) <= MAX_NAMES:
+            return f"Prodavnice: {', '.join(names)}", ()
+        return f"Prodavnice: {len(names)} od {len(stores)}", (f"Prodavnice u izveštaju: {', '.join(names)}.",)
 
     def _grouped(self, rows: list[_Row], key: Callable[[_Row], str], first: Column,
                  order: Callable[[str], Any] | None = None) -> Report:
@@ -273,23 +304,40 @@ class ReportService(ServiceBase):
                       notes=("Odluka iz odgovora na reklamaciju. Stornirane reklamacije nisu uključene.",))
 
     def _r_artikal(self, ctx: AuthContext, f: ReportFilter) -> Report:
+        decisions = {r.id: r.decision for r in self._rows(ctx, f) if r.counted}
         sub = self._base(ctx, f).with_only_columns(Complaint.id).where(
             Complaint.status != Status.STORNIRANA.value)
         q = select(ComplaintItem.complaint_id, ComplaintItem.name, ComplaintItem.code,
                    ComplaintItem.quantity).where(ComplaintItem.complaint_id.in_(sub),
                                                  ComplaintItem.deleted_at.is_(None))
-        agg: dict[tuple[str, str], list[Any]] = {}
+        agg: dict[tuple[str, str], tuple[set[uuid.UUID], list[Any]]] = {}
         with self.store.session() as s:
             for cid, name, code, qty in s.execute(q):
-                a = agg.setdefault((name.strip(), (code or "").strip()), [set(), 0])
-                a[0].add(cid)
-                a[1] += qty
+                ids, quantities = agg.setdefault((name.strip(), (code or "").strip()), (set(), []))
+                ids.add(cid)
+                quantities.append(qty)
+
+        def values(ids: set[uuid.UUID], quantities: list[Any]) -> tuple[Cell, ...]:
+            got = [decisions.get(i) for i in ids]
+            counts = [got.count(code) for code in DECIDED]
+            decided = sum(counts)
+            justified = _pct(counts[0] + counts[1], decided) if decided else None
+            return (len(ids), float(sum(quantities)), *counts, len(ids) - decided, justified)
+
         keys = sorted(agg, key=lambda k: (-len(agg[k][0]), k))
-        rows = tuple((k[0], Raw(k[1]), len(agg[k][0]), float(agg[k][1])) for k in keys)
+        everything: set[uuid.UUID] = set().union(*(ids for ids, _q in agg.values()))
+        totals = (("Ukupno", "", *values(everything, [x for _i, qs in agg.values() for x in qs])) if agg else None)
         return Report(kind="", title="", subtitle="",
-                      columns=(Column("Artikal", width=3), Column("Šifra", width=1.2),
-                               Column("Reklamacija", KIND_INT), Column("Količina", KIND_DEC)),
-                      rows=rows, notes=("Stornirane reklamacije nisu uključene.",))
+                      columns=(Column("Artikal", width=2.6), Column("Šifra", width=1.1),
+                               Column("Reklamacija", KIND_INT, 1.1), Column("Količina", KIND_DEC, 0.9),
+                               Column("Prihvaćene", KIND_INT), Column("Delimično", KIND_INT),
+                               Column("Odbijene", KIND_INT, 0.9), Column("Bez odluke", KIND_INT, 0.8),
+                               Column("Opravdane", KIND_PCT)),
+                      rows=tuple((k[0], Raw(k[1]), *values(*agg[k])) for k in keys), totals=totals, landscape=True,
+                      notes=("Artikli su poređani od najviše reklamiranog. Stornirane reklamacije nisu uključene.",
+                             "„Opravdane“ – udeo prihvaćenih i delimično prihvaćenih među reklamacijama sa odlukom.",
+                             "Odluka važi za celu reklamaciju. Reklamacija sa više artikala broji se kod svakog od njih, "
+                             "a u redu „Ukupno“ jednom."))
 
     def _r_rokovi(self, ctx: AuthContext, f: ReportFilter) -> Report:
         today = self._today()
@@ -324,8 +372,7 @@ class ReportService(ServiceBase):
 
     def _r_godine(self, ctx: AuthContext, f: ReportFilter) -> Report:
         years = list(range(min(f.date_from.year, f.date_to.year - 1), f.date_to.year + 1))
-        wide = ReportFilter(f.business_entity_id, f.module, date(years[0], 1, 1), date(years[-1], 12, 31),
-                            f.store_id)
+        wide = replace(f, date_from=date(years[0], 1, 1), date_to=date(years[-1], 12, 31))
         counts: dict[tuple[int, int], int] = defaultdict(int)
         for r in self._rows(ctx, wide):
             if r.counted:
@@ -388,7 +435,7 @@ class ReportService(ServiceBase):
         note = ("Evidencija primljenih reklamacija (čl. 63 Zakona o zaštiti potrošača) za izabrani period."
                 if b2c else "Evidencija primljenih reklamacija poslovnih partnera za izabrani period.")
         return Report(kind="", title="", subtitle="", columns=tuple(cols), rows=tuple(rows), landscape=True,
-                      summary=(("Ukupno upisa", str(len(rows))),), notes=(note,))
+                      summary=(("Ukupno upisa", str(len(rows))), *_decision_summary(cs)), notes=(note,))
 
     # ---------------------------------------------------------------- izlaz
     def document(self, ctx: AuthContext, report: Report, f: ReportFilter) -> Document:
@@ -420,7 +467,19 @@ class ReportService(ServiceBase):
                          object_type="business_entity", object_id=f.business_entity_id,
                          details={"vrsta": report.kind, "format": fmt, "od": f.date_from.isoformat(),
                                   "do": f.date_to.isoformat(), "modul": f.module.value,
-                                  "prodavnica": str(f.store_id) if f.store_id else None, "redova": len(report.rows)})
+                                  "prodavnica": str(f.store_id) if f.store_id else None, "redova": len(report.rows),
+                                  **({"prodavnice": [str(i) for i in f.store_ids]} if f.store_ids else {})})
+
+
+def _decision_summary(cs: list[Complaint]) -> tuple[tuple[str, str], ...]:
+    """Koliko je prihvaćeno i odbijeno – iznad evidencije (stornirane se broje posebno)."""
+    valid = [c for c in cs if c.status != Status.STORNIRANA.value]
+    counts = {code: sum(1 for c in valid if c.decision == code) for code in DECIDED}
+    out = [(title, str(counts[code])) for code, title in DECIDED.items()]
+    out.append(("Bez odluke", str(len(valid) - sum(counts.values()))))
+    if len(valid) != len(cs):
+        out.append(("Stornirane", str(len(cs) - len(valid))))
+    return tuple(out)
 
 
 def _decision_short(value: str | None) -> str:

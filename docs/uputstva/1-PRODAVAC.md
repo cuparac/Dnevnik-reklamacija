@@ -112,6 +112,12 @@ Kartica **Rokovi** u reklamaciji i meni **Obaveštenja** pokazuju rokove koji is
 Obaveštenja koja označite kao pročitana nestaju samo kod vas.
 Ako vidite crvenu oznaku „Istekao rok“, odmah javite poslovođi.
 
+### Izveštaji
+
+Meni **Izveštaji** pravi izveštaje samo za vašu prodavnicu: izaberite izveštaj i period, pa **Prikaži**, zatim **PDF** ili
+**Excel**. *Evidencija reklamacija* je spisak svih reklamacija, a *Reklamacije po artiklu* pokazuje šta se najviše
+reklamira. Na izveštajima su podaci kupaca: ne ostavljajte ih na pultu i ne šaljite ih van firme.
+
 ## 7. Česta pitanja
 
 - **„Izaberite prodavca…“** – na nalogu prodavnice niste izabrali ime: **Promeni prodavca**.

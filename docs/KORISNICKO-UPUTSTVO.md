@@ -77,7 +77,7 @@ delatnost isključite, stare reklamacije i artikli zadržavaju svoju vrstu.
   | Rukovodilac (direktor, menadžer) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
   | Poslovođa prodavnice | ✅ | ✅ | ✅ | – | ✅ | ✅ |
   | Referent za reklamacije | ✅ | ✅ | ✅ | – | ✅ | – |
-  | Prodavac / operater | ✅ | ✅ | – | – | – | ✅ |
+  | Prodavac / operater | ✅ | ✅ | – | – | ✅ svoja prodavnica | ✅ |
   | Komercijalista (veleprodaja) | ✅ | ✅ | – | – | ✅ | ✅ |
   | Magacin / servis | – | ✅ | – | – | – | – |
   | Knjigovodstvo / kontrola | – | – | – | – | ✅ | – |
@@ -276,6 +276,13 @@ Meni **Izveštaji**: po periodu, prodavnici, artiklu, kupcu (B2B: poslovnom part
 prihvaćene i odbijene, istekli rokovi, prosečno vreme rešavanja, po zaposlenom, poređenje
 godina i evidencija reklamacija. Izaberite period (brzi izbor ili od–do, najviše tri godine) i
 izvezite u **PDF** ili **Excel**. Izveštaje mogu da prave korisnici sa pravom izvoza.
+
+**Prodavnice…** (B2C): sve prodavnice su štiklirane, a skinite kvačicu sa onih koje ne želite. Nude se samo prodavnice iz
+opsega korisnika. *Evidencija reklamacija* je spisak svih reklamacija; *Reklamacije po artiklu* ređa artikle od najviše
+reklamiranog i pokazuje koliko je prihvaćeno, delimično prihvaćeno i odbijeno. „Opravdane“ je udeo prihvaćenih i delimično
+prihvaćenih među reklamacijama sa odlukom. Prodavac pravi izveštaje samo za svoju prodavnicu, pa mora
+imati opseg te prodavnice (Korisnici → **Opseg…**); bez opsega prodavnice nema meni Izveštaji. Ako mu piše „prilagođeno“,
+štiklirajte „Izveštaji“ u **Prava…**.
 
 ## 8. Rezervne kopije i vraćanje podataka
 

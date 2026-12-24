@@ -894,3 +894,16 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   Google-a (od 2027) – proveriti u zvaničnoj dokumentaciji pre početka.
 - **Pravna provera:** L14 (lični telefoni zaposlenih); veza sa L11 (server dostupan sa interneta). Do odgovora:
   preporuka – telefoni firme.
+
+## ADR-049 Izveštaji za izabrane prodavnice i odluke po artiklu – P (24.12.2026, tražio vlasnik)
+
+- **Izbor prodavnica:** `ReportFilter.store_ids` (`ADDED`). Pravo izvoza se proverava za svaku izabranu prodavnicu, a podaci
+  se i dalje sužavaju po opsegu. Podnaslov ili napomena navodi koje su prodavnice uključene, a evidencija aktivnosti beleži njihove ID-jeve.
+- **Zasebna radnja `reports.build_selected`:** stariji server bi nepoznato polje preskočio i vratio sve prodavnice. Ovako
+  odbija zahtev i program javlja da treba nadograditi server. Jedna prodavnica ili sve rade i uz stariji server.
+- **Po artiklu:** prihvaćene, delimično, odbijene, bez odluke i udeo opravdanih (prihvaćene i delimično prihvaćene među onima sa
+  odlukom). Odluka se donosi za celu reklamaciju, pa se kod više artikala broji kod svakog; „Ukupno“ je broji jednom.
+- **Prodavac** (vlasnik, 24.12.2026: „Daj svim prodavcima“): šablon „Prodavac / operater“ dobija pravo izvoza, ali samo kada su
+  mu opseg isključivo određene prodavnice (`AuthContext.allowed`). Bez takvog opsega bi izvozio podatke kupaca cele firme.
+  Prilagođena prava se ne menjaju. Izvoz se beleži u evidenciji aktivnosti.
+- Prava određuje kod, pa nema migracije; uz stariji server prodavac vidi meni, ali server odbija izveštaj. `__revision__` je 12.

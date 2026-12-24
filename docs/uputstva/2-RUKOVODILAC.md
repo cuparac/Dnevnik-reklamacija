@@ -90,9 +90,13 @@ reklamacija. Izvoz se beleži u evidenciji.
 ![Izveštaji](slike/izvestaji.png)
 
 1. Izaberite izveštaj.
-2. Izaberite period, pa **Prikaži**.
+2. Izaberite period, pa **Prikaži**. Za više prodavnica: **Prodavnice…** – skinite kvačicu sa onih koje ne želite.
 3. **Pregled i štampa (PDF)…** – za štampu ili slanje.
 4. **Sačuvaj kao Excel…** – za dalju obradu. U PDF-u se predugi opisi skraćuju, a u Excel-u je ceo tekst.
+
+**Šta izabrati:** *Evidencija reklamacija* je spisak svih reklamacija. *Reklamacije po artiklu* pokazuje koji se artikli
+najviše reklamiraju i koliko je reklamacija prihvaćeno ili odbijeno („Opravdane“ = prihvaćene i delimično prihvaćene
+među onima sa odlukom).
 
 **Obaveštenje za prodavnicu…** (B2C): izaberite prodavnicu u gornjoj traci, odštampajte obaveštenje i
 istaknite ga na vidnom mestu. Na njemu piše gde i kako se primaju reklamacije, koji su rokovi i da firma

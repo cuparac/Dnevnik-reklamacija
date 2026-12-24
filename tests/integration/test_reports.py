@@ -79,6 +79,66 @@ def test_store_filter_and_scope(world):
         rs.build(mgr, "prodavnica", flt(world, store_id=world.store_b))
 
 
+def test_selected_stores(world):
+    """ADR-049: više izabranih prodavnica; korisnik samo svoje; u izveštaju piše koje su uključene."""
+    data(world)
+    from reklamacije.core.services.org import StoreData
+
+    rs, org = world.svc["reports"], world.svc["org"]
+    c = org.create_store(world.admin, world.entity, StoreData(name="Prodavnica Niš", code="P3"))
+    b2c(world, store=c)
+    two = flt(world, store_ids=(world.store_b, c))
+    rep = rs.build_selected(world.admin, "prodavnica", two)
+    assert {r[0] for r in rep.rows} == {"Prodavnica Novi Sad", "Prodavnica Niš"}
+    assert "Sve prodavnice osim: Prodavnica Centar" in rep.subtitle
+    assert "Sve prodavnice" in rs.build(world.admin, "prodavnica", flt(world)).subtitle
+    years = rs.build_selected(world.admin, "godine", two)
+    assert years.totals is not None and years.totals[-1] == 2  # i poređenje godina poštuje izbor
+    reg = rs.build_selected(world.admin, "evidencija", two)
+    assert dict(reg.summary) == {"Ukupno upisa": "2", "Prihvaćene": "0", "Delimično prihvaćene": "0",
+                                 "Odbijene": "1", "Bez odluke": "1"}
+    rs.record_export(world.admin, reg, two, "pdf")
+    with world.store.session() as s:
+        log = s.scalars(select(AuditLog).where(AuditLog.action == "izvestaj.izvezen")).one()
+    assert set(log.details["prodavnice"]) == {str(world.store_b), str(c)}
+    with pytest.raises(ValidationError):
+        rs.build_selected(world.admin, "prodavnica", flt(world))
+    uid = world.svc["users"].create_user(world.admin, "poslovodja", "Poslovođa", PASSWORD, Role.STORE_MANAGER)
+    world.svc["users"].set_scopes(world.admin, uid, [Scope(world.entity, world.store_a, "B2C"),
+                                                     Scope(world.entity, world.store_b, "B2C")])
+    mgr = world.svc["auth"].context(uid, world.tenant)
+    with pytest.raises(PermissionDenied):
+        rs.build_selected(mgr, "prodavnica", two)  # Niš nije njegova
+    assert "Prodavnice: Prodavnica Centar, Prodavnica Novi Sad" in rs.build(mgr, "prodavnica", flt(world)).subtitle
+
+
+def test_seller_gets_reports_only_for_own_store(world):
+    """ADR-049: šablon prodavca ima izveštaje samo uz opseg prodavnice; bez opsega (cela firma) ih nema."""
+    from reklamacije.core.security.permissions import Action
+
+    data(world)
+    us, rs = world.svc["users"], world.svc["reports"]
+    uid = us.create_user(world.admin, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    assert Action.EXPORT not in world.svc["auth"].context(uid, world.tenant).allowed
+    us.set_scopes(world.admin, uid, [Scope(world.entity, None, "B2C")])
+    assert Action.EXPORT not in world.svc["auth"].context(uid, world.tenant).allowed
+    us.set_scopes(world.admin, uid, [Scope(world.entity, world.store_b, "B2C")])
+    ctx = world.svc["auth"].context(uid, world.tenant)
+    rep = rs.build(ctx, "evidencija", flt(world))
+    assert len(rep.rows) == 1 and "Prodavnica: Prodavnica Novi Sad" in rep.subtitle
+    for f in (flt(world, store_id=world.store_a), flt(world, store_ids=(world.store_a, world.store_b))):
+        with pytest.raises(PermissionDenied):
+            rs.build(ctx, "evidencija", f)
+
+
+def test_articles_show_decisions(world):
+    data(world)
+    rep = world.svc["reports"].build(world.admin, "artikal", flt(world))
+    row = dict(zip([c.title for c in rep.columns], rep.rows[0], strict=True))
+    assert (row["Prihvaćene"], row["Delimično"], row["Odbijene"], row["Bez odluke"], row["Opravdane"]) == (1, 0, 1, 0, 50.0)
+    assert rep.totals is not None and rep.totals[2] == 2
+
+
 def test_overdue_and_register(world):
     a, b, _c = data(world)
     rs = world.svc["reports"]
@@ -144,7 +204,7 @@ def test_pdf_and_excel_output(world):
     rep = rs.build(world.admin, "evidencija", flt(world))
     ws = load_workbook(io.BytesIO(render_xlsx(rep))).active
     assert ws is not None
-    header = next(r for r in range(1, 10) if ws.cell(r, 1).value == "Broj")
+    header = next(r for r in range(1, 20) if ws.cell(r, 1).value == "Broj")
     assert isinstance(ws.cell(header + 1, 2).value, datetime)  # datum ostaje datum
     assert ws.cell(header + 1, 2).number_format == "DD.MM.YYYY"
 

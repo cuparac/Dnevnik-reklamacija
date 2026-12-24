@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import wx
@@ -11,13 +12,41 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
 from reklamacije.apps.desktop.presenters import PERIOD_PRESETS, fmt_date, parse_date, period_preset
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, run_action, show_info
+from reklamacije.apps.desktop.widgets import DateInput, FormDialog, SimpleList, button, run_action, show_info
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.reports.model import KIND_DATE, KIND_DEC, KIND_INT, KIND_PCT, Report, cell_text
+from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.reports import ReportFilter
 
 PREVIEW_ROWS = 500  # ekran prikazuje najviše ovoliko redova; PDF i Excel sadrže sve
+
+
+class StoresDialog(FormDialog):
+    """Koje prodavnice ulaze u izveštaj: sve su štiklirane, a korisnik izbacuje one koje ne želi."""
+
+    def __init__(self, parent: wx.Window, stores: list[tuple[uuid.UUID, str]], chosen: set[uuid.UUID]) -> None:
+        super().__init__(parent, _("Prodavnice u izveštaju"))
+        self.stores = stores
+        self.box = wx.CheckListBox(self.body, choices=[n for _i, n in stores], size=wx.Size(380, 280))
+        self.box.SetCheckedItems([k for k, (i, _n) in enumerate(stores) if i in chosen])
+        self.extra.Add(self.box, 1, wx.EXPAND)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(button(self.body, _("Štikliraj sve"), lambda _e: self._all(True)), 0, wx.RIGHT, 6)
+        row.Add(button(self.body, _("Skini sve"), lambda _e: self._all(False)), 0)
+        self.extra.Add(row, 0, wx.TOP, 8)
+        self.finish(ok_label="U redu", note=_("U izveštaj ulaze štiklirane prodavnice."))
+
+    def _all(self, on: bool) -> None:
+        self.box.SetCheckedItems(range(len(self.stores)) if on else [])
+
+    def chosen(self) -> tuple[uuid.UUID, ...]:
+        return tuple(self.stores[k][0] for k in self.box.GetCheckedItems())
+
+    def submit(self) -> bool:
+        if not self.chosen():
+            raise ValidationError(_("Štiklirajte bar jednu prodavnicu."))
+        return True
 
 
 class ReportsView(wx.Panel):
@@ -45,10 +74,20 @@ class ReportsView(wx.Panel):
         bar.Add(self.date_from, 0, wx.LEFT, 6)
         bar.Add(wx.StaticText(self, label=_("do")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 8)
         bar.Add(self.date_to, 0, wx.LEFT, 6)
-        bar.Add(button(self, _("Prikaži"), lambda _e: self.show(), primary=True), 0, wx.LEFT, 18)
         s.Add(bar, 0, wx.LEFT | wx.RIGHT, 18)
+        self.stores: list[tuple[uuid.UUID, str]] = []
+        self.chosen: tuple[uuid.UUID, ...] | None = None  # None = prodavnica iz gornje trake
+        self._scope_key: tuple[object, ...] = ()
+        scope_row = wx.BoxSizer(wx.HORIZONTAL)
+        self.stores_btn = button(self, _("Prodavnice…"), lambda _e: self.pick_stores())
+        self.stores_btn.SetToolTip(_("Izaberite koje prodavnice ulaze u izveštaj"))
+        self.stores_label = wx.StaticText(self, label="")
         self.scope = theme.muted(self, "")
-        s.Add(self.scope, 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
+        scope_row.Add(self.stores_btn, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        scope_row.Add(self.stores_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 18)
+        scope_row.Add(button(self, _("Prikaži"), lambda _e: self.show(), primary=True), 0, wx.RIGHT, 18)
+        scope_row.Add(self.scope, 0, wx.ALIGN_CENTER_VERTICAL)
+        s.Add(scope_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
         self.title = wx.StaticText(self, label="")
         self.title.SetFont(theme.font(12, bold=True))
         s.Add(self.title, 0, wx.LEFT | wx.RIGHT | wx.TOP, 18)
@@ -87,10 +126,55 @@ class ReportsView(wx.Panel):
         self.kind_keys = list(kinds)
         self.kind.Set([_(v) for v in kinds.values()])
         self.kind.SetSelection(self.kind_keys.index(current) if current in self.kind_keys else 0)
-        self.scope.SetLabel(_("Pravno lice, B2B/B2C i prodavnica biraju se u gornjoj traci."))
+        key = (sel.business_entity_id, sel.module, sel.store_id, self.state.user.user_id)
+        if key != self._scope_key:  # nova prodavnica ili firma u gornjoj traci poništava raniji izbor
+            self._scope_key, self.chosen = key, None
+        self._load_stores()
         self.notice_btn.Show(sel.module is Module.B2C)
         self._clear()
         self.Layout()
+
+    def _load_stores(self) -> None:
+        sel, ctx, st = self.state.selection, self.state.user, self.state
+        self.stores = []
+        entity = sel.business_entity_id
+        if sel.module is Module.B2C and entity is not None:
+            found = run_action(self, lambda: st.org.list_stores(ctx, entity)) or []
+            self.stores = [(x.id, x.name + ("" if x.is_active else _(" (neaktivna)"))) for x in found
+                           if ctx.can(Action.EXPORT, business_entity_id=entity, store_id=x.id, module="B2C")]
+        several = len(self.stores) > 1
+        self.stores_btn.Show(several)
+        self.stores_label.Show(bool(self.stores))
+        self.scope.SetLabel(_("Pravno lice i B2B/B2C biraju se u gornjoj traci."))
+        self._show_scope()
+
+    def _store_choice(self) -> tuple[uuid.UUID, ...]:
+        """Prodavnice koje ulaze u izveštaj; prazno = sve kojima korisnik ima pristup."""
+        if self.chosen is not None:
+            return () if len(self.chosen) == len(self.stores) else self.chosen
+        sel = self.state.selection
+        return (sel.store_id,) if sel.store_id else ()
+
+    def _show_scope(self) -> None:
+        ids = self._store_choice()
+        names = [n for i, n in self.stores if i in ids]
+        if not ids:
+            text = _("sve prodavnice") if len(self.stores) > 1 else "".join(n for _i, n in self.stores)
+        elif len(names) == 1:
+            text = names[0]
+        else:
+            text = _(f"{len(names)} od {len(self.stores)} prodavnica")
+        self.stores_label.SetLabel(_("U izveštaju: ") + text.replace("&", "&&"))
+        self.Layout()
+
+    def pick_stores(self) -> None:
+        ids = self._store_choice()
+        dlg = StoresDialog(self, self.stores, set(ids) or {i for i, _n in self.stores})
+        if dlg.ShowModal() == wx.ID_OK:
+            self.chosen = dlg.chosen()
+            self._clear()  # stari prikaz ne odgovara novom izboru
+            self._show_scope()
+        dlg.Destroy()
 
     def _apply_preset(self) -> None:
         rng = period_preset(self.preset_keys[self.preset.GetSelection()], self.state.clock().astimezone().date())
@@ -121,8 +205,10 @@ class ReportsView(wx.Panel):
         d_from = parse_date(self.date_from.GetValue(), _("Period od"))
         d_to = parse_date(self.date_to.GetValue(), _("Period do"))
         assert d_from is not None and d_to is not None
+        ids = self._store_choice() if sel.module is Module.B2C else ()
         return ReportFilter(business_entity_id=sel.business_entity_id, module=sel.module, date_from=d_from,
-                            date_to=d_to, store_id=sel.store_id)
+                            date_to=d_to, store_id=ids[0] if len(ids) == 1 else None,
+                            store_ids=ids if len(ids) > 1 else ())
 
     # ---------------------------------------------------------------- prikaz
     def show(self) -> None:
@@ -130,7 +216,8 @@ class ReportsView(wx.Panel):
 
         def build() -> tuple[ReportFilter, Report]:
             f = self._make_filter()
-            return f, self.state.reports.build(self.state.user, kind, f)
+            make = self.state.reports.build_selected if f.store_ids else self.state.reports.build
+            return f, make(self.state.user, kind, f)
 
         result = run_action(self, build)
         if result is None:

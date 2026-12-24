@@ -218,6 +218,8 @@ posle izmene GUI-ja pokrenuti `uv run dnevnik-reklamacija --gui-smoke` i pogleda
 
 - Testovi se pišu uz funkcionalnost i **pokreću** posle svake značajne izmene:
   `uv run pytest`. Test koji je samo napisan nije uspešan test.
+- Pre slanja svake izmene: novi server uz starije programe, `uv run pytest -s tests/server/test_old_clients.py`
+  (zahtev vlasnika 24.12.2026 – računari se ne nadograde uvek na vreme). U izveštaju navesti koje su izmene probane.
 - Sve korisničke poruke i greške na srpskom, razumljive korisniku.
 - Licence novih zavisnosti proveriti pre uvođenja (bez nejasnih licenci).
 - Git: commit/push samo na zahtev vlasnika; tajne se nikad ne commit-uju.

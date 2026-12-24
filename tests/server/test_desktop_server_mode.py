@@ -531,6 +531,38 @@ def test_older_server_gets_no_firm_for_catalog(live, tmp_path, monkeypatch):
         assert seen.pop() == expected
 
 
+def test_report_for_selected_stores(live, tmp_path):
+    """ADR-049: izbor prodavnica radi preko servera i iz kopije; stariji server odbija, ne vraća sve prodavnice."""
+    from dataclasses import replace
+    from datetime import date
+
+    from reklamacije.core.complaints.enums import Module
+    from reklamacije.core.errors import NotSupported
+    from reklamacije.core.services.reports import ReportFilter
+
+    a = first_admin(live, tmp_path)
+    a.mode.load_info()
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Firma A", city="Beograd"))
+    stores = [a.org.create_store(a.ctx, entity, StoreData(name=f"P{i}", code=f"P{i}")) for i in (1, 2, 3)]
+    for st in stores:
+        b2c(a, st)
+    f = ReportFilter(entity, Module.B2C, date(2020, 1, 1), date(2022, 12, 31))
+    f = replace(f, date_from=date(datetime.now().year - 1, 1, 1), date_to=date(datetime.now().year + 1, 12, 31),
+                store_ids=(stores[0], stores[2]))
+    rep = a.reports.build_selected(a.ctx, "prodavnica", f)
+    assert [r[0] for r in rep.rows] == ["P1", "P3"]
+    a.reports.record_export(a.ctx, rep, f, "xlsx")
+    info = a.mode.info
+    assert info.actions is not None
+    a.mode.info = replace(info, actions=frozenset(info.actions) - {"reports.build_selected"})
+    with pytest.raises(NotSupported):
+        a.reports.build_selected(a.ctx, "prodavnica", f)
+    a.mode.info = info
+    a.mode.sync()
+    live.stop()
+    assert [r[0] for r in a.reports.build_selected(a.ctx, "prodavnica", f).rows] == ["P1", "P3"]
+
+
 def test_new_deadline_rules_reach_computers(live, server_db, tmp_path):
     """ADR-046: posle nadogradnje servera preračunati rokovi stižu i na računar koji je već sinhronizovan."""
     from reklamacije.core.services.settings import SettingsService

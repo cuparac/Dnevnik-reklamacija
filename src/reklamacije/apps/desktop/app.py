@@ -372,7 +372,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog, DocumentStyleDialog
     from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
     from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
-    from reklamacije.apps.desktop.views.reports import ReportsView
+    from reklamacije.apps.desktop.views.reports import ReportsView, StoresDialog
     from reklamacije.core.complaints.enums import ConsumerRequest, Module
     from reklamacije.core.documents.style import EXAMPLE
     from reklamacije.core.services.catalog import ProductRow
@@ -456,6 +456,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                     reports.kind.SetSelection(i)
                     reports.show()
                     assert reports.report is not None
+                StoresDialog(reports, reports.stores, {store}).Destroy()  # ADR-049: izbor prodavnica
                 frame.b2b.SetValue(True)
                 frame._module_changed()  # noqa: SLF001 – isto što i klik na „B2B“
                 frame.show_page("dashboard")

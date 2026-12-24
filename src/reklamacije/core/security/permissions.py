@@ -58,7 +58,7 @@ ROLE_HINTS = {
     Role.MANAGER: "Vodi reklamacije, donosi odluke, stornira, izveštaji. Obično bez opsega (cela firma).",
     Role.STORE_MANAGER: "Vodi reklamacije svoje prodavnice i donosi odluke. Opseg: njegova prodavnica.",
     Role.COMPLAINTS_OFFICER: "Služba za reklamacije: prijem, vođenje, odluke, izveštaji.",
-    Role.OPERATOR: "Prima i vodi reklamacije, bez odluka. Opseg: njegova prodavnica.",
+    Role.OPERATOR: "Prima i vodi reklamacije, bez odluka. Izveštaji samo za prodavnicu iz opsega.",
     Role.SALES_REP: "Reklamacije poslovnih partnera, izveštaji. Opseg: B2B.",
     Role.SERVICE: "Ažurira reklamacije koje su mu predate (status, prilozi), bez unosa novih i odluka.",
     Role.ACCOUNTING: "Pregled i izvoz izveštaja, bez izmena.",
@@ -72,7 +72,7 @@ ROLE_ACTIONS: dict[Role, frozenset[Action]] = {
     Role.STORE_MANAGER: frozenset({Action.VIEW, Action.CREATE, Action.EDIT, Action.APPROVE,
                                    Action.EXPORT, Action.CATALOG}),
     Role.COMPLAINTS_OFFICER: frozenset({Action.VIEW, Action.CREATE, Action.EDIT, Action.APPROVE, Action.EXPORT}),
-    Role.OPERATOR: frozenset({Action.VIEW, Action.CREATE, Action.EDIT, Action.CATALOG}),
+    Role.OPERATOR: frozenset({Action.VIEW, Action.CREATE, Action.EDIT, Action.EXPORT, Action.CATALOG}),
     Role.SALES_REP: frozenset({Action.VIEW, Action.CREATE, Action.EDIT, Action.EXPORT, Action.CATALOG}),
     Role.SERVICE: frozenset({Action.VIEW, Action.EDIT}),
     Role.ACCOUNTING: frozenset({Action.VIEW, Action.EXPORT}),
@@ -149,7 +149,16 @@ class AuthContext:
     @property
     def allowed(self) -> frozenset[Action]:
         """Radnje koje korisnik sme (bez obzira na opseg)."""
-        return effective_actions(self.role, self.actions)
+        actions = effective_actions(self.role, self.actions)
+        if self.role is Role.OPERATOR and self.actions is None and not self._only_stores:
+            return actions - {Action.EXPORT}
+        return actions
+
+    @property
+    def _only_stores(self) -> bool:
+        """Opseg su samo određene prodavnice. Prodavac po šablonu izvozi samo svoju prodavnicu, pa bez takvog
+        opsega (cela firma) nema izveštaje (ADR-049)."""
+        return bool(self.scopes) and all(s.store_id for s in self.scopes)
 
     @property
     def seller(self) -> str | None:

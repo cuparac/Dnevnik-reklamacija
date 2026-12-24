@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 12 – 24.12.2026.
+
+- **Izveštaji za izabrane prodavnice:** dugme „Prodavnice…“ – sve su štiklirane, a izbacite one koje ne želite. U
+  izveštaju piše koje su prodavnice uključene. Svako vidi samo svoje prodavnice.
+- **Reklamacije po artiklu:** uz broj reklamacija sada piše koliko je prihvaćeno, delimično prihvaćeno i odbijeno i koliki
+  je udeo opravdanih.
+- **Evidencija reklamacija:** iznad spiska piše koliko je ukupno prihvaćeno, odbijeno i bez odluke.
+- **Prodavci** sada imaju meni Izveštaji, samo za svoju prodavnicu. Prodavac bez opsega prodavnice ga nema.
+- Za ovo treba nadograditi i server.
+
 ## Izmena 11 – 23.12.2026.
 
 - **Drugi korisnik na istom računaru** počinje da radi odmah: njegovi podaci za rad bez veze preuzimaju se u pozadini, a

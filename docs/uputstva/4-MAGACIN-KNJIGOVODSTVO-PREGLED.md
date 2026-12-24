@@ -21,6 +21,7 @@ donosite odluke.
 
 Pregled svih reklamacija u vašem opsegu i izveštaji, bez izmena.
 
+- **Prodavnice…** (B2C): štiklirajte koje prodavnice ulaze u izveštaj.
 - Meni **Izveštaji**: izaberite izveštaj i period, pa **PDF** ili **Excel**. Najviše tri godine
   odjednom; za poređenje godina postoji poseban izveštaj.
 - **Godina** levo od pretrage bira godinu reklamacija (ili „Sve godine“).
