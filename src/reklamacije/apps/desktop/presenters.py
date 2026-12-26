@@ -383,6 +383,16 @@ def device_code_message(code: str, urls: list[str]) -> tuple[str, str]:
     return "Dnevnik reklamacija – kod za novi računar", "\n".join(lines)
 
 
+def phone_code_message(code: str, address: str) -> tuple[str, str]:
+    """Poruka sa kodom za rad u pregledaču, na telefonu ili računaru (ADR-050)."""
+    place = address or "adresu koju ste dobili od administratora"
+    return "Dnevnik reklamacija – kod za rad u pregledaču", "\n".join([
+        f"Kod za Dnevnik reklamacija u pregledaču: {code}",
+        "Kod važi 24 sata i može se iskoristiti jednom.", "",
+        f"Na telefonu ili računaru, u pregledaču (Chrome, Edge, Safari…), otvorite: {place}",
+        "Upišite naziv uređaja (npr. Prodavnica 1) i kod, pa se prijavite svojim nalogom."])
+
+
 def mailto_link(subject: str, body: str, to: str = "") -> str:
     """Link koji otvara mejl program korisnika sa napisanom porukom (program sam ništa ne šalje)."""
     from urllib.parse import quote
@@ -423,8 +433,8 @@ AUDIT_LABELS = {
     "prodavnica.racunar": "Određen računar za unos", "numeracija.izmenjena": "Izmenjena numeracija",
     "podesavanje.izmenjeno": "Izmenjeno podešavanje", "praznik.dodat": "Dodat praznik",
     "praznik.uklonjen": "Uklonjen praznik", "mejl.poslat": "Poslat mejl iz programa",
-    "server.uredjaj_registrovan": "Povezan računar", "server.uredjaj_opozvan": "Opozvan računar",
-    "server.kod_uredjaja": "Izdat kod za računar", "server.kod_prelaska": "Izdat kod za prelazak na server",
+    "server.uredjaj_registrovan": "Povezan uređaj", "server.uredjaj_opozvan": "Opozvan uređaj",
+    "server.kod_uredjaja": "Izdat kod za uređaj", "server.kod_prelaska": "Izdat kod za prelazak na server",
     "server.poziv_izdat": "Izdat poziv", "server.poziv_prihvacen": "Prihvaćen poziv",
     "server.firma_prebacena": "Firma prebačena na server", "podrska.pristup_odobren": "Odobren pristup podršci",
     "podrska.pristup_opozvan": "Opozvan pristup podršci", "program.nadogradnja": "Nadogradnja programa",
@@ -455,6 +465,10 @@ def audit_detail(action: str, details: dict[str, object]) -> str:
         return (f"{status_label(old)} → " if old else "") + status_label(str(details["novo"]))
     if action == "dokument.izdat" and details.get("vrsta"):
         return DOC_KINDS.get(str(details["vrsta"]), str(details["vrsta"]))
+    if action in ("server.uredjaj_registrovan", "server.uredjaj_opozvan", "server.kod_uredjaja"):
+        from reklamacije.core.devices import PREFIX, kind_of
+
+        return PREFIX[kind_of(details["vrsta"])] if details.get("vrsta") else ""
     if action == "izvestaj.izvezen":
         return " ".join(str(details[k]) for k in ("vrsta", "format") if details.get(k))
     return ""

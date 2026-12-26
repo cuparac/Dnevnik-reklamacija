@@ -73,6 +73,11 @@ dd a { color: var(--plava); display: inline-block; padding: 6px 0; }
 .slike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .slike button { padding: 0; border: 1px solid var(--ivica); border-radius: 8px; overflow: hidden; aspect-ratio: 1; background: var(--strana); }
 .slike img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kolone { display: none; }
+.detalj { display: flex; flex-direction: column; }
+.bok, .sadrzaj { display: contents; }
+.sadrzaj > * { order: 1; }
+.istorija { order: 2; }
 dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #000; }
 dialog div { width: 100%; height: 100%; overflow: auto; display: flex; }
 dialog img { margin: auto; max-width: 100%; max-height: 100%; }
@@ -81,3 +86,51 @@ dialog button { position: fixed; top: calc(8px + env(safe-area-inset-top)); righ
   border-radius: 99px; border: 0; background: rgba(0, 0, 0, .65); color: #FFF; font-size: 22px; }
 #poruka { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 3; margin: auto;
   max-width: 480px; background: #1E293B; color: #FFF; border-radius: 10px; padding: 14px 16px; text-align: center; }
+
+@media (hover: hover) {
+  button { cursor: pointer; }
+  header button:hover { background: rgba(255, 255, 255, .14); border-radius: 8px; }
+  a.red:hover, .grupe button:hover, button.sporedno:hover, .slike button:hover { border-color: var(--plava); }
+  button.glavno:hover:not(:disabled) { background: #1D4ED8; }
+}
+
+/* Računar: spisak kao tabela, reklamacija u dve kolone; ispod 900 px (telefon, uzan prozor) ostaje raspored za telefon. */
+@media (min-width: 900px) {
+  :root { --sirina: 1240px; }
+  header { padding-left: max(24px, calc((100% - var(--sirina)) / 2 + 24px)); padding-right: max(14px, calc((100% - var(--sirina)) / 2 + 14px)); }
+  main { max-width: var(--sirina); padding: 20px 24px 40px; }
+  main > form, main > .kartica, main > button.sporedno { display: block; max-width: 720px; margin-left: auto; margin-right: auto; }
+  .prijava { max-width: 440px; }
+  .grupe button { font-size: 14px; }
+  .filteri { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); }
+  .filteri input { grid-column: auto / span 2; }
+  .filteri select:nth-of-type(odd):last-child { grid-column: auto; }
+
+  .kolone, a.red { display: grid; grid-template-columns: minmax(70px, .7fr) 1.3fr 1.5fr 1.3fr minmax(255px, 1.2fr) 1.1fr; column-gap: 16px; align-items: center; }
+  .kolone { padding: 0 15px 6px; font-size: 13px; color: var(--bledo); }
+  a.red { padding: 10px 14px; margin: 0; border-radius: 0; border-bottom-width: 0; }
+  .kolone + a.red { border-radius: 12px 12px 0 0; }
+  a.red:not(:has(+ a.red)) { border-radius: 0 0 12px 12px; border-bottom-width: 1px; }
+  .kolone + a.red:not(:has(+ a.red)) { border-radius: 12px; }
+  a.red:hover { background: var(--strana); border-color: var(--ivica); }
+  a.red > *, a.red .vrh > * { grid-row: 1; min-width: 0; overflow-wrap: anywhere; }
+  a.red .vrh { display: contents; }
+  a.red .vrh b { grid-column: 1; font-size: 16px; }
+  a.red .k-kupac { grid-column: 2; }
+  a.red .k-artikal { grid-column: 3; }
+  a.red .k-primljena { grid-column: 4; }
+  a.red .k-rok { grid-column: 5; }
+  a.red .vrh .oznaka { grid-column: 6; }
+  a.red .oznaka { margin: 0; justify-self: start; }
+  a.red .uz { display: none; }
+  .jos { margin-top: 12px; }
+
+  .detalj { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  .bok, .sadrzaj { display: block; }
+  .bok { grid-column: 2; grid-row: 1; }
+  .sadrzaj { grid-column: 1; grid-row: 1; }
+  .sadrzaj dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 8px 16px; }
+  .sadrzaj dt { margin: 0; font-size: 14px; }
+  .sadrzaj dd a { padding: 0; }
+  .slike { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}

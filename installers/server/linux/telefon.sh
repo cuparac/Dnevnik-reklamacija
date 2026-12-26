@@ -38,6 +38,7 @@ print(c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value[0]
         podesi TELEFON_DOMEN "$domen"
         podesi TELEFON_SERVER_IME "$ime"
         podesi COMPOSE_PROFILES telefon
+        docker compose up -d --no-deps server  # server prikazuje ovu adresu uz kod za telefon
         docker compose up -d --no-deps --force-recreate telefon || greska "Caddy se nije pokrenuo (razlog je iznad; najčešće je port 443 zauzet)."
         echo "Uključeno. Sertifikat za $domen stiže obično za manje od minuta (ako domen i port 443 vode do ovog servera)."
         echo "Provera sa telefona, preko mobilnog interneta: https://$domen"
@@ -46,6 +47,8 @@ print(c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value[0]
     iskljuci)
         docker compose --profile telefon rm --stop --force telefon >/dev/null
         podesi COMPOSE_PROFILES ""
+        podesi TELEFON_DOMEN ""
+        docker compose up -d --no-deps server
         echo "Pristup sa telefona je isključen. Zatvorite i port 443 na ruteru."
         ;;
     stanje)

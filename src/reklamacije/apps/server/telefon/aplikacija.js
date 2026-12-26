@@ -1,5 +1,5 @@
-// Dnevnik reklamacija na telefonu (ADR-048). Bez spoljnih biblioteka.
-// Podaci sa servera se u stranicu upisuju samo kao tekst (textContent) i nigde se ne čuvaju na telefonu.
+// Dnevnik reklamacija u pregledaču, na telefonu i računaru (ADR-048, ADR-050). Bez spoljnih biblioteka.
+// Podaci sa servera se u stranicu upisuju samo kao tekst (textContent) i nigde se ne čuvaju na uređaju.
 "use strict";
 
 const API = "/api/v1/telefon";
@@ -81,6 +81,20 @@ async function zovi(putanja, telo) {
   throw g;
 }
 
+// Na računaru stranica može biti otvorena u više kartica pregledača, a prijava im je zajednička: rad u jednoj važi za
+// sve (kartica koja miruje ne odjavljuje onu u kojoj se radi), a odjava u jednoj sklanja podatke i iz ostalih.
+const kartice = "BroadcastChannel" in window ? new BroadcastChannel("dnevnik") : null;
+let javljeno = 0;
+function radi() {
+  dodir = Date.now();
+  if (kartice && dodir - javljeno > 5000) { javljeno = dodir; kartice.postMessage("radi"); }
+}
+if (kartice) kartice.onmessage = (e) => {
+  if (!ja) return;
+  if (e.data === "radi") dodir = Date.now();
+  else if (e.data === "odjava") { zaboravi(); ekranPrijave("Odjavljeni ste u drugoj kartici pregledača."); }
+};
+
 function zaboravi() {
   ja = null; filter = { ...POCETNO }; mesto = 0; prikaz++;
   document.querySelectorAll("dialog").forEach((d) => d.remove());
@@ -88,6 +102,7 @@ function zaboravi() {
 }
 
 async function odjavi(razlog) {
+  kartice?.postMessage("odjava");
   zaboravi();
   ekranPrijave(razlog || "");
   try { await zovi("/odjava", {}); } catch { /* bez veze: prijava na serveru sama ističe posle 15 minuta */ }
@@ -147,20 +162,30 @@ function okvirPrijave(naslov, ...delovi) {
   $("zaglavlje").replaceChildren();
   document.title = "Dnevnik reklamacija";
   postavi(h("div", { klasa: "prijava" }, h("img", { klasa: "znak", src: "ikonica-192.png", alt: "" }), h("h2", {}, naslov), delovi));
+  if (matchMedia("(pointer: fine)").matches) ekran.querySelector("input")?.focus();  // na telefonu bi iskočila tastatura
+}
+
+/** Da administrator u spisku vidi da li je telefon ili računar. */
+function sistemUredjaja() {
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return /mobile/i.test(ua) ? "Android (telefon)" : "Android (tablet)";
+  if (/iphone/i.test(ua)) return "iPhone (telefon)";
+  if (/ipad/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "iPad (tablet)";
+  const s = /windows/i.test(ua) ? "Windows" : /macintosh/i.test(ua) ? "macOS" : /linux|cros/i.test(ua) ? "Linux" : "";
+  return s ? `${s} (računar)` : "Pregledač";
 }
 
 function ekranKoda(razlog) {
-  const sistem = /android/i.test(navigator.userAgent) ? "Android" : /iphone|ipad/i.test(navigator.userAgent) ? "iPhone" : "Pregledač";
-  okvirPrijave("Odobravanje telefona",
+  okvirPrijave("Odobravanje uređaja",
     razlog ? h("p", { klasa: "greska" }, razlog) : "",
-    h("p", { klasa: "bledo" }, "Telefon se odobrava jednom. Kod daje administrator: u programu na računaru Podešavanja → Server → „Kod za novi računar…“."),
+    h("p", { klasa: "bledo" }, "Uređaj se odobrava jednom, u ovom pregledaču. Kod daje administrator, iz programa: Podešavanja → Server → kartica „Veb“."),
     obrazac([
-      polje("Naziv telefona (npr. „Marko – telefon“)", h("input", { name: "naziv", required: true, maxlength: 150 })),
+      polje("Naziv uređaja (npr. „Prodavnica 1“)", h("input", { name: "naziv", required: true, maxlength: 150 })),
       polje("Kod", h("input", { name: "kod", required: true, maxlength: 40, autocapitalize: "characters", spellcheck: "false", placeholder: "XXXX-XXXX-XXXX" })),
-    ], "Odobri ovaj telefon", async (v) => {
-      await zovi("/registracija", { ...v, sistem, kolacic: true });
+    ], "Odobri ovaj uređaj", async (v) => {
+      const d = await zovi("/registracija", { ...v, sistem: sistemUredjaja(), kolacic: true });
       ekranPrijave("");
-      poruka("Telefon je odobren. Prijavite se.");
+      poruka(`Uređaj „${d.naziv}“ je odobren. Prijavite se.`);
     }, "kartica"));
 }
 
@@ -175,7 +200,7 @@ function ekranPrijave(razlog) {
       dodir = Date.now();
       await udji();
     }, "kartica"),
-    h("p", { klasa: "bledo" }, "Isti nalog kao u programu na računaru."));
+    h("p", { klasa: "bledo" }, "Isti nalog kao u programu."));
 }
 
 async function udji() {
@@ -234,7 +259,8 @@ function ekranSpiska() {
       });
       if (moj !== krug || !rezultat.isConnected) return;
       const redovi = d.redovi.map(red);
-      if (strana === 1) rezultat.replaceChildren(h("p", { klasa: "bledo" }, `Pronađeno: ${d.ukupno}`));
+      if (strana === 1) rezultat.replaceChildren(h("p", { klasa: "bledo" }, `Pronađeno: ${d.ukupno}`),
+        d.ukupno ? h("div", { klasa: "kolone", "aria-hidden": "true" }, ["Broj", "Kupac", "Artikal", "Primljena", "Rok", "Status"].map((x) => h("span", {}, x))) : "");
       else rezultat.querySelector(".jos")?.remove();
       rezultat.append(...redovi);
       if (!d.ukupno) rezultat.append(h("p", { klasa: "prazno" }, "Nema reklamacija za ovaj izbor."));
@@ -254,7 +280,8 @@ function ekranSpiska() {
   }
 
   postavi(brojke, h("div", { klasa: "filteri" }, pretraga, status,
-    ja.prodavnice.length > 1 ? prodavnica : "", ja.moduli.length > 1 ? modul : ""), rezultat);
+    ja.prodavnice.length > 1 ? prodavnica : "", ja.moduli.length > 1 ? modul : ""), rezultat,
+    h("p", { klasa: "prazno" }, `Ovaj uređaj: ${ja.uredjaj}`));
   rezultat.append(h("p", { klasa: "ceka" }, "Učitavanje…"));
   osvezi();
 }
@@ -262,10 +289,10 @@ function ekranSpiska() {
 function red(r) {
   return h("a", { klasa: "kartica red", href: `#/r/${r.id}`, onclick: () => { mesto = scrollY; } },
     h("div", { klasa: "vrh" }, h("b", {}, r.broj), h("span", { klasa: "oznaka" }, statusTekst(r.status))),
-    h("div", {}, r.kupac || "—"),
-    r.artikal ? h("div", { klasa: "bledo" }, r.artikal) : "",
-    h("div", { klasa: "bledo" }, [`Primljena ${datum(r.primljena)}`, r.prodavnica].filter(Boolean).join(" · ")),
-    r.rok ? h("span", { klasa: `oznaka ${bojaRoka(r.rok.dana)}` }, `${r.rok.vrsta}: ${datum(r.rok.datum)} (${dani(r.rok.dana)})`) : "");
+    h("div", { klasa: "k-kupac" }, r.kupac || "—"),
+    r.artikal ? h("div", { klasa: "bledo k-artikal" }, r.artikal) : "",
+    h("div", { klasa: "bledo k-primljena" }, h("span", { klasa: "uz" }, "Primljena "), [datum(r.primljena), r.prodavnica].filter(Boolean).join(" · ")),
+    r.rok ? h("span", { klasa: `oznaka k-rok ${bojaRoka(r.rok.dana)}` }, `${r.rok.vrsta}: ${datum(r.rok.datum)} (${dani(r.rok.dana)})`) : "");
 }
 
 // ------------------------------------------------------------------ jedna reklamacija
@@ -285,7 +312,7 @@ function crtajReklamaciju(r) {
   const veza = (sema, v) => v ? h("a", { href: `${sema}:${v.replace(/[^\d+\w.@-]/g, "")}` }, v) : "";
   const o = r.odgovor;
   const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika);
-  postavi(
+  const stanje = [
     h("section", { klasa: "kartica" },
       h("div", { klasa: "vrh" }, h("b", {}, statusTekst(r.status)), h("span", { klasa: "bledo" }, r.modul === "B2B" ? "Firma (B2B)" : "Potrošač (B2C)")),
       r.sme.statusi.length ? h("button", { klasa: "glavno", onclick: () => ekranStatusa(r) }, "Promeni status") : "",
@@ -295,6 +322,8 @@ function crtajReklamaciju(r) {
       h("span", {}, `${x.vrsta}: ${datum(x.datum)}`),
       x.ispunjen ? h("span", { klasa: "oznaka uredu" }, `ispunjen ${datum(x.ispunjen)}`)
         : x.dana !== null ? h("span", { klasa: `oznaka ${bojaRoka(x.dana)}` }, dani(x.dana)) : "")) : h("p", { klasa: "bledo" }, "Nema rokova.")),
+  ];
+  const sadrzaj = [
     kartica("Kupac", podaci([["Ime / naziv", r.kupac.name], ["Telefon", veza("tel", r.kupac.phone)], ["E-mail", veza("mailto", r.kupac.email)],
       ["Adresa", [r.kupac.address, r.kupac.city].filter(Boolean).join(", ")]])),
     kartica(r.artikli.length > 1 ? "Artikli" : "Artikal", r.artikli.map((a) => h("div", { klasa: "stavka" }, h("b", {}, a.naziv),
@@ -310,10 +339,14 @@ function crtajReklamaciju(r) {
     r.prilozi.length ? kartica("Slike i prilozi",
       h("div", { klasa: "slike" }, slike.map((p) => h("button", { "aria-label": `Otvori sliku ${p.naziv}`, onclick: () => otvoriSliku(p) },
         h("img", { src: `${API}/prilozi/${p.id}`, alt: p.naziv, loading: "lazy" })))),
-      ostali.length ? h("p", { klasa: "bledo" }, `Otvaraju se u programu na računaru: ${ostali.map((p) => p.naziv).join(", ")}`) : "") : "",
-    kartica("Istorija", r.istorija.map((x) => h("div", { klasa: "stavka" },
+      ostali.length ? h("p", { klasa: "bledo" }, `Otvaraju se samo u programu: ${ostali.map((p) => p.naziv).join(", ")}`) : "") : "",
+  ];
+  const istorija = kartica("Istorija", r.istorija.map((x) => h("div", { klasa: "stavka" },
       h("b", {}, x.iz === x.u ? "Napomena" : statusTekst(x.u)), h("p", { klasa: "bledo" }, [vreme(x.kada), x.ko].filter(Boolean).join(" · ")),
-      x.napomena ? h("p", {}, x.napomena) : ""))));
+      x.napomena ? h("p", {}, x.napomena) : "")));
+  istorija.classList.add("istorija");
+  // na telefonu jedna kolona (stanje, podaci, istorija), na računaru dve
+  postavi(h("div", { klasa: "detalj" }, h("div", { klasa: "bok" }, stanje, istorija), h("div", { klasa: "sadrzaj" }, sadrzaj)));
 }
 
 function otvoriSliku(p) {
@@ -384,8 +417,8 @@ function proveri() {
   if (sada - dodir >= ZAKLJUCAJ) { odjavi("Zaključano zbog neaktivnosti. Prijavite se ponovo."); return; }
   if (dodir > zahtev && sada - zahtev >= JAVI_SE) { zahtev = sada; zovi("/pregled").catch(() => {}); }
 }
-for (const vrsta of ["pointerdown", "keydown", "input"]) addEventListener(vrsta, () => { proveri(); if (ja) dodir = Date.now(); }, true);
-addEventListener("scroll", () => { if (ja) dodir = Date.now(); }, { passive: true });
+for (const vrsta of ["pointerdown", "keydown", "input"]) addEventListener(vrsta, () => { proveri(); if (ja) radi(); }, true);
+addEventListener("scroll", () => { if (ja) radi(); }, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) proveri(); });
 addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });  // „nazad“ posle odjave ne vraća podatke
 addEventListener("online", () => { $("veza").hidden = true; });

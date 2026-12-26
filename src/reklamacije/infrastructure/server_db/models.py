@@ -21,12 +21,13 @@ class ServerBase(DeclarativeBase):
 
 
 class ServerDevice(ServerBase):
-    """Računar (kasnije i telefon) firme koji sme da se poveže sa serverom."""
+    """Računar ili telefon firme koji sme da se poveže sa serverom."""
 
     __tablename__ = "server_devices"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(12), default="racunar", server_default="racunar")  # DeviceKind
     os: Mapped[str] = mapped_column(String(100), default="")
     app_version: Mapped[str] = mapped_column(String(40), default="")
     secret_hash: Mapped[str] = mapped_column(String(64), unique=True)
@@ -40,7 +41,7 @@ class ServerDevice(ServerBase):
 
 
 class OneTimeCode(ServerBase):
-    """Jednokratni kod: ``device`` – registracija uređaja; ``invite`` – prvi administrator firme;
+    """Jednokratni kod: ``device`` / ``tel_veb`` / ``tel_app`` – računar, telefon (veb), telefon (aplikacija); ``invite`` – prvi administrator firme;
     ``prelazak`` – prelazak firme sa lokalnog rada na server (firma se upisuje kad se kod iskoristi)."""
 
     __tablename__ = "one_time_codes"

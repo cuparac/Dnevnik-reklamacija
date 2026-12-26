@@ -255,7 +255,7 @@ reklamacijama i prilozima.
 
 ## 5. Ostali računari
 
-1. Na **računaru 1** (administrator firme): **Podešavanja** → **Server** → **Kod za novi računar…**
+1. Na **računaru 1** (administrator firme): **Podešavanja** → **Server** → **Računari** → **Kod za novi računar…**
    (važi 24 sata, jedan kod za jedan računar). Kod ne morate prepisivati:
    * **Kopiraj kod** / **Kopiraj poruku** (kod, adresa i port) → nalepite u Viber, WhatsApp, mejl…;
    * **Otvori u mejl programu…** – otvara vaš mejl program sa napisanom porukom;
@@ -275,7 +275,7 @@ reklamacijama i prilozima.
    „n od ukupno“).
 
 **Korisnici** se dodaju jednom (u programu, deo **Korisnici**) i važe na svim računarima.
-**Računari firme**: Podešavanja → Server → **Računari firme…** – spisak i **opoziv** (npr. ukraden
+**Uređaji firme**: Podešavanja → Server – spisak i **opoziv** (npr. ukraden
 laptop; računar gubi pristup pri sledećem povezivanju, a bez veze najviše posle 7 dana).
 
 Bez veze sa serverom program je **samo za pregled** (najviše 7 dana od poslednje veze); izmene su

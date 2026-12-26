@@ -27,6 +27,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from reklamacije.core.devices import DeviceKind, display_name
 from reklamacije.core.errors import (
     AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
 )
@@ -200,10 +201,16 @@ class RegistracijaOdgovor(BaseModel):
     token_uredjaja: str
     firma_id: uuid.UUID
     korisnik_id: uuid.UUID | None = None
+    naziv: str = ""  # izmena 14: isti naziv u firmi dobija broj
+
+
+class KodZahtev(BaseModel):
+    vrsta: DeviceKind = DeviceKind.RACUNAR
 
 
 class KodOdgovor(BaseModel):
     kod: str
+    adresa: str = ""  # stranica za telefon, ako je pristup uključen
 
 
 class FirmaZahtev(BaseModel):
@@ -223,6 +230,8 @@ class FirmaOdgovor(BaseModel):
 class UredjajOdgovor(BaseModel):
     id: uuid.UUID
     naziv: str
+    vrsta: str
+    ime: str  # bez vrste, za kartice u programu
     os: str
     verzija: str
     status: str
@@ -396,15 +405,21 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     @app.post(f"{API}/uredjaji/registracija")
     def registruj_uredjaj(z: RegistracijaZahtev) -> RegistracijaOdgovor:
         r = access.register_device(z.kod, z.uredjaj.info())
-        return RegistracijaOdgovor(uredjaj_id=r.device_id, token_uredjaja=r.device_token, firma_id=r.tenant_id)
+        return RegistracijaOdgovor(uredjaj_id=r.device_id, token_uredjaja=r.device_token, firma_id=r.tenant_id,
+                                   naziv=r.name)
 
     @app.post(f"{API}/uredjaji/kod")
-    def kod_uredjaja(ctx: Annotated[AuthContext, Depends(user)]) -> KodOdgovor:
-        return KodOdgovor(kod=access.create_device_code(ctx))
+    def kod_uredjaja(ctx: Annotated[AuthContext, Depends(user)], z: KodZahtev | None = None) -> KodOdgovor:
+        kind = z.vrsta if z else DeviceKind.RACUNAR  # stariji program ne šalje vrstu
+        host = os.environ.get("DNEVNIK_TELEFON_DOMEN", "").strip()
+        return KodOdgovor(kod=access.create_device_code(ctx, kind),
+                          adresa=f"https://{host}" if host and kind.is_web else "")
 
     @app.get(f"{API}/uredjaji")
     def uredjaji(ctx: Annotated[AuthContext, Depends(user)]) -> list[UredjajOdgovor]:
-        return [UredjajOdgovor(id=d.id, naziv=d.name, os=d.os, verzija=d.app_version, status=d.status,
+        # „naziv“ telefona sadrži vrstu, da se i u starijem programu razlikuje od računara
+        return [UredjajOdgovor(id=d.id, naziv=display_name(k, d.name) if (k := DeviceKind(d.kind)).is_web else d.name,
+                               vrsta=d.kind, ime=d.name, os=d.os, verzija=d.app_version, status=d.status,
                                registrovan=d.registered_at, poslednji_put=d.last_seen_at)
                 for d in access.list_devices(ctx)]
 
@@ -539,7 +554,8 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             name = ""
             devices = access.list_devices(ctx)  # samo administrator firme
             if z.uredjaj_id is not None:
-                found = next((x for x in devices if x.id == z.uredjaj_id and x.status == "active"), None)
+                found = next((x for x in devices if x.id == z.uredjaj_id and x.status == "active"
+                              and x.kind == DeviceKind.RACUNAR.value), None)
                 if found is None:
                     raise NotFound("Računar nije pronađen ili mu je pristup opozvan.")
                 name = found.name

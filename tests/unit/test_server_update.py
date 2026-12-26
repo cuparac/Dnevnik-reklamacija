@@ -300,7 +300,7 @@ def test_phone_access_is_switched_on_and_off_without_touching_passwords(tmp_path
     assert _run(shell, srv, env, "--da").returncode == 0
     assert "up -d --no-deps --force-recreate telefon" in (tmp_path / "docker.log").read_text().split("compose build")[1]
     assert run("iskljuci").returncode == 0
-    assert "COMPOSE_PROFILES" not in (srv / ".env").read_text() and "PG_LOZINKA=tajna" in (srv / ".env").read_text()
+    assert (srv / ".env").read_text() == "PG_LOZINKA=tajna\nTELEFON_SERVER_IME=192.168.1.50\n"
 
 
 def test_internet_access_is_limited_to_phone_addresses():

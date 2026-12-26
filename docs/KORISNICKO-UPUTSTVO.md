@@ -404,7 +404,7 @@ rade sa istim podacima.
   poslednja 3 meseca (nove reklamacije i prilozi, sa rezervnim kopijama); potrebne su bar 2 nedelje
   rada. Zauzeće i procena na serveru: komanda `dnevnik-server zauzece`.
 - Rezervne kopije podataka u režimu servera pravi server (ne ovaj računar).
-- **Kod za novi računar** (Podešavanja → Server, administrator firme): kod se ne prepisuje – „Kopiraj
+- **Kod za novi računar** (Podešavanja → Server → Računari, administrator firme): kod se ne prepisuje – „Kopiraj
   kod“, „Kopiraj poruku“ (kod, adresa i port), „Otvori u mejl programu…“ ili, kada je mejl podešen,
   **Kome** + **Pošalji**. Otisak sertifikata recite telefonom – ne šalje se uz kod.
 - **Mejl iz programa** (Podešavanja → Mejl, administrator firme): mejl adresa, server za slanje, port i

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import AuthenticationError, SessionExpired
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote import codec
@@ -40,6 +41,7 @@ class Registered:
     device_token: str
     tenant_id: uuid.UUID
     user_id: uuid.UUID | None = None
+    name: str = ""  # naziv koji je server upisao; stariji server ga ne javlja
 
 
 MIGRATION_TIMEOUT = 60 * 60.0  # uvoz velike firme na serveru (sa prilozima) može da traje
@@ -77,7 +79,8 @@ class ServerConnection:
     # ---------------------------------------------------------------- računar
     def register_device(self, code: str, name: str) -> Registered:
         r = self._call("POST", "/uredjaji/registracija", {"kod": code, "uredjaj": device_info(name)}, auth=False)
-        return Registered(uuid.UUID(r["uredjaj_id"]), r["token_uredjaja"], uuid.UUID(r["firma_id"]))
+        return Registered(uuid.UUID(r["uredjaj_id"]), r["token_uredjaja"], uuid.UUID(r["firma_id"]),
+                          name=str(r.get("naziv") or ""))
 
     def accept_invite(self, code: str, username: str, display_name: str, password: str, name: str) -> Registered:
         """Prvi administrator firme: poziv vlasnika platforme + ovaj računar kao prvi računar firme."""
@@ -87,6 +90,11 @@ class ServerConnection:
 
     def create_device_code(self) -> str:
         return self._call("POST", "/uredjaji/kod")["kod"]
+
+    def create_phone_code(self, kind: DeviceKind) -> tuple[str, str]:
+        """Kod za telefon i adresa stranice za telefon (prazno – server je ne zna)."""
+        r = self._call("POST", "/uredjaji/kod", {"vrsta": kind.value})
+        return r["kod"], str(r.get("adresa") or "")
 
     def assign_store_device(self, store_id: uuid.UUID, device_id: uuid.UUID | None,
                             next_number: int | None = None) -> None:

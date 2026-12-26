@@ -112,6 +112,11 @@ if "audit" in p:
 
     step("evidencija aktivnosti", lambda: p["audit"].entries(ctx, ctx.tenant_id, audit.AuditFilter())
          if hasattr(audit, "AuditFilter") else p["audit"].list_for_tenant(ctx, ctx.tenant_id))
+step("uređaji firme i kod za računar", lambda: (mode.connection.devices(), mode.connection.create_device_code()))
+if hasattr(mode.connection, "create_phone_code"):  # izmena 14
+    from reklamacije.core.devices import DeviceKind
+
+    step("kod za veb", lambda: mode.connection.create_phone_code(DeviceKind.VEB))
 step("sinhronizacija administratora", mode.sync)
 mode.online = False
 step("pregled bez veze", lambda: p["complaints"].get(ctx, cid))

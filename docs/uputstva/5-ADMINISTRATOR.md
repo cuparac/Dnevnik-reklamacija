@@ -90,24 +90,24 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 ## 4. Rad sa serverom
 
-- **Podešavanja → Server:** kod za novi računar („Kopiraj kod“, „Kopiraj poruku“, slanje mejlom).
+- **Podešavanja → Server:** uređaji firme u karticama Računari, Veb i Mobilna aplikacija; kod za novi računar („Kopiraj kod“, „Kopiraj poruku“, slanje mejlom).
   Otisak sertifikata recite telefonom.
 - **Podešavanja → Mejl:** slanje mejla iz programa (za Gmail lozinka za aplikacije).
 - Status veze i sinhronizacije je u statusnoj traci. Bez veze program radi samo za pregled, najviše 7 dana. Izuzetak je
   računar prodavnice, na kome mogu da se unose i nove B2C reklamacije (ispod).
 - Rezervne kopije u radu sa serverom pravi server.
 
-### Telefon
+### Rad u pregledaču (telefon i računar)
 
 Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odeljak 10).
 
-1. **Podešavanja → Server → Kod za novi računar…** – isti kod važi i za telefon (24 sata, jednom).
-2. Na telefonu otvorite adresu za telefon (npr. `https://telefon.vasa-firma.rs`), upišite naziv telefona i kod.
+1. **Podešavanja → Server →** kartica **Veb → Kod za veb…** (važi 24 sata, jednom). Kod za računar važi samo u programu.
+2. Na telefonu ili računaru, u pregledaču, otvorite adresu (npr. `https://telefon.vasa-firma.rs`), upišite naziv uređaja i kod.
 3. Zaposleni se prijavljuje svojim nalogom. U meniju pregledača može da izabere **Dodaj na početni ekran**.
 
 - Vidi i menja isto što i na računaru, po svojim pravima. Svaka izmena se vidi u evidenciji aktivnosti.
-- **Izgubljen telefon ili odlazak zaposlenog:** Podešavanja → Server → spisak računara → **Opozovi izabrani računar** (telefoni
-  počinju sa „Telefon –“). Pristup prestaje odmah, a na telefonu nema sačuvanih reklamacija.
+- **Izgubljen telefon ili odlazak zaposlenog:** **Podešavanja → Server → Veb → Opozovi izabrani uređaj**.
+  Pristup prestaje odmah, a na telefonu nema sačuvanih reklamacija.
 - Kada se obrišu podaci pregledača, telefon se odobrava ponovo; staru stavku opozovite.
 - Preporuka: telefoni firme, sa uključenim zaključavanjem ekrana. Za lične telefone zaposlenih čeka se odgovor advokata.
 

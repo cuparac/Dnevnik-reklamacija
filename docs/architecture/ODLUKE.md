@@ -921,3 +921,23 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   mu opseg isključivo određene prodavnice (`AuthContext.allowed`). Bez takvog opsega bi izvozio podatke kupaca cele firme.
   Prilagođena prava se ne menjaju. Izvoz se beleži u evidenciji aktivnosti.
 - Prava određuje kod, pa nema migracije; uz stariji server prodavac vidi meni, ali server odbija izveštaj. `__revision__` je 12.
+
+## ADR-050 Uređaji u tri grupe i posebni kodovi – P (27.12.2026, tražio vlasnik)
+
+- **Grupe:** `server_devices.kind` = `racunar`, `veb` ili `aplikacija` (migracija s0014; telefoni iz izmene 13 se sami
+  prebacuju, bez ponovnog odobravanja). Spisak i kodove vidi samo administrator; ostali vide naziv svog uređaja.
+- **Kodovi:** kod važi samo za vrstu za koju je izdat. Pogrešna upotreba ga ne troši i poruka kaže koji kod treba. Kodovi
+  izdati pre nadogradnje (najviše 24 sata stari) u pregledaču više ne važe.
+- **Nazivi:** u bazi je samo ono što je korisnik upisao, a vrstu dodaje program (`core/devices.py`). Isti naziv aktivnog uređaja
+  u istoj grupi dobija broj.
+- **Bezbednost:** prijava sa telefona važi samo za adrese telefona, a prijava sa računara samo za ostale. Telefon ne može
+  biti računar za unos reklamacija prodavnice (ADR-045).
+- **Saglasnost:** stariji program ne šalje vrstu, pa dobija kod za računar, a telefon u njegovom spisku ima vrstu u nazivu.
+  Novi program uz server pre izmene 14 prepoznaje telefone po opisu sistema i kaže da za kodove za telefon treba nadograditi server.
+- Kartica za aplikaciju postoji, ali dugme za kod dolazi tek sa aplikacijom. `__revision__` je 14.
+- **Veb i na računaru (dopuna vlasnika 27.12.2026):** stranica `/telefon/` od 900 px širine ima raspored za računar (tabela,
+  dve kolone), a ispod toga raspored za telefon. Zato se grupa zove „Veb“, a kolona Sistem kaže da li je telefon ili računar.
+  Adresa ostaje `/telefon/`, da već odobreni uređaji rade. I dalje se otvaraju samo slike, a prijava traje do 10 minuta mirovanja.
+- **Više kartica pregledača:** rad u jednoj važi za sve, a odjava u jednoj sklanja podatke iz svih (`BroadcastChannel`; šalje se
+  samo znak, bez podataka).
+- **Bez posebnog prozora (tražio vlasnik):** grupe su na kartici Podešavanja → Server. Spisak se čita sa servera u pozadini.

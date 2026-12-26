@@ -139,3 +139,18 @@ def test_device_code_message_and_mail_link():
     assert link.startswith("mailto:?subject=")
     q = parse_qs(urlsplit(link).query)
     assert q["subject"] == [subject] and q["body"] == [body.replace("\n", "\r\n")]
+
+
+def test_phone_code_message_and_device_groups():
+    from reklamacije.apps.desktop.presenters import audit_detail, phone_code_message
+    from reklamacije.core.devices import DeviceKind, kind_of, unique_name
+
+    _subject, body = phone_code_message("ABCD-EFGH-JKLM", "https://telefon.example")
+    assert "ABCD-EFGH-JKLM" in body and "otvorite: https://telefon.example" in body and "Port" not in body
+    assert "administratora" in phone_code_message("X", "")[1]
+    # server pre izmene 14 ne šalje vrstu
+    assert [kind_of(None, o) for o in ("Windows 11", "Android (pregledač)", "Android (aplikacija)")] == list(DeviceKind)
+    assert kind_of("veb") is DeviceKind.VEB and kind_of("novo") is DeviceKind.RACUNAR
+    assert unique_name("Kasa", {"kasa", "Kasa (2)"}) == "Kasa (3)" and unique_name("Kasa", set()) == "Kasa"
+    assert audit_detail("server.uredjaj_opozvan", {"vrsta": "veb"}) == "Veb"
+    assert audit_detail("server.uredjaj_opozvan", {}) == ""

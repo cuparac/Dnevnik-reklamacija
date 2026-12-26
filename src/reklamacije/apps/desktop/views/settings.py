@@ -616,6 +616,7 @@ class SettingsView(wx.Panel):
             self.transfer_box.ShowItems(full_admin)
         if self.server_panel is not None:
             self.server_panel.refresh()
+            self.server_panel.load_devices()
         try:
             self._load_holidays()
             self._load_rules()

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from reklamacije.apps.server import phone
 from reklamacije.apps.server.app import API, create_app
+from reklamacije.core.devices import DeviceKind
 from reklamacije.core.security.permissions import AuthContext, Role, Scope
 from reklamacije.core.services.auth import MAX_FAILED, AuthService
 from reklamacije.core.services.org import StoreData
@@ -48,8 +49,8 @@ class Env:
         self.access = ServerAccessService(db.system, self.clock)
         self.ctx: AuthContext = self.access.authenticate(self.token)
 
-    def code(self) -> str:
-        return self.access.create_device_code(self.ctx)
+    def code(self, kind: DeviceKind = DeviceKind.VEB) -> str:
+        return self.access.create_device_code(self.ctx, kind)
 
     def phone(self) -> TestClient:
         """Pregledač telefona: adresa van servera, HTTPS (kolačići su samo za HTTPS)."""
@@ -101,7 +102,7 @@ def test_approval_sign_in_idle_and_sign_out(env):
     for c in cookies:
         assert "HttpOnly" in c and "Secure" in c and "samesite=strict" in c.lower() and f"Path={T}" in c
     me = p.get(f"{T}/ja").json()
-    assert me["firma"] == "Firma A" and {x["naziv"] for x in me["prodavnice"]} == {"Prodavnica Centar", "Prodavnica Jug"}
+    assert me["uredjaj"] == "Marko" and me["firma"] == "Firma A" and {x["naziv"] for x in me["prodavnice"]} == {"Prodavnica Centar", "Prodavnica Jug"}
     env.clock.now += timedelta(minutes=14)
     assert p.get(f"{T}/ja").status_code == 200
     env.clock.now += timedelta(minutes=16)
@@ -119,8 +120,8 @@ def test_revoked_phone_and_platform_owner(env):
     p = env.signed_in()
     r = p.post(f"{T}/prijava", json={"korisnicko_ime": "vlasnik", "lozinka": PASSWORD})
     assert r.status_code == 401 and r.json()["vrsta"] == "AuthenticationError"
-    device = next(d for d in env.access.list_devices(env.ctx) if d.name == "Telefon – Marko")
-    assert device.os == "Android (pregledač)"
+    device = next(d for d in env.access.list_devices(env.ctx) if d.name == "Marko")
+    assert device.os == "Android" and device.kind == "veb"
     env.access.revoke_device(env.ctx, device.id)
     assert p.get(f"{T}/ja").json()["vrsta"] == "DeviceRevoked"
     assert p.get(f"{T}/stanje").json() == {"odobren": False}
@@ -128,7 +129,7 @@ def test_revoked_phone_and_platform_owner(env):
 
 def test_token_mode_for_android_app(env):
     p = env.phone()
-    device = p.post(f"{T}/registracija", json={"kod": env.code(), "naziv": "A"}).json()["token_uredjaja"]
+    device = p.post(f"{T}/registracija", json={"kod": env.code(DeviceKind.APLIKACIJA), "naziv": "A"}).json()["token_uredjaja"]
     token = p.post(f"{T}/prijava", json={"korisnicko_ime": "admin", "lozinka": PASSWORD},
                    headers={"X-Dnevnik-Uredjaj": device}).json()["token"]
     assert not p.cookies
@@ -199,7 +200,8 @@ def test_rights_follow_the_account(env):
 def test_other_firm_sees_nothing(env):
     cid = new_complaint(env.svc, env.store).complaint_id
     other = env.access.authenticate(firm(env.pc, "Firma B", "admin_b"))
-    device = env.access.register_device(env.access.create_device_code(other), DeviceInfo("Telefon B"))
+    device = env.access.register_device(env.access.create_device_code(other, DeviceKind.APLIKACIJA), DeviceInfo("Telefon B"),
+                                      DeviceKind.APLIKACIJA)
     p = env.phone()
     token = p.post(f"{T}/prijava", json={"korisnicko_ime": "admin_b", "lozinka": PASSWORD},
                    headers={"X-Dnevnik-Uredjaj": device.device_token}).json()["token"]
@@ -238,3 +240,89 @@ def test_page_headers_csrf_and_paths(env):
     js = (phone.PAGES / "aplikacija.js").read_text("utf-8")
     assert not re.search(r"\son\w+=|style=|https?://", html)
     assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|localStorage|sessionStorage|indexedDB", js)
+
+
+def test_codes_and_devices_are_separate_for_computers_and_phones(env, monkeypatch):
+    """ADR-050: tri grupe uređaja, poseban kod za svaku, naziv sastavlja program."""
+    monkeypatch.setenv("DNEVNIK_TELEFON_DOMEN", "telefon.example")
+    h = {"Authorization": f"Bearer {env.token}"}
+
+    def code(body: dict | None = None) -> dict:
+        return env.pc.post(f"{API}/uredjaji/kod", json=body, headers=h).json()
+
+    def pc_register(c: str) -> dict:
+        r = env.pc.post(f"{API}/uredjaji/registracija", json={"kod": c, "uredjaj": {"naziv": "Prodavnica 1", "os": "Windows"}})
+        return {**r.json(), "status": r.status_code}
+
+    computer, web = code(), code({"vrsta": "veb"})  # stariji program ne šalje vrstu – to je računar
+    assert computer["adresa"] == "" and web["adresa"] == "https://telefon.example"
+    assert env.pc.post(f"{API}/uredjaji/kod", json={"vrsta": "nešto"}, headers=h).status_code == 422
+    p = env.phone()
+    body = {"naziv": "Prodavnica 1", "sistem": "Android", "kolacic": True}
+    wrong = p.post(f"{T}/registracija", json={**body, "kod": computer["kod"]})
+    assert wrong.status_code == 401 and "kod je za program na računaru" in wrong.json()["greska"]
+    assert "veb (pregledač)" in pc_register(web["kod"])["greska"]
+    assert p.post(f"{T}/registracija", json={**body, "kod": web["kod"], "kolacic": False}).status_code == 401  # aplikacija
+    # pogrešan pokušaj ne troši kod
+    assert p.post(f"{T}/registracija", json={**body, "kod": web["kod"]}).json()["naziv"] == "Prodavnica 1"
+    pc = pc_register(computer["kod"])
+    assert pc["naziv"] == "Prodavnica 1" and pc_register(code()["kod"])["naziv"] == "Prodavnica 1 (2)"
+
+    devices = {(d["vrsta"], d["ime"]): d for d in env.pc.get(f"{API}/uredjaji", headers=h).json()}
+    assert set(devices) == {("racunar", "Kancelarija"), ("racunar", "Prodavnica 1"), ("racunar", "Prodavnica 1 (2)"),
+                            ("veb", "Prodavnica 1")}
+    phone_row = devices["veb", "Prodavnica 1"]
+    assert phone_row["naziv"] == "Veb – Prodavnica 1"  # razlikuje se i u starijem programu
+    # telefon ne može da bude računar za unos reklamacija prodavnice
+    url = f"{API}/prodavnice/{env.store}/racunar"
+    assert env.pc.post(url, json={"uredjaj_id": phone_row["id"]}, headers=h).status_code == 404
+    assert env.pc.post(url, json={"uredjaj_id": pc["uredjaj_id"]}, headers=h).status_code == 200
+
+
+def test_phone_sign_in_is_not_valid_for_computer_addresses(env):
+    p = env.phone()
+    device = p.post(f"{T}/registracija", json={"kod": env.code(DeviceKind.APLIKACIJA), "naziv": "A"}).json()["token_uredjaja"]
+    sign_in = {"korisnicko_ime": "admin", "lozinka": PASSWORD}
+    token = p.post(f"{T}/prijava", json=sign_in, headers={"X-Dnevnik-Uredjaj": device}).json()["token"]
+    assert env.pc.get(f"{API}/uredjaji", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert env.pc.post(f"{API}/prijava", json={**sign_in, "token_uredjaja": device}).status_code == 401
+    assert p.get(f"{T}/ja", headers={"Authorization": f"Bearer {env.token}"}).status_code == 401
+    env.user("prodavac", Role.OPERATOR, env.store)
+    q = env.signed_in("prodavac")  # spisak uređaja je samo za administratora; prodavac vidi samo naziv svog telefona
+    assert q.get(f"{T}/ja").json()["uredjaj"] == "Marko"
+
+
+def test_phones_from_revision_13_move_to_their_group(pg_uri):
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.orm import Session
+
+    from reklamacije.infrastructure.database.models import Tenant
+    from reklamacije.infrastructure.server_db import migrate
+
+    name = f"t_{uuid.uuid4().hex[:12]}"
+    admin = create_engine("postgresql+psycopg://" + pg_uri.removeprefix("postgresql://"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    engine = create_engine(make_url(pg_uri).set(drivername="postgresql+psycopg", database=name))
+    try:
+        migrate.upgrade(engine, "s0013")
+        with Session(engine) as s, s.begin():
+            t = Tenant(name="F")
+            s.add(t)
+            s.flush()
+            tid = t.id
+        with engine.begin() as c:
+            for n, os in (("Telefon – Marko", "Android (pregledač)"), ("Kasa", "Windows 11"), ("Telefon – kasa", "Windows 11")):
+                c.execute(text("INSERT INTO server_devices (id, tenant_id, name, os, app_version, secret_hash, status, registered_at) "
+                               "VALUES (:i, :t, :n, :o, '', :h, 'active', now())"),
+                          {"i": uuid.uuid4(), "t": tid, "n": n, "o": os, "h": uuid.uuid4().hex})
+        migrate.upgrade(engine)
+        with engine.connect() as c:
+            rows = {tuple(r) for r in c.execute(text("SELECT name, kind FROM server_devices"))}
+        assert rows == {("Marko", "veb"), ("Kasa", "racunar"), ("Telefon – kasa", "racunar")}
+    finally:
+        engine.dispose()
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()

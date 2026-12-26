@@ -1,5 +1,18 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 14 – 27.12.2026.
+
+- **Uređaji firme** su sada na samoj kartici Podešavanja → Server (samo administrator), u tri grupe: **Računari**, **Veb**
+  i **Mobilna aplikacija** (u pripremi). Uz naziv grupe piše koliko je uređaja aktivno.
+- **Rad u pregledaču i na računaru:** stranica za telefon sada ima i raspored za veliki ekran – spisak kao tabela, a
+  reklamacija u dve kolone. Na telefonu izgleda kao i do sada.
+- **Posebni kodovi:** kod za računar važi samo u programu, a kod za veb samo u pregledaču. Uz kod za veb piše i adresa
+  koju treba otvoriti.
+- **Nazivi:** upiše se samo npr. „Prodavnica 1“, a program dodaje „Računar –“ ili „Veb –“. Ako naziv već postoji u istoj
+  grupi, dobija broj. U koloni Sistem piše da li se u pregledaču radi na telefonu ili računaru.
+- Svako na svom uređaju vidi samo naziv tog uređaja.
+- Telefoni odobreni ranije sami prelaze u grupu Veb i ne odobravaju se ponovo. Prvo treba nadograditi server.
+
 ## Izmena 13 – 26.12.2026.
 
 - **Reklamacije na telefonu:** u pregledaču telefona (Android i iPhone) vidite spisak i pretragu, rokove, detalje, slike i

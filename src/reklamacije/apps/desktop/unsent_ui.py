@@ -15,6 +15,7 @@ from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import (
     FormDialog, SimpleList, button, confirm, place_dialog, run_action, show_info,
 )
+from reklamacije.core.devices import kind_of
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
 from reklamacije.infrastructure.database.models import Store
@@ -149,7 +150,8 @@ class StoreDeviceDialog(FormDialog):
     def __init__(self, parent: wx.Window, state: AppState, store: Store, devices: list[dict], next_number: int) -> None:
         super().__init__(parent, _(f"Računar za unos – {store.name}"), cols=1)
         self.state, self.store_id, self.current, self.old_number = state, store.id, store.device_id, next_number
-        active = [(uuid.UUID(d["id"]), str(d["naziv"])) for d in devices if d["status"] == "active"]
+        active = [(uuid.UUID(d["id"]), str(d["naziv"])) for d in devices
+                  if d["status"] == "active" and not kind_of(d.get("vrsta"), str(d.get("os"))).is_web]
         choices: list[tuple[uuid.UUID | None, str]] = [(None, _("— svi računari, ali samo uz vezu —")), *active]
         if store.device_id is not None and store.device_id not in dict(active):
             choices.append((store.device_id, _(f"{store.device_name} (opozvan)")))

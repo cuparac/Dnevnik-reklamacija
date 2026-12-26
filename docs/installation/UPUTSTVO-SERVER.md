@@ -222,7 +222,7 @@ sudo ./telefon.sh ukljuci telefon.vasa-firma.rs
 
 Sertifikat (Let's Encrypt) se uzima i obnavlja sam. Ime domena se pritom upisuje u javne spiskove sertifikata, pa neka u njemu
 ne bude ništa poverljivo. Proverite sa telefona **preko mobilnog interneta** (ne preko Wi-Fi-ja): `https://telefon.vasa-firma.rs`.
-Zatim odobrite telefon kodom iz programa (Podešavanja → Server → Kod za novi računar…).
+Zatim odobrite telefon kodom iz programa (Podešavanja → Server → Veb → Kod za veb…).
 
 * Stanje: `sudo ./telefon.sh stanje`; isključivanje: `sudo ./telefon.sh iskljuci` (i zatvorite port na ruteru).
 * Ne otvara se: `sudo docker compose logs --tail 50 telefon`. Najčešće: domen ne pokazuje na vašu adresu, port 443 nije

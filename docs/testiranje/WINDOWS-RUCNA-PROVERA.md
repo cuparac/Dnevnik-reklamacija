@@ -43,14 +43,14 @@ dnevnik-server kod-prelaska`) – zapišite kod i **otisak sertifikata** koji je
 |---|---|---|
 | S1 | Računar 1 (Windows, postojeći podaci firme): Podešavanja → **Rezervne kopije** → okvir „Podaci firme“ → **Prebaci firmu na server…**; adresa `https://<adresa>:8443`, kod za prelazak, naziv računara, vaša lozinka | Program prikaže **otisak** – uporedite ga sa zapisanim i potvrdite „Poklapa se“; napredak slanja; poruka o uspehu; program se zatvori i ponovo pokrene u radu sa serverom; vidi sve reklamacije, priloge i korisnike kao pre |
 | S2 | Isto kao S1, ali na otisku izaberite **„Ne poklapa se“** (može pre S1) | „Povezivanje je otkazano“, ništa se ne šalje |
-| S3 | Računar 1: Podešavanja → Server → **Kod za novi računar…** | Prikaže kod |
+| S3 | Računar 1: Podešavanja → Server → **Računari** → **Kod za novi računar…** | Prikaže kod |
 | S4 | Računar 2 (novi): prvo pokretanje → **Sa serverom firme…** → adresa, naziv računara, „kod računara“, kod iz S3 → otisak → prijava postojećim korisnikom | Prva sinhronizacija, iste reklamacije kao na računaru 1 |
 | S5 | Računar 1: nova reklamacija sa prilogom; računar 2: sačekajte do 1 minut ili **Sinhronizuj sada** | Reklamacija i prilog se vide na računaru 2; isti broj reklamacije se ne dodeljuje dva puta |
 | S6 | Oba računara menjaju **istu** reklamaciju skoro istovremeno | Drugi dobija poruku o sukobu izmena; ništa se ne gubi bez upozorenja |
 | S7 | Zaustavite server (ili isključite mrežu na računaru 2) | Za do 1 minut (ili pri prvoj izmeni) statusna traka „Bez veze – samo pregled“; pregled radi; izmena kaže da NIJE sačuvana |
 | S8 | Ponovo pokrenite server / vratite mrežu | Status se vraća na „Na vezi sa serverom“ za do 30 s |
 | S9 | Bez veze: zatvorite i ponovo otvorite program na računaru 2, prijava | Prijava bez veze uspeva (samo pregled) |
-| S10 | Računar 1: Podešavanja → Server → **Računari firme…** → izaberite računar 2 → **Opozovi izabrani računar** | Računar 2 pri sledećoj vezi javi da je pristup opozvan, obriše lokalnu kopiju i zatvori se; ponovno povezivanje traži novi kod |
+| S10 | Računar 1: Podešavanja → Server → **Računari** → izaberite računar 2 → **Opozovi izabrani računar** | Računar 2 pri sledećoj vezi javi da je pristup opozvan, obriše lokalnu kopiju i zatvori se; ponovno povezivanje traži novi kod |
 | S11 | Na serveru: `dnevnik-server kopija`, pa vraćanje te kopije po uputstvu (odeljak 6) | Kopija napravljena i proverena; posle vraćanja računari vide stanje iz kopije |
 | S12 | Restart računara sa serverom | Server se sam pokreće; računari se same povežu |
 | S13 | Organizacija → Računar za unos… → računar 2. Na računaru 2 sačekajte sinhronizaciju, isključite mrežu, unesite B2C reklamaciju sa slikom i odštampajte potvrdu; zatvorite i otvorite program; uključite mrežu | Reklamacija odmah ima pravi broj, vidi se i posle ponovnog otvaranja, „NEPOSLATO: 1“ nestaje za oko minut, a računar 1 je vidi sa istim brojem, slikom i potvrdom |

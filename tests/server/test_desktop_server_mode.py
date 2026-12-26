@@ -586,7 +586,7 @@ def test_new_deadline_rules_reach_computers(live, server_db, tmp_path):
         return {str(d.due_date) for d in a.mode.local["complaints"].get(a.ctx, r.complaint_id)["deadlines"].values()}
 
     assert due() == {"2026-12-13", "2026-12-20"}
-    upgrade(server_db.system.engine)  # prava migracija s0013 nad bazom sa reklamacijom
+    upgrade(server_db.system.engine, "s0013")  # prava migracija s0013 nad bazom sa reklamacijom
     assert SettingsService(server_db.system).apply_changed_rules() == 1
     a.mode.sync()
     assert due() == {"2026-12-14", "2026-12-21"}

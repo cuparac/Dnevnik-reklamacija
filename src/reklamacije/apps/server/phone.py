@@ -1,5 +1,5 @@
 # pyright: reportMissingImports=false
-"""Reklamacije na telefonu (ADR-048): veb stranica ``/telefon`` i JSON pristup ``/api/v1/telefon/…``.
+"""Reklamacije u pregledaču, na telefonu i računaru (ADR-048, ADR-050): veb stranica ``/telefon`` i JSON pristup ``/api/v1/telefon/…``.
 
 Samo prikaz postojećih servisa – prava (radnja × pravno lice × prodavnica × B2B/B2C) proveravaju oni, isto kao za
 računar. Spolja (Caddy) prolaze jedino ove dve grupe adresa, pa važe i dodatna pravila:
@@ -28,6 +28,7 @@ from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
+from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import ConflictError, DeviceRevoked, SessionExpired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services.base import Clock
@@ -43,7 +44,7 @@ DEVICE_COOKIE_AGE = 400 * 24 * 3600  # najduže što pregledači dozvoljavaju; o
 IDLE = timedelta(minutes=15)  # stranica se zaključava posle 10 minuta; ovo važi i kada je zatvorena
 PAGE_SIZE = 30
 SOON_DAYS = 3
-NOT_APPROVED = "Ovaj telefon nije odobren ili mu je pristup ukinut. Zatražite novi kod od administratora."
+NOT_APPROVED = "Ovaj uređaj nije odobren ili mu je pristup ukinut. Zatražite novi kod od administratora."
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 SECURITY = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
@@ -172,7 +173,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     def user(token: Annotated[str, Depends(session_token)]) -> AuthContext:
         try:
-            ctx = access.authenticate(token, idle=IDLE)
+            ctx = access.authenticate(token, idle=IDLE, phone=True)
         except DeviceRevoked as exc:
             raise DeviceRevoked(NOT_APPROVED) from exc
         if ctx.tenant_id is None or "uredjaj" not in ctx.extra:
@@ -194,19 +195,18 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     @api.post("/registracija")
     def registracija(z: Registracija, response: Response) -> dict[str, Any]:
-        how = "pregledač" if z.kolacic else "aplikacija"
-        r = access.register_device(z.kod, DeviceInfo(f"Telefon – {z.naziv.strip()}" if z.naziv.strip() else "",
-                                                     f"{z.sistem.strip() or 'Telefon'} ({how})", ""))
+        r = access.register_device(z.kod, DeviceInfo(z.naziv, z.sistem.strip() or "Telefon"),
+                                   DeviceKind.VEB if z.kolacic else DeviceKind.APLIKACIJA)
         if z.kolacic:
             cookie(response, DEVICE_COOKIE, r.device_token, DEVICE_COOKIE_AGE)
-            return {"ok": True}
-        return {"ok": True, "token_uredjaja": r.device_token}
+            return {"ok": True, "naziv": r.name}
+        return {"ok": True, "naziv": r.name, "token_uredjaja": r.device_token}
 
     @api.post("/prijava")
     def prijava(z: Prijava, response: Response, device: Annotated[str, Depends(device_token)]) -> dict[str, Any]:
         if not access.device_active(device):  # pre lozinke: spolja se nalozi ne mogu ni pogađati ni zaključati
             raise DeviceRevoked(NOT_APPROVED)
-        r = access.login(z.korisnicko_ime, z.lozinka, device, owner_allowed=False)
+        r = access.login(z.korisnicko_ime, z.lozinka, device, owner_allowed=False, phone=True)
         if z.kolacic:
             cookie(response, SESSION_COOKIE, r.token, int(SESSION_TTL.total_seconds()))
             cookie(response, DEVICE_COOKIE, device, DEVICE_COOKIE_AGE)
@@ -237,7 +237,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                            if ctx.can(Action.VIEW, business_entity_id=e.id, store_id=x.id, module="B2C")]
             return {"prodavnice": stores, "moduli": sorted(modules, reverse=True), "prodavci": users.my_sellers(ctx)}
 
-        return {"ime": name, "firma": firm, "prodavac": ctx.seller, **run(ctx, load),
+        return {"ime": name, "firma": firm, "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
                 "statusi": {st.value: LABELS[st] for st in Status},
                 "odluke": {d.value: DECISION_LABELS[d] for d in Decision},
                 "dostave": {d.value: DELIVERY_LABELS[d] for d in DeliveryMethod}}
@@ -325,11 +325,11 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     @api.get("/prilozi/{doc_id}")
     def prilog(doc_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
-        """Samo slike: ostali fajlovi bi se preuzeli i ostali na telefonu."""
+        """Samo slike: ostali fajlovi bi se preuzeli i ostali na uređaju."""
         name, data = run(ctx, lambda: complaints.open_attachment(ctx, doc_id))
         kind = _image_type(data)
         if kind is None:
-            raise ValidationError("Na telefonu se otvaraju samo slike. Ovaj prilog otvorite u programu na računaru.")
+            raise ValidationError("Ovde se otvaraju samo slike. Ovaj prilog otvorite u programu na računaru.")
         return Response(data, media_type=kind, headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{quote(name, safe='')}",
             "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox"})

@@ -19,7 +19,8 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, place_dialog, run_action, show_error
-from reklamacije.core.errors import AuthenticationError, DeviceRevoked, UpdateRequired, ValidationError
+from reklamacije.core.devices import DeviceKind, display_name, kind_of
+from reklamacije.core.errors import AuthenticationError, DeviceRevoked, DomainError, UpdateRequired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
@@ -118,6 +119,9 @@ def _split_fp(fp: str) -> str:
     return fp[:half - 1] + "\n" + fp[half:]
 
 
+PHONE_REVISION = 14  # od ove izmene server izdaje posebne kodove za veb (ADR-050)
+
+
 class ServerSetupDialog(FormDialog):
     """Povezivanje računara sa serverom: kod računara (od administratora) ili poziv (prvi administrator)."""
 
@@ -137,7 +141,7 @@ class ServerSetupDialog(FormDialog):
         f.text("password2", _("Ponovite lozinku (poziv)"), password=True)
         kind.Bind(wx.EVT_CHOICE, lambda _e: self._kind_changed())
         self.finish(_("Poveži"), note=_(
-            "Kod računara izdaje administrator firme (Podešavanja → Server → Kod za novi računar).\n"
+            "Kod računara izdaje administrator firme (Podešavanja → Server → Računari).\n"
             "Prvi računar nove firme koristi poziv koji izdaje vlasnik platforme – tada se pravi i nalog\n"
             "administratora firme. Lozinka se ne čuva na ovom računaru.\n") + _(ADDRESS_NOTE))
         self._kind_changed()
@@ -161,7 +165,7 @@ class ServerSetupDialog(FormDialog):
         else:
             reg = conn.register_device(f.get("code"), f.get("name"))
         cfg = ServerConfig(url=conn.transport.base_url, device_id=reg.device_id, tenant_id=reg.tenant_id,
-                           device_name=f.get("name"), ca_pem=conn.transport.ca_pem, alternates=alternates)
+                           device_name=reg.name or f.get("name"), ca_pem=conn.transport.ca_pem, alternates=alternates)
         remote_config.save(self.paths, cfg, self.keystore, reg.device_token)
         self.config = cfg
         return True
@@ -542,17 +546,17 @@ class ServerPanel(wx.Panel):
         self.unsent_btn.Bind(wx.EVT_BUTTON, lambda _e: self._unsent())
         row.Add(self.unsent_btn, 0, wx.RIGHT, 8)
         if state.can(Action.MANAGE_USERS):
-            code = wx.Button(self, label=_("Kod za novi računar…"))
-            code.Bind(wx.EVT_BUTTON, lambda _e: self._code())
-            devices = wx.Button(self, label=_("Računari firme…"))
-            devices.Bind(wx.EVT_BUTTON, lambda _e: DevicesDialog(self, state).ShowAndDestroy())
             addresses = wx.Button(self, label=_("Adrese servera…"))
             addresses.Bind(wx.EVT_BUTTON, lambda _e: self._addresses())
-            row.Add(code, 0, wx.RIGHT, 8)
-            row.Add(devices, 0, wx.RIGHT, 8)
             row.Add(addresses, 0)
         s.Add(row, 0)
-        self.SetSizer(s)
+        self.devices: DevicesPanel | None = None
+        if state.can(Action.MANAGE_USERS):
+            self.devices = DevicesPanel(self, state)
+            s.Add(self.devices, 1, wx.EXPAND | wx.TOP, 16)
+        frame = wx.BoxSizer(wx.VERTICAL)
+        frame.Add(s, 1, wx.EXPAND | wx.ALL, 16)
+        self.SetSizer(frame)
         self.refresh()
 
     def refresh(self) -> None:
@@ -566,6 +570,12 @@ class ServerPanel(wx.Panel):
         extra = _(f"\nRezervnih adresa: {others}") if others else ""
         self.info.SetLabel(_(f"Server: {server}{extra}\nOvaj računar: {self.cfg.device_name}\n")
                            + status_text(self.state))
+        self.Layout()
+
+    def load_devices(self) -> None:
+        """Pri otvaranju podešavanja; ne posle svake sinhronizacije, da se izabrani red ne gubi."""
+        if self.devices is not None:
+            self.devices.load()
 
     def _unsent(self) -> None:
         from reklamacije.apps.desktop.unsent_ui import show_unsent
@@ -591,29 +601,21 @@ class ServerPanel(wx.Panel):
         run_action(self, mode.sync)
         self.refresh()
 
-    def _code(self) -> None:
-        mode = self.state.server
-        assert mode is not None
-        code = run_action(self, mode.connection.create_device_code)
-        if code:
-            dlg = DeviceCodeDialog(self, code, mode.connection.transport.urls, self.state)
-            dlg.ShowModal()
-            dlg.Destroy()
-
 
 class DeviceCodeDialog(wx.Dialog):
-    """Kod za novi računar: kopiranje i slanje mejlom preko mejl programa korisnika (bez prepisivanja)."""
+    """Kod za novi računar ili za veb: kopiranje i slanje mejlom preko mejl programa korisnika (bez prepisivanja)."""
 
-    def __init__(self, parent: wx.Window, code: str, urls: list[str], state: AppState | None = None) -> None:
+    def __init__(self, parent: wx.Window, code: str, urls: list[str], state: AppState | None = None,
+                 phone: bool = False, address: str = "") -> None:
         from reklamacije.apps.desktop import theme
         from reklamacije.apps.desktop.mail_ui import can_mail, mail_place
-        from reklamacije.apps.desktop.presenters import device_code_message
+        from reklamacije.apps.desktop.presenters import device_code_message, phone_code_message
         from reklamacije.infrastructure import mail
 
-        super().__init__(parent, title=_("Kod za novi računar"))
+        super().__init__(parent, title=_("Kod za veb") if phone else _("Kod za novi računar"))
         self.code, self.state = code, state
         self.to: wx.TextCtrl | None = None
-        self.subject, self.body = device_code_message(code, urls)
+        self.subject, self.body = phone_code_message(code, address) if phone else device_code_message(code, urls)
         s = wx.BoxSizer(wx.VERTICAL)
         big = wx.StaticText(self, label=code)
         font = big.GetFont()
@@ -621,15 +623,17 @@ class DeviceCodeDialog(wx.Dialog):
         font.SetWeight(wx.FONTWEIGHT_BOLD)
         big.SetFont(font)
         s.Add(big, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL, 16)
-        s.Add(theme.muted(self, _("Kod važi 24 sata i može se iskoristiti jednom. Na novom računaru: prvo "
-                                  "pokretanje → „Sa serverom firme…“ → kod računara.\nIsti kod važi i za odobravanje telefona.\nOtisak sertifikata ne "
-                                  "šaljite uz kod – neka ga primalac proveri sa vama telefonom.")),
+        computer = _("Na novom računaru: prvo pokretanje → „Sa serverom firme…“ → kod računara.\nOtisak sertifikata ne "
+                     "šaljite uz kod – neka ga primalac proveri sa vama telefonom.")
+        place = address or _("adresu za veb")
+        s.Add(theme.muted(self, _("Kod važi 24 sata i može se iskoristiti jednom.") + "\n" + (
+            _(f"U pregledaču na telefonu ili računaru otvorite {place} i upišite naziv uređaja i kod.") if phone else computer)),
               0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
         row = wx.BoxSizer(wx.HORIZONTAL)
         copy = wx.Button(self, label=_("Kopiraj kod"))
         copy.Bind(wx.EVT_BUTTON, lambda _e: self._copy(self.code, _("Kod je kopiran – nalepite ga (Ctrl+V).")))
         copy_all = wx.Button(self, label=_("Kopiraj poruku"))
-        copy_all.Bind(wx.EVT_BUTTON, lambda _e: self._copy(self.body, _("Poruka (kod, adresa i port) je kopirana.")))
+        copy_all.Bind(wx.EVT_BUTTON, lambda _e: self._copy(self.body, _("Poruka sa kodom i adresom je kopirana.")))
         mail_app = wx.Button(self, label=_("Otvori u mejl programu…"))
         mail_app.Bind(wx.EVT_BUTTON, lambda _e: self._mail())
         close = wx.Button(self, wx.ID_OK, _("Zatvori"))
@@ -732,44 +736,117 @@ class ServerAddressesDialog(FormDialog):
         return True
 
 
-class DevicesDialog(wx.Dialog):
+class DevicesPanel(wx.Panel):
+    """Uređaji firme u Podešavanja → Server (samo administrator), po grupama: računari, veb, mobilna aplikacija (ADR-050)."""
+
+    TABS = ((DeviceKind.RACUNAR, "Računari"), (DeviceKind.VEB, "Veb"), (DeviceKind.APLIKACIJA, "Mobilna aplikacija"))
+
     def __init__(self, parent: wx.Window, state: AppState) -> None:
-        super().__init__(parent, title=_("Računari firme"), size=wx.Size(760, 420),
-                         style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+        from reklamacije.apps.desktop import theme
+
+        super().__init__(parent)
         self.state = state
+        self._round = 0
         s = wx.BoxSizer(wx.VERTICAL)
-        self.list = SimpleList(self, [(_("Naziv"), 220), (_("Sistem"), 170), (_("Verzija"), 70), (_("Stanje"), 90),
-                                      (_("Poslednji put"), 150)])
-        s.Add(self.list, 1, wx.EXPAND | wx.ALL, 12)
-        revoke = wx.Button(self, label=_("Opozovi izabrani računar"))
-        revoke.Bind(wx.EVT_BUTTON, lambda _e: self._revoke())
-        close = wx.Button(self, wx.ID_CANCEL, _("Zatvori"))
-        row = wx.BoxSizer(wx.HORIZONTAL)
-        row.Add(revoke, 0, wx.RIGHT, 8)
-        row.AddStretchSpacer()
-        row.Add(close, 0)
-        s.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 12)
+        s.Add(theme.heading(self, _("Uređaji firme"), 13), 0, wx.BOTTOM, 4)
+        self.note = theme.muted(self, "")
+        s.Add(self.note, 0, wx.BOTTOM, 8)
+        self.nb = wx.Notebook(self)
+        self.lists: dict[DeviceKind, SimpleList] = {}
+        for kind, title in self.TABS:
+            self.nb.AddPage(self._page(kind), _(title))
+        s.Add(self.nb, 1, wx.EXPAND)
         self.SetSizer(s)
-        self._load()
 
-    def ShowAndDestroy(self) -> None:  # noqa: N802 – kao wx metode
-        self.ShowModal()
-        self.Destroy()
+    def _page(self, kind: DeviceKind) -> wx.Panel:
+        from reklamacije.apps.desktop import theme
 
-    def _load(self) -> None:
+        page = wx.Panel(self.nb)
+        s = wx.BoxSizer(wx.VERTICAL)
+        table = SimpleList(page, [(_("Naziv"), 280), (_("Sistem"), 170), (_("Verzija"), 70), (_("Stanje"), 80),
+                                  (_("Poslednji put"), 130)])
+        self.lists[kind] = table
+        s.Add(table, 1, wx.EXPAND | wx.ALL, 8)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        if kind is DeviceKind.APLIKACIJA:  # dugme za kod dolazi zajedno sa aplikacijom
+            row.Add(theme.muted(page, _("Aplikacija za Android je u pripremi. Do tada se na telefonu radi u "
+                                        "pregledaču (kartica „Veb“).")), 0, wx.ALIGN_CENTER_VERTICAL)
+        else:
+            web = kind.is_web
+            code = wx.Button(page, label=_("Kod za veb…") if web else _("Kod za novi računar…"))
+            code.Bind(wx.EVT_BUTTON, lambda _e: self._code(kind))
+            revoke = wx.Button(page, label=_("Opozovi izabrani uređaj") if web else _("Opozovi izabrani računar"))
+            revoke.Bind(wx.EVT_BUTTON, lambda _e: self._revoke(kind))
+            row.Add(code, 0, wx.RIGHT, 8)
+            row.Add(revoke, 0)
+        s.Add(row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        page.SetSizer(s)
+        return page
+
+    def load(self) -> None:
+        """Spisak se čita sa servera u pozadini – otvaranje podešavanja ne čeka mrežu i bez veze nema iskačuće poruke."""
+        mode = self.state.server
+        if mode is None:
+            return
+        self._round += 1
+        mine = self._round
+        self._say(_("Učitavanje…") if not any(t.data for t in self.lists.values()) else self.note.GetLabel())
+
+        def work() -> None:
+            try:
+                devices, problem = mode.connection.devices(), ""
+            except (DomainError, ConnectionLost) as exc:
+                devices, problem = None, str(exc)
+            except Exception:  # noqa: BLE001 – nit ne sme tiho da stane; detalji idu u dnevnik programa
+                log.exception("Spisak uređaja nije učitan")
+                devices, problem = None, _("Spisak uređaja nije učitan. Detalji su upisani u dnevnik programa.")
+            wx.CallAfter(show, devices, problem)
+
+        def show(devices: list[dict[str, Any]] | None, problem: str) -> None:
+            if not self or mine != self._round:  # ekran je zatvoren ili je krenulo novo učitavanje
+                return
+            if devices is not None:
+                self._show(devices)
+            self._say(problem or _("Svaka grupa ima svoje kodove. Kod važi samo za uređaj te grupe."))
+
+        threading.Thread(target=work, name="uredjaji", daemon=True).start()
+
+    def _say(self, text: str) -> None:
+        self.note.SetLabel(text)
+        self.Layout()
+
+    def _show(self, devices: list[dict[str, Any]]) -> None:
         from datetime import datetime
 
+        status = {"active": _("aktivan"), "revoked": _("opozvan")}
+        groups: dict[DeviceKind, list[tuple[Any, Sequence[str]]]] = {k: [] for k, _t in self.TABS}
+        for d in devices:
+            kind, last = kind_of(d.get("vrsta"), str(d["os"])), d.get("poslednji_put")
+            name = str(d.get("ime") or str(d["naziv"]).removeprefix("Telefon – "))
+            groups[kind].append((d, [display_name(kind, name), str(d["os"]), str(d["verzija"]),
+                                     status.get(str(d["status"]), str(d["status"])),
+                                     fmt_datetime(datetime.fromisoformat(last)) if last else ""]))
+        for i, (kind, title) in enumerate(self.TABS):
+            self.lists[kind].set_rows(groups[kind])
+            active = sum(d["status"] == "active" for d, _cells in groups[kind])
+            self.nb.SetPageText(i, _(f"{title} ({active})"))
+
+    def _code(self, kind: DeviceKind) -> None:
         mode = self.state.server
         assert mode is not None
-        devices = run_action(self, mode.connection.devices) or []
-        status = {"active": _("aktivan"), "revoked": _("opozvan")}
-        rows: list[tuple[Any, Sequence[str]]] = []
-        for d in devices:
-            last = d.get("poslednji_put")
-            rows.append((d, [str(d["naziv"]), str(d["os"]), str(d["verzija"]),
-                             status.get(str(d["status"]), str(d["status"])),
-                             fmt_datetime(datetime.fromisoformat(last)) if last else ""]))
-        self.list.set_rows(rows)
+        address = ""
+        if kind.is_web:
+            if mode.info.revision < PHONE_REVISION:
+                show_error(self, _("Server je starije verzije i ne izdaje kodove za veb. Prvo nadogradite server."))
+                return
+            code, address = run_action(self, lambda: mode.connection.create_phone_code(kind)) or ("", "")
+        else:
+            code = run_action(self, mode.connection.create_device_code)
+        if code:
+            dlg = DeviceCodeDialog(self, code, mode.connection.transport.urls, self.state, kind.is_web, address)
+            dlg.ShowModal()
+            dlg.Destroy()
+            self.load()
 
     def _stores_of(self, device_id: str) -> str:
         """Upozorenje ako računar unosi reklamacije neke prodavnice (ADR-045)."""
@@ -782,16 +859,21 @@ class DevicesDialog(wx.Dialog):
         return _(f"\n\nPAŽNJA: ovaj računar unosi nove reklamacije za: {', '.join(names)}. Prvo proverite da na njemu nema "
                  "neposlatih reklamacija. Posle opoziva odredite drugi računar (Organizacija → Računar za unos…).")
 
-    def _revoke(self) -> None:
-        d = self.list.selected()
+    def _revoke(self, kind: DeviceKind) -> None:
+        d = self.lists[kind].selected()
         mode = self.state.server
         if d is None or mode is None:
             return
-        if wx.MessageBox(_(f"Opozvati računar „{d['naziv']}“?\n\nNa njemu se više niko neće moći prijaviti na "
+        if kind.is_web:
+            if wx.MessageBox(_(f"Opozvati „{d['naziv']}“?\n\nPristup prestaje odmah. Na tom uređaju nema sačuvanih "
+                               "reklamacija."), _("Opoziv uređaja"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
+                             self) != wx.YES:
+                return
+        elif wx.MessageBox(_(f"Opozvati računar „{d['naziv']}“?\n\nNa njemu se više niko neće moći prijaviti na "
                            "server. Lokalna kopija podataka na tom računaru briše se kada se sledeći put poveže sa "
                            "serverom; računar koji se više ne poveže drži kopiju zaključanu (posle 7 dana bez veze "
                            "pregled nije moguć).") + self._stores_of(str(d["id"])),
                          _("Opoziv računara"), wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) != wx.YES:
             return
         run_action(self, lambda: mode.connection.revoke_device(uuid.UUID(d["id"])))
-        self._load()
+        self.load()
