@@ -253,8 +253,17 @@ class ServerAccessService(ServiceBase):
                              expires_at=now + SESSION_TTL))
         return LoginResult(token, now + SESSION_TTL, user_id, tenant_id)
 
-    def authenticate(self, token: str) -> AuthContext:
-        """Token iz zaglavlja zahteva → prava korisnika (ponovo se proveravaju na svaki zahtev)."""
+    def device_active(self, device_token: str) -> bool:
+        """Da li je uređaj odobren – telefon to proverava pre lozinke (ADR-048)."""
+        if not device_token:
+            return False
+        with self.store.session() as s:
+            return s.scalar(select(ServerDevice.status).where(
+                ServerDevice.secret_hash == _hash(device_token))) == "active"
+
+    def authenticate(self, token: str, idle: timedelta | None = None) -> AuthContext:
+        """Token iz zaglavlja zahteva → prava korisnika (ponovo se proveravaju na svaki zahtev). ``idle`` – prijava
+        bez ijednog zahteva duže od toga više ne važi (telefon, ADR-048)."""
         now = self.clock()
         bad = SessionExpired("Prijava je istekla ili je opozvana. Prijavite se ponovo.")
         with self.store.session() as s, s.begin():
@@ -264,6 +273,9 @@ class ServerAccessService(ServiceBase):
                 raise DeviceRevoked(REVOKED)  # opoziv računara (i njegove sesije) – program briše kopiju
             expires = _aware(sess.expires_at) if sess else None
             if sess is None or sess.revoked_at is not None or expires is None or expires <= now:
+                raise bad
+            last = _aware(sess.last_used_at or sess.created_at)
+            if idle is not None and last is not None and now - last > idle:
                 raise bad
             if d is not None:
                 d.last_seen_at = now

@@ -597,7 +597,8 @@ class ComplaintService(ServiceBase):
     def record_response(self, ctx: AuthContext, complaint_id: uuid.UUID, *, sent_on: date,
                         delivered_on: date | None, decision_reason: str = "",
                         proposed_resolution: str = "", decision: Decision | None = None,
-                        delivery_method: DeliveryMethod | None = None) -> None:
+                        delivery_method: DeliveryMethod | None = None,
+                        expected_version: int | None = None) -> None:
         def apply(s: Session, c: Complaint) -> None:
             if delivered_on and delivered_on < sent_on:
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
@@ -606,7 +607,7 @@ class ComplaintService(ServiceBase):
             c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
             c.decision = decision.value if decision else None
             c.response_delivery_method = delivery_method.value if delivery_method else None
-        self._event(ctx, complaint_id, "odgovor_poslat", apply)
+        self._event(ctx, complaint_id, "odgovor_poslat", apply, expected_version)
 
     def record_consumer_reply(self, ctx: AuthContext, complaint_id: uuid.UUID, *, received_on: date,
                               agreed: bool) -> None:
@@ -640,13 +641,14 @@ class ComplaintService(ServiceBase):
             c.resolved_at, c.resolution_method = resolved_on, method
         self._event(ctx, complaint_id, "reklamacija_resena", apply)
 
-    def _event(self, ctx: AuthContext, complaint_id: uuid.UUID, name: str, apply) -> None:  # noqa: ANN001
+    def _event(self, ctx: AuthContext, complaint_id: uuid.UUID, name: str, apply,  # noqa: ANN001
+               expected_version: int | None = None) -> None:
         with self.store.session() as s, s.begin():
             c = self._load(s, ctx, complaint_id, Action.EDIT)
             if Status(c.status) in FINAL:
                 raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
             apply(s, c)
-            self._bump(c, ctx, None)
+            self._bump(c, ctx, expected_version)
             deadlines.recompute(s, c, self.clock().date())
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action=f"reklamacija.{name}", object_type="complaint", object_id=c.id)

@@ -622,7 +622,7 @@ class DeviceCodeDialog(wx.Dialog):
         big.SetFont(font)
         s.Add(big, 0, wx.ALL | wx.ALIGN_CENTER_HORIZONTAL, 16)
         s.Add(theme.muted(self, _("Kod važi 24 sata i može se iskoristiti jednom. Na novom računaru: prvo "
-                                  "pokretanje → „Sa serverom firme…“ → kod računara.\nOtisak sertifikata ne "
+                                  "pokretanje → „Sa serverom firme…“ → kod računara.\nIsti kod važi i za odobravanje telefona.\nOtisak sertifikata ne "
                                   "šaljite uz kod – neka ga primalac proveri sa vama telefonom.")),
               0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
         row = wx.BoxSizer(wx.HORIZONTAL)

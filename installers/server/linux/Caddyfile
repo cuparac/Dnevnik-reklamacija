@@ -1,0 +1,38 @@
+# Pristup sa telefona preko interneta (ADR-048). Uključuje ga ./telefon.sh; bez toga se ne pokreće.
+# Sertifikat (Let's Encrypt) Caddy sam uzima i obnavlja. Ka internetu su otvorene SAMO stranica za telefon i njen
+# pristup podacima – računari i sve ostalo na serveru odavde nisu dostupni.
+{
+	admin off
+	auto_https disable_redirects
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$TELEFON_DOMEN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@telefon path /telefon /telefon/* /api/v1/telefon/*
+	handle @telefon {
+		request_body {
+			max_size 1MB
+		}
+		# veza do servera je takođe HTTPS, sa proverom sertifikata firme
+		reverse_proxy https://server:8443 {
+			transport http {
+				tls_trust_pool file /ca.crt
+				tls_server_name {$TELEFON_SERVER_IME}
+			}
+		}
+	}
+	handle / {
+		redir * /telefon/ 302
+	}
+	handle {
+		respond 404
+	}
+}

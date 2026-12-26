@@ -63,6 +63,21 @@ jobs:
           sudo ./nadogradi.sh --stanje
           cekaj
           sudo docker compose ps
+          # ADR-048: pristup sa telefona – Caddy za „localhost“ koristi sopstveni sertifikat; proverava se da kroz
+          # njega rade samo adrese telefona, da je veza do servera proverena, i isključivanje
+          sudo ./telefon.sh ukljuci localhost
+          tel() { curl -ksS -o /tmp/tel -w '%{http_code}' "https://localhost$1"; }
+          for i in $(seq 1 30); do [ "$(tel /api/v1/telefon/stanje || true)" = 200 ] && break; sleep 2; done
+          grep -q '"odobren":false' /tmp/tel || { sudo docker compose logs telefon; exit 1; }
+          test "$(tel /telefon/)" = 200
+          test "$(tel /)" = 302
+          for put in /api/v1/zdravlje /api/v1/prijava /telefon/../api/v1/zdravlje /telefon/%2e%2e/api/v1/zdravlje; do
+            [ "$(curl -ksS --path-as-is -o /dev/null -w '%{http_code}' "https://localhost$put")" = 404 ] || { echo "otvoreno: $put"; exit 1; }
+          done
+          sudo ./telefon.sh stanje
+          sudo ./telefon.sh iskljuci
+          if curl -ksS --max-time 5 https://localhost/telefon/; then echo "nije isključeno"; exit 1; fi
+          cekaj
           sudo docker compose down
       - uses: actions/upload-artifact@v5
         with:

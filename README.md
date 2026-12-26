@@ -142,7 +142,7 @@ Za server i povezivanje više računara pratite [vodič za instalaciju](docs/ins
 | | |
 |---|---|
 | **Verzija 0.9** | Posle probnog rada na Windows-u: štampa, rad prodavnice bez interneta, vraćanje rezervne kopije servera |
-| **Telefon** | Pregled reklamacija, rokovi, promena statusa i odgovor sa telefona: prvo veb aplikacija (Android i iPhone), zatim aplikacija za Android ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
+| **Telefon** | Veb aplikacija (Android i iPhone) je napravljena i čeka probu na pravim telefonima; sledi aplikacija za Android ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
 | **Verzija 1.0** | Instalacija za Windows i potpisan program, uz portable pakete |
 
 ## Za programere

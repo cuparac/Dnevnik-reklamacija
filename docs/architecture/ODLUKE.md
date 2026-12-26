@@ -894,6 +894,20 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   Google-a (od 2027) – proveriti u zvaničnoj dokumentaciji pre početka.
 - **Pravna provera:** L14 (lični telefoni zaposlenih); veza sa L11 (server dostupan sa interneta). Do odgovora:
   preporuka – telefoni firme.
+- **Promena redosleda** (vlasnik, 26.12.2026: „imam kucni server trenutno, uradi prve dve stavke bez apple“): veb aplikacija i
+  Android se rade odmah, pre 0.9, na kućnom serveru.
+- **Izvedeno (izmena 13, veb aplikacija)** – `apps/server/phone.py` i `apps/server/telefon/`:
+  - Caddy je zaseban, podrazumevano isključen servis (`telefon.sh ukljuci <domen>`) i propušta samo `/telefon` i
+    `/api/v1/telefon/…`. Pristup računara (8443) se ne menja.
+  - Lozinka se proverava tek za odobren telefon, pa se spolja nalozi ne mogu ni pogađati ni zaključati. Vlasnik platforme ne
+    može da se prijavi. Tokeni u pregledaču su samo u HttpOnly kolačićima, a izmene traže zaglavlje `X-Dnevnik-Telefon`.
+  - Prijava prestaje posle 15 minuta bez zahteva (stranica se zaključava posle 10).
+  - Otvaraju se samo slike, i to po sadržaju, a ne po nazivu; ostali prilozi bi ostali preuzeti na telefonu.
+  - Napomena se dopisuje uz vreme i ime, a sve izmene proveravaju verziju zapisa. Telefon je uređaj „Telefon – naziv“ u
+    istom spisku kao računari; nema migracije.
+- **Android – provera programera** (zvanične stranice Google-a, pogledano 26.12.2026): obaveza se širi na ceo svet tokom 2027.
+  Postoji besplatan nalog za ograničen broj telefona, bez ličnog dokumenta (Google navodi 20, najavljeno 50), a ostalo ide
+  kroz potpunu proveru ili dodatne korake na telefonu. Proveriti ponovo pre deljenja APK-a. Nalog otvara vlasnik.
 
 ## ADR-049 Izveštaji za izabrane prodavnice i odluke po artiklu – P (24.12.2026, tražio vlasnik)
 

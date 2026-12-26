@@ -311,7 +311,9 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     @app.middleware("http")
     async def _client_version(request: Request, call_next):  # noqa: ANN001, ANN202
         # sve osim provere dostupnosti (koja javlja najstariju podržanu verziju)
-        if request.url.path.startswith(API) and request.url.path != f"{API}/zdravlje":
+        # i sve osim telefona, koji dobija stranicu sa samog servera (ADR-048)
+        path = request.url.path
+        if path.startswith(API) and path != f"{API}/zdravlje" and not path.startswith(f"{API}/telefon/"):
             client = request.headers.get(CLIENT_VERSION_HEADER) or UNKNOWN_CLIENT_VERSION
             if _version_tuple(client) < _version_tuple(min_client_version):
                 return JSONResponse({"greska": f"Server traži noviju verziju programa (najmanje {min_client_version}; "
@@ -564,5 +566,9 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
             with request_context(ctx.tenant_id, ctx.user_id), data.session() as s:
                 return changes(s, services["complaints"], ctx, od, najvise)
+
+        from reklamacije.apps.server import phone
+
+        phone.register(app, API, access, services, clock)
 
     return app

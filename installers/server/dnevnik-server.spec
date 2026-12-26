@@ -10,6 +10,8 @@ datas = []
 fonts = SRC / "assets" / "fonts"
 if fonts.exists():
     datas.append((str(fonts), "reklamacije/assets/fonts"))
+for f in (SRC / "apps" / "server" / "telefon").iterdir():  # stranica za telefon (ADR-048)
+    datas.append((str(f), "reklamacije/apps/server/telefon"))
 # Alembic učitava migracije kao izvorne fajlove; serverska s0001 čita i lokalnu 0001 (uloge, rokovi).
 for folder in (SRC / "infrastructure" / "server_db" / "migrations",
                SRC / "infrastructure" / "database" / "migrations"):

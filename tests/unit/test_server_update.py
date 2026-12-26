@@ -271,3 +271,39 @@ def test_script_build_failure_rolls_back_and_bad_options(tmp_path):
     r = _run(shell, srv, env, "--da")  # bez root-a (pravi „id“)
     if os.geteuid() != 0:  # type: ignore[attr-defined]
         assert r.returncode == 1 and "root" in r.stderr
+
+
+# ---------------------------------------------------------------- telefon.sh (ADR-048)
+def test_phone_access_is_switched_on_and_off_without_touching_passwords(tmp_path):
+    srv, shell, env = _server_dir(tmp_path)
+    (srv / "podaci" / "sertifikati").mkdir()
+    (srv / "podaci" / "sertifikati" / "ca.crt").write_text("ca")
+    shutil.copy(SCRIPT.parent / "telefon.sh", srv / "telefon.sh")
+    docker = tmp_path / "bin" / "docker"
+    docker.write_text(docker.read_text().replace('case "$*" in\n', 'case "$*" in\n  *x509*) echo 192.168.1.50; exit 0 ;;\n', 1))
+
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([str(shell), str(srv / "telefon.sh"), *args], env=env, capture_output=True, text=True,
+                              timeout=60, check=False)
+
+    for bad in ("", "https://a.rs", "a.rs/x", "a.rs\nPG_LOZINKA=x", "a b.rs"):
+        assert run("ukljuci", bad).returncode == 1, bad
+    assert (srv / ".env").read_text() == "PG_LOZINKA=tajna\n"
+    for domain in ("stari.firma.rs", "Telefon.Firma.rs"):
+        r = run("ukljuci", domain)
+        assert r.returncode == 0, r.stdout + r.stderr
+    assert (srv / ".env").read_text() == ("PG_LOZINKA=tajna\nTELEFON_DOMEN=telefon.firma.rs\n"
+                                          "TELEFON_SERVER_IME=192.168.1.50\nCOMPOSE_PROFILES=telefon\n")
+    assert (srv / ".env").stat().st_mode & 0o777 == 0o600
+    assert "https://telefon.firma.rs" in run("stanje").stdout
+    # nadogradnja servera ponovo pokreće i pristup sa telefona (novi Caddyfile)
+    assert _run(shell, srv, env, "--da").returncode == 0
+    assert "up -d --no-deps --force-recreate telefon" in (tmp_path / "docker.log").read_text().split("compose build")[1]
+    assert run("iskljuci").returncode == 0
+    assert "COMPOSE_PROFILES" not in (srv / ".env").read_text() and "PG_LOZINKA=tajna" in (srv / ".env").read_text()
+
+
+def test_internet_access_is_limited_to_phone_addresses():
+    caddy = (SCRIPT.parent / "Caddyfile").read_text("utf-8")
+    assert "@telefon path /telefon /telefon/* /api/v1/telefon/*\n" in caddy
+    assert caddy.count("reverse_proxy") == 1 and "insecure" not in caddy and "tls_trust_pool" in caddy

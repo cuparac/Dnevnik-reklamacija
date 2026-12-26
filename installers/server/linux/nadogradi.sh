@@ -196,4 +196,7 @@ if ! zdrav; then
     vrati_prethodnu
     exit 1
 fi
+if grep -q '^COMPOSE_PROFILES=telefon' .env; then  # novi Caddyfile se čita tek u novom kontejneru
+    pokreni docker compose up -d --no-deps --force-recreate telefon || poruka "Pristup sa telefona se nije pokrenuo: sudo docker compose logs telefon"
+fi
 poruka "Server je nadograđen na verziju $NOVA i radi."

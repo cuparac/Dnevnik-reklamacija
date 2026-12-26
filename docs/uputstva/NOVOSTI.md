@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 13 – 26.12.2026.
+
+- **Reklamacije na telefonu:** u pregledaču telefona (Android i iPhone) vidite spisak i pretragu, rokove, detalje, slike i
+  istoriju, menjate status, upisujete odgovor i odluku i dodajete napomenu. Isti nalog i ista prava kao na računaru.
+- Telefon jednom odobrava administrator, istim kodom kao za novi računar. Izgubljen telefon se opoziva u spisku računara.
+- Na telefonu se ne čuvaju podaci reklamacija; posle 10 minuta neaktivnosti traži se ponovna prijava.
+- Nove reklamacije, štampa i rad bez interneta ostaju na računaru.
+- Radi samo ako administrator uključi pristup sa telefona na serveru. Za ovo treba nadograditi server.
+
 ## Izmena 12 – 24.12.2026.
 
 - **Izveštaji za izabrane prodavnice:** dugme „Prodavnice…“ – sve su štiklirane, a izbacite one koje ne želite. U

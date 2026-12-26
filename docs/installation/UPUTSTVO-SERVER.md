@@ -182,6 +182,7 @@ Ako firma ima domen i sertifikat izdat za njega (npr. od komercijalnog izdavaoca
 
 ## 9. Bezbednost
 
+* Pristup sa telefona (odeljak 10) otvara samo adrese za telefon, preko porta 443.
 * Server ne sme biti dostupan sa interneta bez potrebe; ako firma radi sa udaljenih lokacija, koristite
   VPN. Port baze (5432) se ne otvara (Linux: baza nije van Docker-a; Windows: instaler PostgreSQL-a ga
   ne otvara u zaštitnom zidu).
@@ -199,3 +200,34 @@ Ako firma ima domen i sertifikat izdat za njega (npr. od komercijalnog izdavaoca
     ponovo pokrenite servis.
   Navodite samo adrese u mreži firme ili VPN-u (adresa se ne može lažirati preko TCP-a, ali računar sa
   tom adresom mora biti pouzdan). Neispravna adresa – server se ne pokreće i kaže koja je.
+
+## 10. Pristup sa telefona (ADR-048, samo Linux server)
+
+Isključen je dok ga ne uključite. Ispred servera se tada pokreće Caddy (zvanična Docker slika), koji ka internetu propušta
+samo stranicu za telefon. Računari i dalje rade preko porta 8443, kao i do sada.
+
+**Šta treba pre uključivanja**
+
+1. **Javna IP adresa.** Uporedite WAN adresu u ruteru sa adresom koju pokazuje neki sajt „koja je moja IP adresa“. Ako
+   nisu iste, provajder deli adresu na više korisnika – zatražite od njega javnu IP adresu. Bez toga telefon spolja ne radi.
+2. **Domen.** Može poddomen domena firme (npr. `telefon.vasa-firma.rs`, A zapis na javnu adresu) ili besplatno DDNS ime
+   (npr. `ime.duckdns.org`). Kod kućnog interneta se adresa menja, pa neka je ruter ili server redovno osvežava.
+3. **Ruter:** prosledite TCP port **443** na lokalnu adresu servera. Port 80 nije potreban. Port 8443 zbog telefona ne otvarajte.
+
+**Uključivanje**, iz foldera servera:
+
+```bash
+sudo ./telefon.sh ukljuci telefon.vasa-firma.rs
+```
+
+Sertifikat (Let's Encrypt) se uzima i obnavlja sam. Ime domena se pritom upisuje u javne spiskove sertifikata, pa neka u njemu
+ne bude ništa poverljivo. Proverite sa telefona **preko mobilnog interneta** (ne preko Wi-Fi-ja): `https://telefon.vasa-firma.rs`.
+Zatim odobrite telefon kodom iz programa (Podešavanja → Server → Kod za novi računar…).
+
+* Stanje: `sudo ./telefon.sh stanje`; isključivanje: `sudo ./telefon.sh iskljuci` (i zatvorite port na ruteru).
+* Ne otvara se: `sudo docker compose logs --tail 50 telefon`. Najčešće: domen ne pokazuje na vašu adresu, port 443 nije
+  prosleđen ili ga na serveru koristi drugi program.
+* Radi preko mobilnog interneta, a ne radi na Wi-Fi-ju iste mreže: ruter ne propušta vezu na sopstvenu javnu adresu.
+  Koristite mobilni internet ili u ruteru podesite da domen iznutra vodi na lokalnu adresu servera.
+* Posle promene adresa u sertifikatu servera (odeljak 8) ponovo pokrenite `ukljuci`.
+* Fajl `.env` i folder `podaci` ostaju isti; nadogradnja servera čuva i ovo podešavanje.

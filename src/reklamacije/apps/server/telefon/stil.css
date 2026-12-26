@@ -1,0 +1,83 @@
+/* Boje su iste kao u programu za računar (apps/desktop/theme.py). */
+:root {
+  --navy: #1F3A5F; --strana: #F2F5F8; --kartica: #FFFFFF; --ivica: #D5DCE4; --tekst: #1E293B; --bledo: #5B6878;
+  --plava: #2563EB; --opasno: #B91C1C; --istekao-f: #FEE2E2; --istekao: #991B1B; --uskoro-f: #FEF3C7; --uskoro: #92400E;
+  --uredu-f: #DCFCE7; --uredu: #166534;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --navy: #16202E; --strana: #1A1D22; --kartica: #262A31; --ivica: #3D434D; --tekst: #E5E7EB; --bledo: #A3ACB9;
+    --plava: #3B82F6; --opasno: #F87171; --istekao-f: #4A1D1D; --istekao: #FECACA; --uskoro-f: #45330F;
+    --uskoro: #FDE68A; --uredu-f: #14402A; --uredu: #BBF7D0;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--strana); color: var(--tekst); font: 16px/1.45 system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--navy); color: #FFF; display: flex; align-items: center;
+  gap: 4px; min-height: 56px; padding: env(safe-area-inset-top) 8px 0 16px; }
+header:empty { display: none; }
+header h1 { font-size: 18px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header h1 small { display: block; font-size: 13px; font-weight: 400; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
+header button { background: none; border: 0; color: inherit; font: inherit; min-height: 48px; min-width: 48px; padding: 0 10px; }
+header .nazad { margin-left: -12px; font-size: 26px; line-height: 1; }
+#veza { background: var(--uskoro-f); color: var(--uskoro); padding: 10px 16px; }
+main { max-width: 720px; margin: 0 auto; padding: 12px 12px calc(32px + env(safe-area-inset-bottom)); outline: none; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+p { margin: 0 0 8px; }
+.ceka, .prazno { text-align: center; color: var(--bledo); padding: 32px 12px; }
+.bledo { color: var(--bledo); font-size: 14px; }
+.kartica { background: var(--kartica); border: 1px solid var(--ivica); border-radius: 12px; padding: 14px; margin: 0 0 12px; }
+label { display: block; margin: 0 0 12px; font-size: 14px; color: var(--bledo); }
+input, select, textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--tekst);
+  background: var(--kartica); border: 1px solid var(--ivica); border-radius: 10px; padding: 11px 12px; min-height: 48px; }
+textarea { min-height: 110px; resize: vertical; }
+:focus-visible { outline: 3px solid var(--plava); outline-offset: 1px; }
+button.glavno, button.sporedno { font: inherit; font-weight: 600; width: 100%; min-height: 50px; border-radius: 10px;
+  border: 1px solid var(--plava); margin: 4px 0; padding: 8px 12px; }
+button.glavno { background: #2563EB; border-color: #2563EB; color: #FFF; }
+button.sporedno { background: transparent; color: var(--tekst); border-color: var(--ivica); }
+button:disabled { opacity: .55; }
+.greska { color: var(--opasno); font-weight: 600; }
+.prijava { max-width: 420px; margin: 6vh auto 0; }
+.prijava .znak { display: block; margin: 0 auto 12px; width: 72px; height: 72px; }
+.prijava h2 { text-align: center; font-size: 21px; margin-bottom: 16px; }
+.grupe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.grupe button { font: inherit; font-size: 13px; color: var(--tekst); background: var(--kartica); border: 1px solid var(--ivica);
+  border-radius: 10px; padding: 8px 2px; min-height: 60px; }
+.grupe b { display: block; font-size: 20px; }
+.grupe button[aria-pressed=true] { border: 2px solid var(--plava); padding: 7px 1px; }
+.grupe .ima { color: var(--opasno); }
+.filteri { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.filteri input { grid-column: 1 / -1; }
+.filteri input, .filteri select { margin: 0; }
+.filteri select:nth-of-type(odd):last-child { grid-column: 1 / -1; }
+a.red { display: block; color: inherit; text-decoration: none; }
+a.red:active { border-color: var(--plava); }
+.vrh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.vrh b { font-size: 17px; overflow-wrap: anywhere; }
+.oznaka { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 12px; padding: 3px 10px; background: var(--ivica); }
+a.red .oznaka { margin-top: 4px; }
+.istekao { background: var(--istekao-f); color: var(--istekao); }
+.uskoro { background: var(--uskoro-f); color: var(--uskoro); }
+.uredu { background: var(--uredu-f); color: var(--uredu); }
+dl { margin: 0; }
+dt { color: var(--bledo); font-size: 13px; margin-top: 8px; }
+dt:first-child { margin-top: 0; }
+dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+dd a { color: var(--plava); display: inline-block; padding: 6px 0; }
+.stavka .oznaka { white-space: nowrap; }
+.stavka + .stavka { border-top: 1px solid var(--ivica); margin-top: 10px; padding-top: 10px; }
+.stavka p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.slike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.slike button { padding: 0; border: 1px solid var(--ivica); border-radius: 8px; overflow: hidden; aspect-ratio: 1; background: var(--strana); }
+.slike img { width: 100%; height: 100%; object-fit: cover; display: block; }
+dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #000; }
+dialog div { width: 100%; height: 100%; overflow: auto; display: flex; }
+dialog img { margin: auto; max-width: 100%; max-height: 100%; }
+dialog img.puna { max-width: none; max-height: none; }
+dialog button { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; min-width: 48px; min-height: 48px;
+  border-radius: 99px; border: 0; background: rgba(0, 0, 0, .65); color: #FFF; font-size: 22px; }
+#poruka { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 3; margin: auto;
+  max-width: 480px; background: #1E293B; color: #FFF; border-radius: 10px; padding: 14px 16px; text-align: center; }

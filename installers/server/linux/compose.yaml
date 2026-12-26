@@ -52,5 +52,29 @@ services:
     # provera svaki dan; kopija po rasporedu (dnevnik-server podesi-kopije, podrazumevano svaki dan, čuva se 14)
     command: ["sh", "-c", "sleep 60; while :; do dnevnik-server kopija --auto; sleep 86400; done"]
 
+  # samo ako je uključen pristup sa telefona: sudo ./telefon.sh ukljuci <domen> (ADR-048)
+  telefon:
+    image: caddy:2.11.9-alpine
+    profiles: ["telefon"]
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      TELEFON_DOMEN: ${TELEFON_DOMEN:-}
+      TELEFON_SERVER_IME: ${TELEFON_SERVER_IME:-}
+    ports:
+      - "${TELEFON_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./podaci/sertifikati/ca.crt:/ca.crt:ro
+      - telefon:/data
+    read_only: true
+    tmpfs:
+      - /config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   baza:
+  telefon:
