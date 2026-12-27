@@ -265,8 +265,21 @@ class ServerMode:
                     raise
         raise ComplaintSaveError("Reklamacija NIJE sačuvana – pokušajte ponovo.")
 
+    def _replaced_on_server(self) -> bool:
+        """Pre dodele broja: da li su podaci na serveru zamenjeni posle poslednje sinhronizacije (ADR-058). Bez ovoga
+        bi otvoren program posle brisanja probnih reklamacija nastavio stare brojeve."""
+        try:
+            return self.replica.is_replaced(self.connection)
+        except ConnectionLost:
+            self.went_offline()
+        except (DomainError, RuntimeError):  # odbijanje i greške servera obrađuje samo slanje
+            pass
+        return False
+
     def _create_once(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
         assert self.outbox is not None
+        if self.online and self._replaced_on_server():
+            raise NumberTaken("Podaci na serveru su zamenjeni – brojevi se osvežavaju. Pokušajte ponovo.")
         seq, used = self._sequence(d.store_id, d.received_at.year)
         row = self.outbox.add(d, seq, used, author_id=ctx.user_id, seller=ctx.seller, now=datetime.now(UTC))
         if not self.online:

@@ -1056,6 +1056,8 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - **Računari:** server uz izmene šalje oznaku podataka (`oznaka_kopije`). Kada se promeni, program od izmene 21 isprazni lokalnu kopiju i
   napuni je iznova. Neposlate reklamacije ostaju. Stariji program prikazuje stare podatke dok se ne nadogradi, a isti broj u istoj godini
   može da mu zaustavi sinhronizaciju. Zato se prvo nadograđuju svi računari.
+- **Izmena 22:** računar koji sam dodeljuje brojeve pre dodele pita server za oznaku. Ako je nova, prvo se sinhronizuje. Inače bi
+  otvoren program posle brisanja nastavio stari niz. Reklamacija uneta bez veze pre brisanja stiže na server i posle njega, sa svojim brojem.
 - **Vraćanje kopije servera** – ispravka: računar je pamtio veći broj poslednje izmene nego što ga vraćena baza ima, pa ne bi dobio sledeće
   izmene. Sada se posle vraćanja menja oznaka, a brojevi izmena se nastavljaju. Brojevi reklamacija koje je računar prodavnice već izdao
   ostaju zauzeti.

@@ -302,6 +302,10 @@ class Replica:
             for key, value in ((CURSOR, "0"), (COPY_MARK, mark), (OLD_FILES, "1")):
                 s.merge(AppMeta(key=key, value=value))
 
+    def is_replaced(self, connection: Any) -> bool:
+        mark = connection.changes(self.cursor, 1).get("kopija")
+        return isinstance(mark, str) and mark != (self.meta(COPY_MARK) or "")
+
     def _drop_old_files(self) -> None:
         if self.meta(OLD_FILES) != "1":
             return

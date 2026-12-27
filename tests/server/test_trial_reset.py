@@ -142,3 +142,153 @@ def test_state_holidays_reach_computers_once(live, server_db, firm):  # noqa: F8
     firm.admin.mode.sync()
     with firm.admin.replica.store.session() as s:
         assert s.get(Holiday, date(2027, 5, 4)) is not None and s.get(Holiday, date(2027, 1, 2)) is None
+
+
+def numbers(c) -> list[str]:  # noqa: ANN001
+    with c.replica.store.session() as s:
+        return sorted(s.scalars(select(Complaint.number_display)))
+
+
+def test_sellers_sign_in_after_reset(live, server_db, firm):  # noqa: F811
+    """Dva prodavca na istom računaru, svaki sa svojom punom kopijom; program jednog je otvoren tokom brisanja."""
+    ana, bora = firm.shop.login("ana"), firm.shop.login("bora")
+    ana.mode.sync()
+    for _ in range(3):
+        b2c(ana, firm.store)
+    ana.mode.sync()
+    bora.mode.sync()
+    assert len(numbers(ana)) == len(numbers(bora)) == 3
+    firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
+    assert total(server_db, firm.store) == 0
+
+    # otvoren program: nova reklamacija pre prve sinhronizacije posle brisanja
+    assert b2c(ana, firm.store).number == "P1-1/2026"
+    ana.mode.sync()
+    assert numbers(ana) == ["P1-1/2026"]
+    # drugi prodavac se prijavljuje kasnije – stara kopija nestaje, a brojevi se nastavljaju
+    bora = firm.shop.login("bora")
+    assert len(numbers(bora)) == 3
+    bora.mode.sync()
+    assert numbers(bora) == ["P1-1/2026"]
+    assert b2c(bora, firm.store).number == "P1-2/2026"
+    live.stop()
+    assert b2c(bora, firm.store).number == "P1-3/2026"
+    live.start()
+    assert bora.mode.try_reconnect()
+    bora.mode.sync()
+    ana.mode.try_reconnect()
+    ana.mode.sync()
+    assert numbers(ana) == numbers(bora) == ["P1-1/2026", "P1-2/2026", "P1-3/2026"]
+    assert total(server_db, firm.store) == 3
+    sound(ana)
+    sound(bora)
+
+
+def test_offline_computer_and_unsent_complaint(live, server_db, firm, tmp_path):  # noqa: F811
+    """Računar bez veze tokom brisanja: vidi staro, a neposlata reklamacija se ne gubi."""
+    shop = firm.shop.login("ana")
+    shop.mode.sync()
+    for _ in range(2):
+        b2c(shop, firm.store)
+    shop.mode.sync()
+    live.stop()
+    assert b2c(shop, firm.store, data=b"%PDF-1.4 a").number == "P1-3/2026"
+    live.start()
+    firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
+    assert len(numbers(shop)) == 3 and len(shop.mode.unsent()) == 1
+    assert shop.mode.try_reconnect()
+    shop.mode.sync()
+    assert shop.mode.unsent() == [] and total(server_db, firm.store) == 1
+    assert numbers(shop) == ["P1-3/2026"]  # kupac već ima taj broj
+    sound(shop)
+    # drugo brisanje uklanja i zaostalu probnu
+    assert firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)[0] == 1
+    shop.mode.sync()
+    assert numbers(shop) == [] and b2c(shop, firm.store).number == "P1-1/2026"
+
+
+def test_list_stays_readable_while_copy_is_replaced(live, firm):  # noqa: F811
+    """Ekran čita kopiju dok je pozadinska sinhronizacija prazni."""
+    import threading
+
+    shop = firm.shop.login("ana")
+    shop.mode.sync()
+    for _ in range(5):
+        b2c(shop, firm.store)
+    shop.mode.sync()
+    firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
+    seen, errors, stop = set(), [], threading.Event()
+
+    def read() -> None:
+        while not stop.is_set():
+            try:
+                seen.add(len(numbers(shop)))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(repr(exc))
+
+    t = threading.Thread(target=read)
+    t.start()
+    shop.mode.sync()
+    stop.set()
+    t.join()
+    assert not errors and seen <= {0, 5} and numbers(shop) == []
+
+
+def test_older_program_recovers_after_upgrade(live, firm, tmp_path):  # noqa: F811
+    """Računar koji nije nadograđen pre brisanja (izmena 20), pa se nadogradi."""
+    import io
+    import os
+    import pickle
+    import subprocess
+    import sys
+    import tarfile
+    from pathlib import Path
+
+    from reklamacije.infrastructure.paths import AppPaths
+    from reklamacije.infrastructure.remote.connection import ServerConnection
+    from reklamacije.infrastructure.remote.http import HttpTransport
+    from reklamacije.infrastructure.remote.replica import Replica
+    from reklamacije.infrastructure.security.keystore import MemoryKeyStore
+
+    from .test_old_clients import git, old_revisions
+
+    commit = old_revisions().get(20)
+    if commit is None:
+        pytest.skip("nema istorije repozitorijuma")
+    src, folder = tmp_path / "izmena20", tmp_path / "stari-racunar"
+    folder.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(git("archive", commit, "src"))) as tar:
+        tar.extractall(src, filter="data")
+    token = ServerConnection(HttpTransport(live.url)).register_device(firm.admin.conn.create_device_code(), "Stari").device_token
+
+    def old() -> list[str]:
+        p = subprocess.run([sys.executable, str(Path(__file__).with_name("old_copy.py")), live.url, token, str(folder), str(src)],
+                           env={**os.environ, "PYTHONPATH": str(src / "src"), "PROBA_LOZINKA": PASSWORD,
+                                "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert p.returncode == 0, p.stderr[-1500:]
+        print(p.stdout)
+        return p.stdout.splitlines()
+
+    shop = firm.shop.login("ana")
+    shop.mode.sync()
+    for _ in range(2):
+        b2c(shop, firm.store)
+    assert old() == ["SINHRONIZACIJA ok", "KOPIJA P1-1/2026 P1-2/2026"]
+    firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
+    assert old()[1] == "KOPIJA P1-1/2026 P1-2/2026"  # stari program i dalje prikazuje staro
+    shop.mode.sync()
+    b2c(shop, firm.store)
+    old()  # nova reklamacija ima isti broj kao stara u kopiji
+    # posle nadogradnje: isti folder, novi program
+    keys = MemoryKeyStore()
+    keys._data = pickle.loads((folder / "kljuc-probe").read_bytes())
+    conn = ServerConnection(HttpTransport(live.url))
+    ctx = conn.login("admin", PASSWORD, token)
+    replica = Replica(AppPaths(folder / "kopija"), keys)
+    replica.open()
+    replica.remember_login(PASSWORD, ctx)
+    replica.sync(conn, ctx)
+    with replica.store.session() as s:
+        assert list(s.scalars(select(Complaint.number_display))) == ["P1-1/2026"]
+        assert s.scalar(select(Complaint.id)) not in (None,)
+    replica.close()

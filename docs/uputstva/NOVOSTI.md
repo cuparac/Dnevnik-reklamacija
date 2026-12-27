@@ -1,5 +1,11 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 22 – 27.12.2026. (verzija 0.9.0)
+
+- **Brojevi posle brisanja probnih reklamacija:** kreću iznova i kada je program u prodavnici bio otvoren tokom brisanja. Ranije je prva
+  sledeća reklamacija mogla da nastavi stari niz.
+- Dovoljno je nadograditi računare. Server može da ostane na izmeni 21.
+
 ## Izmena 21 – 27.12.2026. (verzija 0.9.0)
 
 - **Brisanje probnih reklamacija:** Podešavanja → Program → **Obriši sve probne reklamacije…** Vidi ga samo administrator firme, dok je
