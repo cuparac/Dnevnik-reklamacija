@@ -1,3 +1,4 @@
+# pyright: reportMissingImports=false
 """IP adresa sa koje stiže zahtev (ADR-053). Iza pristupa sa telefona (Caddy) prava adresa je u zaglavlju
 ``X-Forwarded-For``; ono važi SAMO kada zahtev zaista stiže od Caddy-ja – inače bi svako mogao da upiše tuđu adresu."""
 

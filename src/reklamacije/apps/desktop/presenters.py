@@ -384,9 +384,15 @@ def device_code_message(code: str, urls: list[str]) -> tuple[str, str]:
     return "Dnevnik reklamacija – kod za novi računar", "\n".join(lines)
 
 
-def phone_code_message(code: str, address: str) -> tuple[str, str]:
-    """Poruka sa kodom za rad u pregledaču, na telefonu ili računaru (ADR-050)."""
+def phone_code_message(code: str, address: str, app: bool = False) -> tuple[str, str]:
+    """Poruka sa kodom za rad u pregledaču, na telefonu ili računaru (ADR-050), ili za aplikaciju (ADR-054)."""
     place = address or "adresu koju ste dobili od administratora"
+    if app:
+        return "Dnevnik reklamacija – kod za aplikaciju", "\n".join([
+            f"Kod za aplikaciju Dnevnik reklamacija na Android telefonu: {code}",
+            "Kod važi 24 sata i može se iskoristiti jednom.", "",
+            f"U aplikaciji upišite adresu servera: {place.removesuffix('/telefon/')}",
+            "Upišite naziv uređaja (npr. Prodavnica 1) i kod, pa se prijavite svojim nalogom."])
     return "Dnevnik reklamacija – kod za rad u pregledaču", "\n".join([
         f"Kod za Dnevnik reklamacija u pregledaču: {code}",
         "Kod važi 24 sata i može se iskoristiti jednom.", "",

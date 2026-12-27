@@ -97,6 +97,17 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
   računar prodavnice, na kome mogu da se unose i nove B2C reklamacije (ispod).
 - Rezervne kopije u radu sa serverom pravi server.
 
+### Aplikacija za Android (probna verzija)
+
+Radi preko iste adrese kao rad u pregledaču, za Android 9 i noviji.
+
+1. Na telefonu uključite zaključavanje ekrana (otisak prsta ili PIN) i instalirajte fajl aplikacije koji ste dobili.
+2. **Podešavanja → Server →** kartica **Mobilna aplikacija → Kod za aplikaciju…** (važi 24 sata, jednom).
+3. U aplikaciji upišite adresu servera (npr. `telefon.vasa-firma.rs`), naziv uređaja i kod, pa se prijavite nalogom iz programa.
+
+Lozinka se upisuje jednom u 12 sati. Aplikacija se zaključava posle 2 minuta van upotrebe i otključava otiskom prsta ili PIN-om.
+Bez interneta ne radi. B2B unos, izveštaji i ređe radnje su u pregledaču.
+
 ### Rad u pregledaču (telefon i računar)
 
 Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odeljak 10).
@@ -113,7 +124,7 @@ Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odelj
 - Izveštaji i dokumenti koji se preuzmu ostaju na tom uređaju. Koristite samo uređaje kojima verujete.
 - Unos u pregledaču radi i za prodavnicu koja ima **Računar za unos**; broj daje server. Ako je taj računar bez interneta već
   izdao isti broj, njegova reklamacija se upisuje sa oznakom **A** (npr. P1-125/2026-A), a napomena to objašnjava.
-- **Izgubljen telefon ili odlazak zaposlenog:** **Podešavanja → Server → Veb → Opozovi izabrani uređaj**.
+- **Izgubljen telefon ili odlazak zaposlenog:** **Podešavanja → Server → Veb** ili **Mobilna aplikacija → Opozovi izabrani uređaj**.
   Pristup prestaje odmah, a na telefonu nema sačuvanih reklamacija.
 - Kada se obrišu podaci pregledača, telefon se odobrava ponovo; staru stavku opozovite.
 - Preporuka: telefoni firme, sa uključenim zaključavanjem ekrana. Za lične telefone zaposlenih čeka se odgovor advokata.

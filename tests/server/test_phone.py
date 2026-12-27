@@ -97,6 +97,18 @@ def test_unapproved_phone_cannot_guess_passwords_or_lock_accounts(env):
     assert p.post(f"{T}/registracija", json={"kod": "AAAA-BBBB-CCCC", "naziv": "X"}).status_code == 401
 
 
+def test_app_session_lasts_a_shift(env):
+    """ADR-054: aplikaciju zaključava telefon, pa se na serveru ne odjavljuje zbog mirovanja – ali prijava ističe."""
+    p = env.phone()
+    d = p.post(f"{T}/registracija", json={"kod": env.code(DeviceKind.APLIKACIJA), "naziv": "A"}).json()["token_uredjaja"]
+    t = p.post(f"{T}/prijava", json={"korisnicko_ime": "admin", "lozinka": PASSWORD}, headers={"X-Dnevnik-Uredjaj": d}).json()["token"]
+    h = {"Authorization": f"Bearer {t}"}
+    env.clock.now += timedelta(hours=11)
+    assert p.get(f"{T}/ja", headers=h).status_code == 200
+    env.clock.now += timedelta(hours=1, minutes=1)
+    assert p.get(f"{T}/ja", headers=h).json()["vrsta"] == "SessionExpired"
+
+
 def test_approval_sign_in_idle_and_sign_out(env):
     p = env.approved()
     assert p.get(f"{T}/stanje").json() == {"odobren": True}

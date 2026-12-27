@@ -606,16 +606,16 @@ class DeviceCodeDialog(wx.Dialog):
     """Kod za novi računar ili za veb: kopiranje i slanje mejlom preko mejl programa korisnika (bez prepisivanja)."""
 
     def __init__(self, parent: wx.Window, code: str, urls: list[str], state: AppState | None = None,
-                 phone: bool = False, address: str = "") -> None:
+                 phone: bool = False, address: str = "", app: bool = False) -> None:
         from reklamacije.apps.desktop import theme
         from reklamacije.apps.desktop.mail_ui import can_mail, mail_place
         from reklamacije.apps.desktop.presenters import device_code_message, phone_code_message
         from reklamacije.infrastructure import mail
 
-        super().__init__(parent, title=_("Kod za veb") if phone else _("Kod za novi računar"))
+        super().__init__(parent, title=_("Kod za aplikaciju") if app else _("Kod za veb") if phone else _("Kod za novi računar"))
         self.code, self.state = code, state
         self.to: wx.TextCtrl | None = None
-        self.subject, self.body = phone_code_message(code, address) if phone else device_code_message(code, urls)
+        self.subject, self.body = phone_code_message(code, address, app) if phone else device_code_message(code, urls)
         s = wx.BoxSizer(wx.VERTICAL)
         big = wx.StaticText(self, label=code)
         font = big.GetFont()
@@ -627,6 +627,7 @@ class DeviceCodeDialog(wx.Dialog):
                      "šaljite uz kod – neka ga primalac proveri sa vama telefonom.")
         place = address or _("adresu za veb")
         s.Add(theme.muted(self, _("Kod važi 24 sata i može se iskoristiti jednom.") + "\n" + (
+            _(f"U aplikaciji na Android telefonu upišite adresu servera ({place.removesuffix('/telefon/')}), naziv uređaja i kod.") if app else
             _(f"U pregledaču na telefonu ili računaru otvorite {place} i upišite naziv uređaja i kod.") if phone else computer)),
               0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 16)
         row = wx.BoxSizer(wx.HORIZONTAL)
@@ -768,17 +769,14 @@ class DevicesPanel(wx.Panel):
         self.lists[kind] = table
         s.Add(table, 1, wx.EXPAND | wx.ALL, 8)
         row = wx.BoxSizer(wx.HORIZONTAL)
-        if kind is DeviceKind.APLIKACIJA:  # dugme za kod dolazi zajedno sa aplikacijom
-            row.Add(theme.muted(page, _("Aplikacija za Android je u pripremi. Do tada se na telefonu radi u "
-                                        "pregledaču (kartica „Veb“).")), 0, wx.ALIGN_CENTER_VERTICAL)
-        else:
-            web = kind.is_web
-            code = wx.Button(page, label=_("Kod za veb…") if web else _("Kod za novi računar…"))
-            code.Bind(wx.EVT_BUTTON, lambda _e: self._code(kind))
-            revoke = wx.Button(page, label=_("Opozovi izabrani uređaj") if web else _("Opozovi izabrani računar"))
-            revoke.Bind(wx.EVT_BUTTON, lambda _e: self._revoke(kind))
-            row.Add(code, 0, wx.RIGHT, 8)
-            row.Add(revoke, 0)
+        label = {DeviceKind.RACUNAR: _("Kod za novi računar…"), DeviceKind.VEB: _("Kod za veb…"),
+                 DeviceKind.APLIKACIJA: _("Kod za aplikaciju…")}[kind]
+        code = wx.Button(page, label=label)
+        code.Bind(wx.EVT_BUTTON, lambda _e: self._code(kind))
+        revoke = wx.Button(page, label=_("Opozovi izabrani uređaj") if kind.is_web else _("Opozovi izabrani računar"))
+        revoke.Bind(wx.EVT_BUTTON, lambda _e: self._revoke(kind))
+        row.Add(code, 0, wx.RIGHT, 8)
+        row.Add(revoke, 0)
         s.Add(row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         page.SetSizer(s)
         return page
@@ -843,7 +841,8 @@ class DevicesPanel(wx.Panel):
         else:
             code = run_action(self, mode.connection.create_device_code)
         if code:
-            dlg = DeviceCodeDialog(self, code, mode.connection.transport.urls, self.state, kind.is_web, address)
+            dlg = DeviceCodeDialog(self, code, mode.connection.transport.urls, self.state, kind.is_web, address,
+                                   app=kind is DeviceKind.APLIKACIJA)
             dlg.ShowModal()
             dlg.Destroy()
             self.load()

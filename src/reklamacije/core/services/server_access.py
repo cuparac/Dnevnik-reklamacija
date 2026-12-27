@@ -369,7 +369,9 @@ class ServerAccessService(ServiceBase):
             if (d is not None and DeviceKind(d.kind).is_web) != phone:
                 raise bad
             last = _aware(sess.last_used_at or sess.created_at)
-            if idle is not None and last is not None and now - last > idle:
+            # aplikacija se zaključava na telefonu (otisak prsta ili PIN), pa za nju važi samo rok prijave (ADR-054)
+            app = d is not None and d.kind == DeviceKind.APLIKACIJA.value
+            if idle is not None and not app and last is not None and now - last > idle:
                 raise bad
             if d is not None:
                 d.last_seen_at = now

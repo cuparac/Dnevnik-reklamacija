@@ -986,3 +986,20 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   nema prava na tabelu, čita se sistemskom vezom uz proveru prava.
 - **Prava adresa iza Caddy-ja:** `X-Forwarded-For` se uzima samo ako zahtev stiže sa adrese Caddy kontejnera.
 - **Otvoreno za advokata (L7):** obaveštavanje zaposlenih i rok čuvanja.
+
+## ADR-054 Aplikacija za Android, prva verzija – P (27.12.2026, vlasnik: „mozemo da krenemo sa androidom“, „Da, preuzmi i prihvati“)
+
+Nastavak ADR-048. Zaseban projekat `DnevnikReklamacijaAndroid` (ADR-002); ovaj repozitorijum sadrži samo server i program.
+- **Alati:** Flutter 3.50.4, Android SDK 36, Java 17, u jednom folderu van projekta. Zavisnosti: `flutter_secure_storage` (sef telefona),
+  `local_auth` i `image_picker` (Flutter tim). Prikaz PDF-a i obrada slika su sopstveni kod preko Android-a, bez biblioteke.
+- **Obim:** B2C unos sa slikama, spisak, detalji, status, odgovor, napomena, potvrda o prijemu i odgovor (PDF na ekranu). B2B unos,
+  izveštaji, ostale radnje i štampa ostaju u pregledaču i programu. Bez rada bez interneta.
+- **Na telefonu se čuvaju** samo adresa servera, token uređaja i token prijave, u sefu. Lozinka i reklamacije se ne čuvaju; privremeni
+  fajlovi slika i PDF-a se brišu odmah. Kopija na Google nalog je isključena, snimanje ekrana takođe.
+- **Slike** telefon smanji i ponovo zapiše, pa se mesto snimanja ne šalje. Zato je najniža verzija Android 9.
+- **Zaključavanje:** posle 2 minuta u pozadini i pri svakom pokretanju – otisak prsta ili PIN telefona. Zato na serveru za uređaje
+  vrste „aplikacija“ ne važi istek posle 15 minuta mirovanja, nego samo rok prijave od 12 sati. Telefon bez zaključavanja ekrana ne
+  čuva prijavu. Za veb se ništa ne menja.
+- **Veza:** samo HTTPS sa važećim sertifikatom; preusmeravanja se ne prate, da token ne ode na drugu adresu.
+- **Potpis:** ključ pravi i čuva vlasnik, van repozitorijuma. APK bez tog ključa je samo za probu na emulatoru.
+- **Otvoreno:** proba na pravom telefonu, ključ, Google provera programera (2027), L14 za lične telefone.

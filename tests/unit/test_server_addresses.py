@@ -148,6 +148,8 @@ def test_phone_code_message_and_device_groups():
     _subject, body = phone_code_message("ABCD-EFGH-JKLM", "https://telefon.example")
     assert "ABCD-EFGH-JKLM" in body and "otvorite: https://telefon.example" in body and "Port" not in body
     assert "administratora" in phone_code_message("X", "")[1]
+    _subject, body = phone_code_message("ABCD-EFGH-JKLM", "https://telefon.example/telefon/", app=True)
+    assert "ABCD-EFGH-JKLM" in body and "adresu servera: https://telefon.example\n" in body and "pregledač" not in body
     # server pre izmene 14 ne šalje vrstu
     assert [kind_of(None, o) for o in ("Windows 11", "Android (pregledač)", "Android (aplikacija)")] == list(DeviceKind)
     assert kind_of("veb") is DeviceKind.VEB and kind_of("novo") is DeviceKind.RACUNAR

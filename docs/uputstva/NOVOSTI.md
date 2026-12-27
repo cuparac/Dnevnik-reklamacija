@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 18 – 27.12.2026.
+
+- **Aplikacija za Android, prva probna verzija:** Podešavanja → Server → kartica **Mobilna aplikacija → Kod za aplikaciju…**
+  U aplikaciji se radi sa spiskom i detaljima reklamacija, unosi se nova reklamacija potrošača sa slikama, menja status, upisuju
+  odgovor i napomena, i prave potvrda o prijemu i odgovor. Zaključava se otiskom prsta ili PIN-om telefona.
+- Instalira se iz fajla koji daje administrator, za Android 9 i noviji. Ostali telefoni i dalje koriste rad u pregledaču.
+- Za ovo treba nadograditi server i računar administratora.
+
 ## Izmena 17 – 27.12.2026.
 
 - **Ko se i odakle prijavljuje:** Podešavanja → Bezbednost → Evidencija aktivnosti, izbor **Prijave i pokušaji**. Vide se
