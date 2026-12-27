@@ -39,7 +39,7 @@ jobs:
       - name: HTTPS sa sertifikatom firme, kopija, ponovno pokretanje, nadogradnja
         run: |
           cd "$RUNNER_TEMP/srv/DnevnikServer"
-          zdravlje() { sudo curl -fsS --cacert podaci/sertifikati/ca.crt https://localhost:8443/api/v1/zdravlje; echo; }
+          zdravlje() { sudo curl -fsS --cacert podaci/sertifikati/ca.crt https://localhost:8443/api/v1/zdravlje && echo; }
           cekaj() { for i in $(seq 1 60); do zdravlje && return 0; sleep 2; done; sudo docker compose logs server; exit 1; }
           cekaj
           # bez sertifikata firme veza mora biti odbijena
@@ -74,6 +74,11 @@ jobs:
           for put in /api/v1/zdravlje /api/v1/prijava /telefon/../api/v1/zdravlje /telefon/%2e%2e/api/v1/zdravlje; do
             [ "$(curl -ksS --path-as-is -o /dev/null -w '%{http_code}' "https://localhost$put")" = 404 ] || { echo "otvoreno: $put"; exit 1; }
           done
+          # dok se server ponovo pokreće zahtev sačeka; u zapisima su samo greške
+          sudo docker compose restart server
+          test "$(tel /telefon/)" = 200
+          sudo docker compose logs telefon
+          if sudo docker compose logs telefon | grep -Eiq 'info|warn|remote_ip'; then echo "suvišni zapisi"; exit 1; fi
           sudo ./telefon.sh stanje
           sudo ./telefon.sh iskljuci
           if curl -ksS --max-time 5 https://localhost/telefon/; then echo "nije isključeno"; exit 1; fi

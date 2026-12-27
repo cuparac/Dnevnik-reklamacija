@@ -62,7 +62,7 @@ services:
     profiles: ["telefon"]
     labels:
       # povećati uz svaku izmenu Caddyfile-a: tako ga „docker compose up -d“ učita i kod ručne nadogradnje
-      dnevnik.caddyfile: "15"
+      dnevnik.caddyfile: "16"
     restart: unless-stopped
     depends_on:
       - server

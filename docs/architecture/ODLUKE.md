@@ -970,3 +970,5 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   `application/octet-stream` za preuzimanje, uz pitanje korisniku, jer ostaje na uređaju. Ovo menja pravilo iz ADR-048.
 - **Izveštaji:** `web_reports.py`, na ekranu do 300 redova. PDF i Excel su obične veze sa oznakama i datumima (bez ličnih
   podataka u adresi) i beleže se kao izvoz. Bez novih zavisnosti i bez migracije. `__revision__` je 16.
+- **Dopuna (27.12.2026, tražio vlasnik):** Caddy beleži samo greške, bez podataka o zahtevu (IP adresa, uređaj, adresa
+  stranice), a dok se server ponovo pokreće zahtev čeka do 30 s umesto greške 502.

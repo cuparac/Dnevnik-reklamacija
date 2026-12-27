@@ -8,11 +8,26 @@
 	servers {
 		protocols h1 h2
 	}
+	# samo greške, u jednom kratkom redu i bez podataka o posetiocu (IP adresa, telefon, adresa stranice)
+	log {
+		level ERROR
+		format filter {
+			wrap console {
+				time_format "2006-01-02 15:04:05"
+			}
+			request delete
+			err_id delete
+			err_trace delete
+		}
+	}
 }
 
 (ka_serveru) {
 	# veza do servera je takođe HTTPS, sa proverom sertifikata firme
 	reverse_proxy https://server:8443 {
+		# dok se server ponovo pokreće (nadogradnja), zahtev sačeka umesto da odmah javi grešku
+		lb_try_duration 30s
+		lb_try_interval 500ms
 		transport http {
 			tls_trust_pool file /ca.crt
 			tls_server_name {$TELEFON_SERVER_IME}
