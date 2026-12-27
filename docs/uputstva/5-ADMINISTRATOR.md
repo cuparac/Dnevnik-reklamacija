@@ -107,6 +107,8 @@ Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odelj
 
 - Po svojim pravima radi sa reklamacijama kao u programu: unos (B2C i B2B), slike i dokumenti, ispravke, statusi, odgovori,
   rokovi, dokumenta u PDF-u i izveštaji. Svaka izmena i svaki izvoz izveštaja vide se u evidenciji aktivnosti.
+- Ko pokušava da uđe: **Podešavanja → Bezbednost → Evidencija aktivnosti → Prijave i pokušaji**. „(internet)“ uz IP adresu znači
+  da je pokušaj stigao spolja, „(lokalna mreža)“ da je iz vaše mreže. Nepoznat **povezan** uređaj odmah opozovite.
 - Korisnici, prodavnice, šifarnici i podešavanja su **samo u programu**, da se firmom ne može upravljati preko interneta.
 - Izveštaji i dokumenti koji se preuzmu ostaju na tom uređaju. Koristite samo uređaje kojima verujete.
 - Unos u pregledaču radi i za prodavnicu koja ima **Računar za unos**; broj daje server. Ako je taj računar bez interneta već

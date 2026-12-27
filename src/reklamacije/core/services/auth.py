@@ -28,6 +28,12 @@ def _aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
+def because[E: Exception](exc: E, reason: str) -> E:
+    """Razlog odbijanja za pregled prijava administratora (ADR-053); korisniku se ne prikazuje."""
+    exc.reason = reason  # type: ignore[attr-defined]
+    return exc
+
+
 @cache
 def _dummy_hash() -> str:
     return hash_password(secrets.token_urlsafe(16))
@@ -38,6 +44,7 @@ class AuthService(ServiceBase):
         now = self.clock()
         msg = "Pogrešno korisničko ime ili lozinka."
         error: str | None = None
+        reason = ""
         user_id: uuid.UUID | None = None
         # Neuspeh se upisuje (brojač, zaključavanje, audit) i transakcija se POTVRĐUJE;
         # greška se prijavljuje tek posle commit-a – inače bi se brojač poništio.
@@ -48,12 +55,13 @@ class AuthService(ServiceBase):
                 verify_password(password, _dummy_hash())
                 audit.record(s, now, user_id=None, tenant_id=None, action="prijava.neuspesna",
                              object_type="user", details={"razlog": "nepoznat_korisnik"})
-                error = msg
+                error, reason = msg, "nepoznat"
             elif (locked := _aware(u.locked_until)) and locked > now:
                 error = (f"Nalog je privremeno zaključan zbog više neuspešnih prijava. Pokušajte posle "
                          f"{locked.astimezone():%H:%M}.")
+                reason = "zakljucan"
             elif not u.is_active:
-                error = "Nalog je deaktiviran."
+                error, reason = "Nalog je deaktiviran.", "deaktiviran"
             elif not verify_password(password, u.password_hash):
                 u.failed_logins += 1
                 if u.failed_logins >= MAX_FAILED:
@@ -62,14 +70,14 @@ class AuthService(ServiceBase):
                                  object_type="user", object_id=u.id)
                 audit.record(s, now, user_id=u.id, tenant_id=None, action="prijava.neuspesna",
                              object_type="user", object_id=u.id)
-                error = msg
+                error, reason = msg, "lozinka"
             else:
                 u.failed_logins, u.locked_until, u.last_login_at = 0, None, now
                 audit.record(s, now, user_id=u.id, tenant_id=None, action="prijava.uspesna",
                              object_type="user", object_id=u.id)
                 user_id = u.id
         if error is not None or user_id is None:
-            raise AuthenticationError(error or msg)
+            raise because(AuthenticationError(error or msg), reason)
         return user_id
 
     def logout(self, ctx: AuthContext) -> None:

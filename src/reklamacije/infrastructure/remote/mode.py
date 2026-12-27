@@ -64,6 +64,8 @@ READ_METHODS: dict[str, frozenset[str]] = {k: frozenset(v) for k, v in {
     "audit": set(),  # evidencija se ne kopira na računare – samo uz vezu
 }.items()}
 
+ONLINE_READS = {("audit", "entries"), ("audit", "list_for_tenant"), ("audit", "verify"), ("audit", "access_log")}  # čitanje bez lokalne kopije
+
 OFFLINE_WRITE = "Nema veze sa serverom – sada je moguć samo pregled. Izmena NIJE sačuvana."
 OFFLINE_NEW = ("Nema veze sa serverom. Nove reklamacije bez veze može da unosi samo računar koji je administrator "
                "odredio za tu prodavnicu (Organizacija → Računar za unos). Reklamacija NIJE sačuvana.")
@@ -545,6 +547,8 @@ class ModeProxy:
                     raise
                 except ConnectionLost as exc:
                     mode.went_offline()
+                    if (name, method) in ONLINE_READS:
+                        raise ValidationError(OFFLINE_UNAVAILABLE) from exc
                     if not is_read:
                         raise ValidationError(LOST_DURING_WRITE) from exc
             if not is_read:

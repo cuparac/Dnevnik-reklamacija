@@ -972,3 +972,17 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   podataka u adresi) i beleže se kao izvoz. Bez novih zavisnosti i bez migracije. `__revision__` je 16.
 - **Dopuna (27.12.2026, tražio vlasnik):** Caddy beleži samo greške, bez podataka o zahtevu (IP adresa, uređaj, adresa
   stranice), a dok se server ponovo pokreće zahtev čeka do 30 s umesto greške 502.
+- **Izmena 17:** nova radnja `audit.verify` (samo administrator). Lanac evidencije je zajednički za ceo server, a RLS firmi krije
+  tuđe zapise, pa ga server proverava sistemskom vezom i vraća samo redne brojeve spornih zapisa, bez sadržaja.
+
+## ADR-053 Prijave i pokušaji prijave sa IP adresom – P (27.12.2026, tražio vlasnik)
+
+- **Zahtev:** „u evidencijama treba da ima i ip adrese odakle pokusavaju prijave i ako neko pogresi da se zna sve, i da bude citko“.
+- **Posebna tabela** `access_log` (s0015), ne neizmenjiva evidencija: IP adresa je podatak o ličnosti, a iz lanca ne može da se
+  obriše. Čuva se **90 dana**. Ista pojava u roku od sat vremena je jedan red sa brojem ponavljanja.
+- **Šta se beleži:** uspešna i odbijena prijava sa razlogom, povezan uređaj, pogrešan kod. Od nepoznatog imena samo prva dva slova,
+  jer se u to polje greškom ukuca lozinka. Lozinke i kodovi se ne beleže. Samo otvaranje stranice se ne beleži.
+- **Ko vidi:** administrator svoje firme. Pokušaji bez odobrenog uređaja vide se samo kada je na serveru jedna firma. Uloga aplikacije
+  nema prava na tabelu, čita se sistemskom vezom uz proveru prava.
+- **Prava adresa iza Caddy-ja:** `X-Forwarded-For` se uzima samo ako zahtev stiže sa adrese Caddy kontejnera.
+- **Otvoreno za advokata (L7):** obaveštavanje zaposlenih i rok čuvanja.

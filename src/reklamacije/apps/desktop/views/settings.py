@@ -16,7 +16,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.mail_ui import MailPanel, can_mail
 from reklamacije.apps.desktop.server_ui import ServerPanel
 from reklamacije.apps.desktop.presenters import (
-    BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, PERIOD_PRESETS, audit_action, audit_detail, audit_period, audit_who,
+    BACKUP_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, PERIOD_PRESETS, access_row, audit_action, audit_detail, audit_period, audit_who,
     fmt_date, fmt_datetime, fmt_timestamp, parse_date, period_preset,
 )
 from reklamacije.apps.desktop.state import AppState
@@ -24,7 +24,7 @@ from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
 from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, confirm, run_action, show_error, show_info
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
-from reklamacije.core.services.audit import AuditEntry, AuditFilter
+from reklamacije.core.services.audit import AccessEntry, AuditEntry, AuditFilter
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SETTINGS
 from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.backups.service import BackupInfo
@@ -329,6 +329,10 @@ class SettingsView(wx.Panel):
         self.audit_to = DateInput(p)
         self.audit_user = wx.Choice(p, size=wx.Size(220, -1))
         self.audit_user_ids: list[uuid.UUID | None] = []
+        self.audit_view = wx.Choice(p, choices=[_("Sve aktivnosti"), _("Prijave i pokušaji")])
+        self.audit_view.SetSelection(0)
+        self.audit_view.Bind(wx.EVT_CHOICE, lambda _e: self._load_audit())
+        bar.Add(self.audit_view, 0, wx.RIGHT, 16)
         bar.Add(wx.StaticText(p, label=_("Period:")), 0, wx.ALIGN_CENTER_VERTICAL)
         bar.Add(self.audit_preset, 0, wx.LEFT, 6)
         bar.Add(wx.StaticText(p, label=_("od")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 10)
@@ -344,6 +348,10 @@ class SettingsView(wx.Panel):
                                          (_("Reklamacija"), 110), (_("Detalji"), 260)])
         self.audit_list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self._open_audit_row)
         s.Add(self.audit_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 12)
+        self.access_list = SimpleList(p, [(_("Vreme"), 130), (_("Korisnik"), 180), (_("Šta se desilo"), 370),
+                                          (_("IP adresa"), 210), (_("Uređaj"), 200)])
+        self.access_list.Hide()
+        s.Add(self.access_list, 1, wx.EXPAND | wx.LEFT | wx.RIGHT, 12)
         self.audit_note = theme.muted(p, "")
         s.Add(self.audit_note, 0, wx.ALL, 12)
         p.SetSizer(s)
@@ -387,7 +395,7 @@ class SettingsView(wx.Panel):
         dlg.Destroy()
 
     def _verify_audit(self, _evt: wx.CommandEvent) -> None:
-        problems = run_action(self, self.state.audit.verify_chain)
+        problems = run_action(self, lambda: self.state.audit.verify(self.state.user))
         if problems is None:
             return
         if problems:
@@ -400,8 +408,19 @@ class SettingsView(wx.Panel):
         online = self.state.server is None or self.state.server.online
         for w in (self.audit_preset, self.audit_from, self.audit_to, self.audit_user, self.audit_show):
             w.Enable(allowed and online)
+        self.audit_btn.Enable(allowed and online and self.state.supports("audit", "verify"))
+        access = self.state.server is not None and self.state.supports("audit", "access_log")
+        self.audit_view.Show(access)
+        self.audit_view.Enable(allowed and online)
+        if not access:
+            self.audit_view.SetSelection(0)
+        show_access = self.audit_view.GetSelection() == 1
+        self.audit_list.Show(not show_access)
+        self.access_list.Show(show_access)
+        self.audit_list.GetParent().Layout()
         if not allowed or not online:
             self.audit_list.set_rows([])
+            self.access_list.set_rows([])
             self.audit_note.SetLabel(_("Evidenciju vidi samo administrator firme.") if not allowed else
                                      _("Evidencija aktivnosti je na serveru – vidi se kada je računar povezan."))
             return
@@ -427,6 +446,9 @@ class SettingsView(wx.Panel):
             self._load_audit_users()
         sel = self.audit_user.GetSelection()
         f = AuditFilter(since=since, until=until, user_id=self.audit_user_ids[sel] if sel > 0 else None)
+        if show_access:
+            self._load_access(f)
+            return
         entries = run_action(self, lambda: self.state.audit.entries(ctx, tid, f))
         if entries is None:
             return
@@ -437,6 +459,18 @@ class SettingsView(wx.Panel):
         self.audit_note.SetLabel(
             (_(f"Prikazano je prvih {f.limit} zapisa – suzite period ili izaberite korisnika. ") if more else
              _(f"Zapisa: {len(entries)}. ")) + _("Dvoklik na red sa brojem reklamacije otvara reklamaciju."))
+
+    def _load_access(self, f: AuditFilter) -> None:
+        """Prijave i pokušaji prijave sa IP adresom (ADR-053)."""
+        ctx = self.state.user
+        assert ctx.tenant_id is not None
+        tid = ctx.tenant_id
+        rows: list[AccessEntry] | None = run_action(self, lambda: self.state.audit.access_log(ctx, tid, f))
+        if rows is None:
+            return
+        self.access_list.set_rows([(e, access_row(e)) for e in rows])
+        self.audit_note.SetLabel(_(f"Zapisa: {len(rows)}. Beleži se od izmene 17 i čuva 90 dana. „Internet“ znači da je "
+                                   "pokušaj stigao spolja."))
 
     # ---------------------------------------------------------------- program: nadogradnja i reset (ADR-027)
     def _program(self) -> wx.Panel:

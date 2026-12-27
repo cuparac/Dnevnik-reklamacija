@@ -18,6 +18,7 @@ from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import (
     ROLE_ACTIONS, ROLE_LABELS, Action, Role,
 )
+from reklamacije.core.services.audit import AccessEntry
 from reklamacije.infrastructure.diagnostics import fmt_time_left  # noqa: F401 – ponovni izvoz za ekrane
 
 
@@ -472,6 +473,43 @@ def audit_detail(action: str, details: dict[str, object]) -> str:
     if action == "izvestaj.izvezen":
         return " ".join(str(details[k]) for k in ("vrsta", "format") if details.get(k))
     return ""
+
+
+ACCESS_EVENTS = {"prijava": "Uspešna prijava", "prijava_odbijena": "Odbijena prijava",
+                 "uredjaj_povezan": "Povezan nov uređaj", "kod_odbijen": "Odbijen nov uređaj"}
+ACCESS_REASONS = {
+    "lozinka": "pogrešna lozinka", "nepoznat": "nepoznato korisničko ime", "zakljucan": "nalog je privremeno zaključan",
+    "deaktiviran": "nalog je deaktiviran", "uredjaj": "uređaj nije odobren", "vrsta_uredjaja": "uređaj je odobren za drugi način rada",
+    "druga_firma": "korisnik nije iz ove firme", "kod": "neispravan ili istekao kod",
+    "kod_vrsta": "kod je za drugu vrstu uređaja",
+}
+
+
+def access_ip(ip: str) -> str:
+    """IP adresa sa objašnjenjem odakle je."""
+    import ipaddress
+
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return "—"
+    return f"{ip} ({'sam server' if a.is_loopback else 'lokalna mreža' if a.is_private else 'internet'})"
+
+
+def access_row(e: AccessEntry) -> list[str]:
+    """Red pregleda prijava: vreme, korisnik, šta se desilo, IP adresa, uređaj (ADR-053)."""
+    from reklamacije.core.devices import DeviceKind, kind_of
+
+    what: str = ACCESS_EVENTS.get(e.event, e.event)
+    if e.reason:
+        what += f" – {ACCESS_REASONS.get(e.reason, e.reason)}"
+    if e.count > 1:
+        what += f" ({e.count} puta, od {e.first_at.astimezone():%H:%M})"
+    kinds = {DeviceKind.RACUNAR: "računar", DeviceKind.VEB: "veb", DeviceKind.APLIKACIJA: "mobilna aplikacija"}
+    device = f"{e.device_name} ({kinds[kind_of(e.device_kind)]})" if e.device_kind else (
+        f"{e.device_name} (nije odobren)" if e.device_name else "nepoznat")
+    who = e.user_name or (f"nepoznato ime „{e.name_hint}“" if e.name_hint else "—")
+    return [fmt_timestamp(e.last_at), who, what, access_ip(e.ip), device]
 
 
 def audit_period(d_from: date, d_to: date) -> tuple[datetime, datetime]:

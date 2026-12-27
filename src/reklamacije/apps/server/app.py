@@ -27,6 +27,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from reklamacije.apps.server.client_ip import client_ip
 from reklamacije.core.devices import DeviceKind, display_name
 from reklamacije.core.errors import (
     AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
@@ -379,7 +380,8 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     @app.post(f"{API}/prijava")
     def prijava(z: PrijavaZahtev, request: Request) -> PrijavaOdgovor:
         # vlasnik platforme samo sa samog servera ili odobrenih adresa (bezbednosni pregled Faze 7)
-        r = access.login(z.korisnicko_ime, z.lozinka, z.token_uredjaja, owner_allowed=_owner_may(request))
+        r = access.login(z.korisnicko_ime, z.lozinka, z.token_uredjaja, owner_allowed=_owner_may(request),
+                         ip=client_ip(request))
         return PrijavaOdgovor(token=r.token, istice=r.expires_at, korisnik_id=r.user_id, firma_id=r.tenant_id)
 
     @app.post(f"{API}/odjava")
@@ -397,14 +399,14 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
     # ---- uređaji
     @app.post(f"{API}/pozivi/prihvati")
-    def prihvati_poziv(z: PozivZahtev) -> RegistracijaOdgovor:
-        r = access.accept_invite(z.kod, z.korisnicko_ime, z.ime, z.lozinka, z.uredjaj.info())
+    def prihvati_poziv(z: PozivZahtev, request: Request) -> RegistracijaOdgovor:
+        r = access.accept_invite(z.kod, z.korisnicko_ime, z.ime, z.lozinka, z.uredjaj.info(), ip=client_ip(request))
         return RegistracijaOdgovor(uredjaj_id=r.device_id, token_uredjaja=r.device_token, firma_id=r.tenant_id,
                                    korisnik_id=r.user_id)
 
     @app.post(f"{API}/uredjaji/registracija")
-    def registruj_uredjaj(z: RegistracijaZahtev) -> RegistracijaOdgovor:
-        r = access.register_device(z.kod, z.uredjaj.info())
+    def registruj_uredjaj(z: RegistracijaZahtev, request: Request) -> RegistracijaOdgovor:
+        r = access.register_device(z.kod, z.uredjaj.info(), ip=client_ip(request))
         return RegistracijaOdgovor(uredjaj_id=r.device_id, token_uredjaja=r.device_token, firma_id=r.tenant_id,
                                    naziv=r.name)
 
@@ -512,6 +514,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         system.attachments.verify_or_register_key()
         data.attachments = system.attachments  # prilozi uvek preko sistemske veze
         services = {name: cls(data, clock) for name, cls in SERVICES.items()}
+        services["audit"].chain_store = system
 
         @app.post(f"{API}/servis/{{servis}}/{{metoda}}")
         def poziv_servisa(servis: str, metoda: str, z: PozivServisa,

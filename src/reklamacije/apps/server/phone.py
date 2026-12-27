@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from reklamacije.apps.server import web_reports
+from reklamacije.apps.server.client_ip import client_ip
 from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod
@@ -443,19 +444,22 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         return {"odobren": access.device_active(device)}
 
     @api.post("/registracija")
-    def registracija(z: Registracija, response: Response) -> dict[str, Any]:
+    def registracija(z: Registracija, request: Request, response: Response) -> dict[str, Any]:
         r = access.register_device(z.kod, DeviceInfo(z.naziv, z.sistem.strip() or "Telefon"),
-                                   DeviceKind.VEB if z.kolacic else DeviceKind.APLIKACIJA)
+                                   DeviceKind.VEB if z.kolacic else DeviceKind.APLIKACIJA, ip=client_ip(request))
         if z.kolacic:
             cookie(response, DEVICE_COOKIE, r.device_token, DEVICE_COOKIE_AGE)
             return {"ok": True, "naziv": r.name}
         return {"ok": True, "naziv": r.name, "token_uredjaja": r.device_token}
 
     @api.post("/prijava")
-    def prijava(z: Prijava, response: Response, device: Annotated[str, Depends(device_token)]) -> dict[str, Any]:
+    def prijava(z: Prijava, request: Request, response: Response,
+                device: Annotated[str, Depends(device_token)]) -> dict[str, Any]:
         if not access.device_active(device):  # pre lozinke: spolja se nalozi ne mogu ni pogađati ni zaključati
+            access.note(client_ip(request), "prijava_odbijena", "uredjaj", username=z.korisnicko_ime, device_token=device)
             raise DeviceRevoked(NOT_APPROVED)
-        r = access.login(z.korisnicko_ime, z.lozinka, device, owner_allowed=False, phone=True)
+        r = access.login(z.korisnicko_ime, z.lozinka, device, owner_allowed=False, phone=True,
+                         ip=client_ip(request))
         if z.kolacic:
             cookie(response, SESSION_COOKIE, r.token, int(SESSION_TTL.total_seconds()))
             cookie(response, DEVICE_COOKIE, device, DEVICE_COOKIE_AGE)

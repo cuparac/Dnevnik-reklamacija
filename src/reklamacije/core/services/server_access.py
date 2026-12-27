@@ -16,30 +16,34 @@ Pravila:
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import delete, exists, select, update
 
 from reklamacije.core.devices import DeviceKind, unique_name
 from reklamacije.core.errors import (
-    AuthenticationError, ConflictError, DeviceRevoked, NotFound, PermissionDenied, SessionExpired, ValidationError,
+    AuthenticationError, ConflictError, DeviceRevoked, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
 )
 from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.core.services import audit
-from reklamacije.core.services.auth import AuthService
+from reklamacije.core.services.auth import AuthService, because
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
 from reklamacije.core.wire import ADDED
 from reklamacije.infrastructure.database.models import Tenant, TenantUser, User
 from reklamacije.infrastructure.security.passwords import hash_password
-from reklamacije.infrastructure.server_db.models import ApiSession, OneTimeCode, ServerDevice
+from reklamacije.infrastructure.server_db.models import AccessLog, ApiSession, OneTimeCode, ServerDevice
 
+log = logging.getLogger("reklamacije.server")
 CODE_KINDS = {DeviceKind.RACUNAR: "device", DeviceKind.VEB: "tel_veb", DeviceKind.APLIKACIJA: "tel_app"}
 CODE_FOR = {"device": "program na računaru", "tel_veb": "veb (pregledač)", "tel_app": "mobilnu aplikaciju"}
 SESSION_TTL = timedelta(hours=12)
+ACCESS_KEEP = timedelta(days=90)  # koliko se čuvaju prijave i pokušaji sa IP adresom (ADR-053)
+ACCESS_GROUP = timedelta(hours=1)
 WRONG_PLACE = "Uređaj je odobren za drugi način rada (program na računaru ili veb)."
 REVOKED = "Ovaj računar nije registrovan na serveru ili mu je pristup opozvan."
 DEVICE_CODE_TTL = timedelta(hours=24)
@@ -98,7 +102,43 @@ class LoginResult:
     tenant_id: uuid.UUID | None
 
 
+def name_hint(typed: str) -> str:
+    """Nepoznato ime se ne čuva celo: ljudi greškom u to polje ukucaju lozinku."""
+    typed = "".join(ch for ch in typed.strip() if ch.isprintable())
+    return f"{typed[:2]}…" if typed else ""
+
+
 class ServerAccessService(ServiceBase):
+    # ------------------------------------------------------------------ pregled prijava (ADR-053)
+    def note(self, ip: str, event: str, reason: str = "", *, username: str = "", device_token: str | None = None,
+             device_id: uuid.UUID | None = None, device_name: str = "") -> None:
+        """Beleži prijavu ili pokušaj. Greška u beleženju ne sme da spreči prijavu – ide u dnevnik servera."""
+        now = self.clock()
+        try:
+            with self.store.session() as s, s.begin():
+                d = s.get(ServerDevice, device_id) if device_id else s.scalar(
+                    select(ServerDevice).where(ServerDevice.secret_hash == _hash(device_token))) if device_token else None
+                tid = d.tenant_id if d else None
+                uid = None
+                if tid is not None and username.strip():
+                    uid = s.scalar(select(User.id).join(TenantUser, TenantUser.user_id == User.id).where(
+                        User.username == username.strip().lower(), TenantUser.tenant_id == tid))
+                row = AccessLog(tenant_id=tid, event=event, reason=reason, ip=ip[:45], user_id=uid,
+                                name_hint="" if uid else name_hint(username), device_id=d.id if d else None,
+                                device_name=(d.name if d else device_name.strip())[:200], device_kind=d.kind if d else "",
+                                first_at=now, last_at=now, count=1)
+                same = [getattr(AccessLog, c).is_not_distinct_from(getattr(row, c)) for c in (
+                    "tenant_id", "event", "reason", "ip", "user_id", "name_hint", "device_id", "device_name")]
+                old = s.scalar(select(AccessLog).where(*same, AccessLog.first_at > now - ACCESS_GROUP)
+                               .order_by(AccessLog.first_at.desc()).limit(1).with_for_update())
+                if old is not None:
+                    old.last_at, old.count = now, old.count + 1
+                else:
+                    s.add(row)
+                    s.execute(delete(AccessLog).where(AccessLog.last_at < now - ACCESS_KEEP))
+        except Exception as exc:  # noqa: BLE001
+            log.error("Prijava nije zabeležena u pregledu: %s", type(exc).__name__)
+
     # ------------------------------------------------------------------ jednokratni kodovi
     def _issue(self, s, *, tenant_id: uuid.UUID, kind: str, created_by: uuid.UUID,  # noqa: ANN001
                ttl: timedelta, role: Role | None = None) -> str:
@@ -114,10 +154,10 @@ class ServerAccessService(ServiceBase):
         wrong = row is not None and row.kind != kind
         if row is None or row.used_at is not None or expires is None or expires <= self.clock() or (
                 wrong and not (row.kind in CODE_FOR and kind in CODE_FOR)):
-            raise AuthenticationError("Kod nije ispravan, već je iskorišćen ili je istekao.")
+            raise because(AuthenticationError("Kod nije ispravan, već je iskorišćen ili je istekao."), "kod")
         if wrong:  # kod se ne troši – važi i dalje za uređaj za koji je izdat
-            raise AuthenticationError(f"Ovaj kod je za {CODE_FOR[row.kind]}, a ovde treba kod za {CODE_FOR[kind]}. "
-                                      "Zatražite odgovarajući kod od administratora.")
+            raise because(AuthenticationError(f"Ovaj kod je za {CODE_FOR[row.kind]}, a ovde treba kod za {CODE_FOR[kind]}. "
+                                              "Zatražite odgovarajući kod od administratora."), "kod_vrsta")
         tenant = s.get(Tenant, row.tenant_id) if row.tenant_id is not None else None
         if tenant is None or tenant.status != "active":
             raise PermissionDenied("Firma nije aktivna.")
@@ -149,8 +189,18 @@ class ServerAccessService(ServiceBase):
         return code
 
     def accept_invite(self, code: str, username: str, display_name: str, password: str,
-                      device: DeviceInfo) -> Registration:
+                      device: DeviceInfo, ip: str = "") -> Registration:
         """Sa računara firme: pravi administratora firme i registruje taj računar."""
+        try:
+            r = self._accept_invite(code, username, display_name, password, device)
+        except DomainError as exc:
+            self.note(ip, "kod_odbijen", getattr(exc, "reason", ""), device_name=device.name)
+            raise
+        self.note(ip, "uredjaj_povezan", device_id=r.device_id)
+        return r
+
+    def _accept_invite(self, code: str, username: str, display_name: str, password: str,
+                       device: DeviceInfo) -> Registration:
         info = device.validated()
         self.check_password(password)
         uname = _validate_username(username)
@@ -180,7 +230,17 @@ class ServerAccessService(ServiceBase):
                          object_type="tenant", object_id=tid, details={"vrsta": kind.value})
         return code
 
-    def register_device(self, code: str, device: DeviceInfo, kind: DeviceKind = DeviceKind.RACUNAR) -> Registration:
+    def register_device(self, code: str, device: DeviceInfo, kind: DeviceKind = DeviceKind.RACUNAR,
+                        ip: str = "") -> Registration:
+        try:
+            r = self._register_device(code, device, kind)
+        except DomainError as exc:
+            self.note(ip, "kod_odbijen", getattr(exc, "reason", ""), device_name=device.name)
+            raise
+        self.note(ip, "uredjaj_povezan", device_id=r.device_id)
+        return r
+
+    def _register_device(self, code: str, device: DeviceInfo, kind: DeviceKind) -> Registration:
         info = device.validated()
         with self.store.session() as s, s.begin():
             row, tid = self._use(s, code, CODE_KINDS[kind])
@@ -219,7 +279,17 @@ class ServerAccessService(ServiceBase):
 
     # ------------------------------------------------------------------ prijava i sesije
     def login(self, username: str, password: str, device_token: str | None,
-              owner_allowed: bool = True, phone: bool = False) -> LoginResult:
+              owner_allowed: bool = True, phone: bool = False, ip: str = "") -> LoginResult:
+        try:
+            r = self._login(username, password, device_token, owner_allowed, phone)
+        except DomainError as exc:
+            self.note(ip, "prijava_odbijena", getattr(exc, "reason", ""), username=username, device_token=device_token)
+            raise
+        self.note(ip, "prijava", username=username, device_token=device_token)
+        return r
+
+    def _login(self, username: str, password: str, device_token: str | None, owner_allowed: bool,
+               phone: bool) -> LoginResult:
         """``owner_allowed`` – vlasnik platforme sme da se prijavi (server ga dozvoljava samo sa samog
         servera). Inače se njegova prijava odbija kao pogrešna lozinka, BEZ provere lozinke i brojača
         neuspeha – spolja se nalog vlasnika ne može ni pogađati ni zaključati."""
@@ -236,7 +306,7 @@ class ServerAccessService(ServiceBase):
                 from reklamacije.infrastructure.security.passwords import verify_password
 
                 verify_password(password, _dummy_hash())  # isto trajanje kao prava provera
-                raise AuthenticationError("Pogrešno korisničko ime ili lozinka.")
+                raise because(AuthenticationError("Pogrešno korisničko ime ili lozinka."), "nepoznat")
         user_id = auth.login(username, password)  # brojač neuspeha, zaključavanje naloga, evidencija
         now = self.clock()
         with self.store.session() as s, s.begin():
@@ -246,18 +316,18 @@ class ServerAccessService(ServiceBase):
             if device_token:
                 device = s.scalar(select(ServerDevice).where(ServerDevice.secret_hash == _hash(device_token)))
                 if device is None or device.status != "active":
-                    raise DeviceRevoked(REVOKED)
+                    raise because(DeviceRevoked(REVOKED), "uredjaj")
                 if DeviceKind(device.kind).is_web != phone:
-                    raise AuthenticationError(WRONG_PLACE)
+                    raise because(AuthenticationError(WRONG_PLACE), "vrsta_uredjaja")
             if device is None and not u.is_platform_owner:
-                raise AuthenticationError("Prijava je moguća samo sa računara registrovanog na serveru.")
+                raise because(AuthenticationError("Prijava je moguća samo sa računara registrovanog na serveru."), "uredjaj")
             tenant_id = device.tenant_id if device else None
             if tenant_id is not None:
                 member = s.scalar(select(exists().where(TenantUser.tenant_id == tenant_id,
                                                         TenantUser.user_id == user_id,
                                                         TenantUser.is_active.is_(True))))
                 if not member:
-                    raise PermissionDenied("Nemate nalog u firmi kojoj pripada ovaj računar.")
+                    raise because(PermissionDenied("Nemate nalog u firmi kojoj pripada ovaj računar."), "druga_firma")
                 tenant = s.get(Tenant, tenant_id)
                 if tenant is None or tenant.status != "active":
                     raise PermissionDenied("Firma nije aktivna.")

@@ -76,7 +76,7 @@ U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas d
 | B7 | Da li je ispravno da dokumenta za firme (B2B) ne pominju Zakon o zaštiti potrošača, već samo ugovorene rokove? | Ne pominju ga |
 | B10 | Reklamacija primljena bez interneta odmah dobija broj. Ako se izuzetno pokaže da je broj zauzet, dobija nov. Da li je dovoljno da kupac dobije novu potvrdu? (novo pitanje) | Nova potvrda; stari broj ostaje u napomeni |
 | L6 | Treba li upozoriti zaposlene da u opis ne unose zdravstvene i druge osetljive podatke? | Nema upozorenja |
-| L7 | Program beleži šta je koji zaposleni uradio. Moraju li zaposleni da budu obavešteni i koliko dugo se to čuva? | Čuva se trajno |
+| L7 | Program beleži šta je koji zaposleni uradio. Moraju li zaposleni da budu obavešteni i koliko dugo se to čuva? | Čuva se trajno. Prijave i pokušaji prijave sa IP adresom čuvaju se 90 dana, vidi ih samo administrator |
 | L8 | Administrator može da izveze sve podatke firme u fajl koji nije šifrovan. Da li je dovoljno upozorenje? | Bez šifrovanja |
 | L9 | Šta firma mora da uradi ako server drži u oblaku, posebno van Srbije? | Server postavlja firma |
 | L10 | Da li firmi treba procena uticaja ili evidencija radnji obrade? Šta proizvođač treba da joj dostavi? | Postoji tehnički opis obrade |

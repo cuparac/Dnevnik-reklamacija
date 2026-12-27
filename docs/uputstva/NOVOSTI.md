@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 17 – 27.12.2026.
+
+- **Ko se i odakle prijavljuje:** Podešavanja → Bezbednost → Evidencija aktivnosti, izbor **Prijave i pokušaji**. Vide se
+  uspešne prijave, pogrešne lozinke i imena, pogrešni kodovi i novi uređaji, sa **IP adresom** i nazivom uređaja. Vidi samo
+  administrator. Beleži se od ove izmene i čuva 90 dana.
+- **Proveri evidenciju aktivnosti** (Podešavanja → Bezbednost) sada radi i kada je program povezan sa serverom. Ranije je
+  javljao da je server starija verzija, iako nije. Potrebno je nadograditi i server i računar administratora.
+
 ## Izmena 16 – 27.12.2026.
 
 - **U pregledaču sada može skoro sve kao u programu**, na računaru i telefonu, po pravima vašeg naloga:

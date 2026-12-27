@@ -9,13 +9,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from reklamacije.core.errors import PermissionDenied
+from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services.base import ServiceBase
-from reklamacije.infrastructure.database.models import AuditLog, Complaint, ComplaintStatusHistory, User
+from reklamacije.infrastructure.database.models import AuditLog, Complaint, ComplaintStatusHistory, Tenant, User
 
 GENESIS = "0" * 64
 AUDIT_LOCK = 7245_0001  # ključ savetodavnog zaključavanja lanca na serveru
@@ -63,6 +63,22 @@ class AuditEntry:
     details: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class AccessEntry:
+    """Prijava ili pokušaj za prikaz (ADR-053); ``count`` – koliko puta između ``first_at`` i ``last_at``."""
+
+    first_at: datetime
+    last_at: datetime
+    count: int
+    event: str
+    reason: str = ""
+    ip: str = ""
+    user_name: str = ""
+    name_hint: str = ""
+    device_name: str = ""
+    device_kind: str = ""
+
+
 def complaint_of(log: AuditLog) -> uuid.UUID | None:
     """Reklamacija na koju se zapis odnosi: sama reklamacija ili „reklamacija“ u detaljima (prilog, artikal)."""
     raw = log.object_id if log.object_type == "complaint" else (log.details or {}).get("reklamacija")
@@ -104,10 +120,18 @@ def record(s: Session, at: datetime, *, user_id: uuid.UUID | None, tenant_id: uu
 
 
 class AuditService(ServiceBase):
+    chain_store: Any = None  # server: sistemska veza – lanac je zajednički, a RLS firmi krije tuđe zapise
+
+    def verify(self, ctx: AuthContext) -> list[str]:
+        """Provera lanca iz programa, i preko servera (izmena 17); vraća samo redne brojeve spornih zapisa."""
+        if not ctx.can(Action.MANAGE_USERS):
+            raise PermissionDenied("Evidenciju aktivnosti može da proveri samo administrator firme.")
+        return self.verify_chain()
+
     def verify_chain(self) -> list[str]:
         """Prazna lista = lanac je neprekinut i nijedan zapis nije izmenjen."""
         problems, prev = [], GENESIS
-        with self.store.session() as s:
+        with (self.chain_store or self.store).session() as s:
             for e in s.scalars(select(AuditLog).order_by(AuditLog.seq)):
                 if e.prev_hash != prev:
                     problems.append(f"zapis {e.seq}: prekinut lanac")
@@ -117,6 +141,33 @@ class AuditService(ServiceBase):
                     problems.append(f"zapis {e.seq}: sadržaj je izmenjen")
                 prev = e.hash
         return problems
+
+    def access_log(self, ctx: AuthContext, tenant_id: uuid.UUID, f: AuditFilter) -> list[AccessEntry]:
+        """Prijave i pokušaji sa IP adresom (ADR-053) – najnovije prvo. Pokušaji bez odobrenog uređaja ne pripadaju
+        nijednoj firmi: vide se samo ako je na serveru jedna firma, da se tuđe adrese ne otkrivaju."""
+        ctx.require_tenant(tenant_id)
+        if not ctx.can(Action.MANAGE_USERS):
+            raise PermissionDenied("Prijave može da pregleda samo administrator firme.")
+        if self.chain_store is None:
+            raise ValidationError("Pregled prijava postoji samo kada program radi sa serverom.")
+        from reklamacije.infrastructure.server_db.models import AccessLog as L
+
+        with self.chain_store.session() as s:
+            alone = s.scalar(select(func.count()).select_from(Tenant)) == 1
+            q = select(L).where(or_(L.tenant_id == tenant_id, L.tenant_id.is_(None)) if alone else L.tenant_id == tenant_id)
+            if f.since is not None:
+                q = q.where(L.last_at >= f.since)
+            if f.until is not None:
+                q = q.where(L.first_at < f.until)
+            if f.user_id is not None:
+                q = q.where(L.user_id == f.user_id)
+            rows = list(s.scalars(q.order_by(L.last_at.desc()).limit(max(1, min(f.limit, MAX_ENTRIES)))))
+            ids = {r.user_id for r in rows if r.user_id is not None}
+            names = {u.id: u.display_name or u.username
+                     for u in s.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
+            return [AccessEntry(first_at=r.first_at, last_at=r.last_at, count=r.count, event=r.event, reason=r.reason, ip=r.ip,
+                                user_name=names.get(r.user_id, "") if r.user_id else "", name_hint=r.name_hint,
+                                device_name=r.device_name, device_kind=r.device_kind) for r in rows]
 
     def list_for_tenant(self, ctx: AuthContext, tenant_id: uuid.UUID, limit: int = 200) -> list[AuditLog]:
         ctx.require_tenant(tenant_id)

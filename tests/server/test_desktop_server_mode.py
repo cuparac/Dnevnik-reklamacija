@@ -16,11 +16,12 @@ from datetime import date, datetime
 import pytest
 import uvicorn
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
 from reklamacije.apps.server.app import create_app
 from reklamacije.core.complaints.enums import ConsumerRequest
 from reklamacije.core.complaints.status import Status as Status_
-from reklamacije.core.errors import PermissionDenied, ValidationError
+from reklamacije.core.errors import DomainError, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import AuthContext, Role, Scope
 from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SearchFilter
 from reklamacije.core.services.org import EntityData, StoreData
@@ -465,6 +466,76 @@ def test_activities_reach_second_computer_and_offline_copy(live, tmp_path):
     b.mode.sync()
     live.stop()
     assert b.org.get_business_entity(b.ctx, entity).activities == "gume" and b.mode.status is Status.OFFLINE
+
+
+def test_audit_is_verified_through_server(live, server_db, tmp_path):
+    """Izmena 17: „Proveri evidenciju aktivnosti“ i preko servera; lanac je zajednički, pa ga proverava sistemska veza."""
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Primer d.o.o.", city="Beograd"))
+    assert a.audit.verify(a.ctx) == []
+    reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
+    a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    with pytest.raises(PermissionDenied):
+        b.audit.verify(b.ctx)
+    with server_db.system.session() as s, s.begin():  # izmena van programa, zaobilaženjem zaštite baze
+        assert s.scalar(text("SELECT count(*) FROM audit_logs WHERE tenant_id IS NULL"))  # tuđi zapisi postoje, a nisu greška
+        s.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+        s.execute(text("UPDATE audit_logs SET action = 'x' WHERE object_id = :o"), {"o": str(entity)})
+        s.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
+    problems = a.audit.verify(a.ctx)
+    assert problems and all(p.endswith("sadržaj je izmenjen") for p in problems)
+    live.stop()
+    for _ in range(2):  # prekid tokom radnje, pa rad bez veze
+        with pytest.raises(ValidationError, match="samo uz vezu"):
+            a.audit.verify(a.ctx)
+
+
+def test_sign_ins_and_attempts_with_address(live, server_db, tmp_path):
+    """ADR-053: administrator vidi prijave i pokušaje sa IP adresom; ukucano nepoznato ime se ne čuva celo."""
+    from reklamacije.apps.desktop.presenters import access_row
+    from reklamacije.core.services.audit import AuditFilter
+
+    a = first_admin(live, tmp_path)
+    tid = a.ctx.tenant_id
+    conn = ServerConnection(HttpTransport(live.url))
+    for user, password in (("admin", "pogresna-1"), ("admin", "pogresna-2"), ("tajna-lozinka", "x"), ("vlasnik", PASSWORD)):
+        with pytest.raises(DomainError):
+            conn.login(user, password, a.device_token)
+    with pytest.raises(DomainError):
+        conn.login("admin", PASSWORD, "nepoznat-uredjaj")
+    with pytest.raises(DomainError):
+        conn.register_device("AAAA-BBBB-CCCC", "Tuđi laptop")
+    reg = conn.register_device(a.conn.create_device_code(), "Kasa")
+    a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    b = computer(live.url, tmp_path, reg.device_token, "prodavac")
+    with pytest.raises(PermissionDenied):
+        b.audit.access_log(b.ctx, tid, AuditFilter())
+
+    log = a.audit.access_log(a.ctx, tid, AuditFilter())
+    assert {e.ip for e in log} == {"127.0.0.1"}
+    got = {(e.event, e.reason, e.user_name, e.name_hint, e.device_name): e.count for e in log}
+    assert got[("prijava_odbijena", "lozinka", "Admin", "", "Kancelarija")] == 2  # isto u roku od sat – jedan red
+    assert got[("prijava_odbijena", "nepoznat", "", "ta…", "Kancelarija")] == 1
+    assert got[("prijava_odbijena", "uredjaj", "", "ad…", "")] == 1
+    assert got[("kod_odbijen", "kod", "", "", "Tuđi laptop")] == 1
+    assert got[("uredjaj_povezan", "", "", "", "Kasa")] == 1 and got[("prijava", "", "Prodavac", "", "Kasa")] == 1
+    rows = [access_row(e) for e in log]
+    wrong = next(r for r in rows if "pogrešna lozinka" in r[2])
+    assert wrong[1] == "Admin" and wrong[2].startswith("Odbijena prijava – pogrešna lozinka (2 puta, od ")
+    assert wrong[3:] == ["127.0.0.1 (sam server)", "Kancelarija (računar)"]
+    assert ["Tuđi laptop (nije odobren)"] == [r[4] for r in rows if "Odbijen nov uređaj" in r[2]]
+
+    with server_db.data.session() as s, pytest.raises(DBAPIError):  # uloga aplikacije ne čita tabelu direktno
+        s.execute(text("SELECT 1 FROM access_log"))
+    with server_db.system.session() as s, s.begin():
+        s.execute(text("UPDATE access_log SET first_at = first_at - interval '91 days', last_at = last_at - interval '91 days'"))
+    PlatformService(server_db.system).create_tenant(AuthContext(uuid.uuid4(), is_platform_owner=True), "Firma B")
+    with pytest.raises(DomainError):
+        conn.register_device("AAAA-BBBB-CCCC", "Laptop")  # novi red briše starije od 90 dana
+    with server_db.system.session() as s:
+        assert s.scalar(text("SELECT count(*) FROM access_log")) == 1
+    assert a.audit.access_log(a.ctx, tid, AuditFilter()) == []  # dve firme: pokušaj bez uređaja nije ničiji
 
 
 def test_catalog_per_firm_in_local_copy(live, tmp_path):

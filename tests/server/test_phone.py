@@ -547,3 +547,27 @@ def test_reports_follow_rights_and_are_logged(env):
     assert [r[0] for r in ana.post(f"{T}/izvestaji", json=base).json()["redovi"]] == ["Prodavnica Centar"]
     assert ana.post(f"{T}/izvestaji", json=one).status_code == 403 and ana.get(f"{T}/izvestaji/pdf", params=one).status_code == 403
     assert not guest.get(f"{T}/ja").json()["izvestaji"] and guest.post(f"{T}/izvestaji", json=base).status_code == 403
+
+
+def test_address_behind_caddy(env, monkeypatch):
+    """ADR-053: prava adresa iz X-Forwarded-For važi samo kada zahtev stiže od Caddy-ja."""
+    from reklamacije.apps.server import client_ip as module
+    from reklamacije.core.services.audit import AuditFilter, AuditService
+
+    service = AuditService(env.db.data, env.clock)
+    service.chain_store = env.db.system
+
+    def last_ip(forwarded: str) -> str:
+        env.clock.now += timedelta(minutes=1)
+        p = env.phone()
+        p.post(f"{T}/prijava", json={"korisnicko_ime": forwarded, "lozinka": "x"}, headers={"X-Forwarded-For": forwarded})
+        with request_context(env.ctx.tenant_id, env.ctx.user_id):
+            row = service.access_log(env.ctx, env.ctx.tenant_id, AuditFilter())[0]
+        assert (row.event, row.reason) == ("prijava_odbijena", "uredjaj")
+        return row.ip
+
+    assert last_ip("198.51.100.1") == "203.0.113.7"  # nije od Caddy-ja: zaglavlje se ne uzima
+    monkeypatch.setattr(module, "_proxy_addresses", lambda: frozenset({"203.0.113.7"}))
+    assert last_ip("10.0.0.1, 198.51.100.2") == "198.51.100.2"  # poslednju dopisuje Caddy, prvu šalje posetilac
+    assert last_ip("::ffff:198.51.100.3") == "198.51.100.3"
+    assert last_ip("nije adresa") == "203.0.113.7"

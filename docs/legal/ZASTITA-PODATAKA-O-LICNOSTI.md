@@ -39,6 +39,7 @@
 | **Kontakt osobe partnera** (B2B) | ime kontakt osobe, telefon, e-mail (za preduzetnike i naziv, adresa, PIB, matični broj) | poslovni partner, snimak u reklamaciji | ne |
 | **Zaposleni firme** (korisnici programa) | ime za prikaz, korisničko ime, heš lozinke (scrypt; lozinka se ne čuva), uloga i ovlašćenja, vreme poslednje prijave, broj neuspelih prijava | korisnici | da |
 | | **evidencija radnji** – ko je, kada, šta uradio (unos, izmena, status, prilog, izvoz, prijava/odjava, administracija) | evidencija (nepromenljiva) | da (automatski) |
+| | **prijave i pokušaji prijave** – vreme, IP adresa, korisnik, uređaj, razlog odbijanja; od nepoznatog imena samo prva dva slova | server | da (automatski); briše se posle 90 dana |
 | **Odgovorna lica** pravnih lica i prodavnica | ime, telefon, e-mail | podaci firme | ne |
 | **Računari** (rad sa serverom) | naziv računara (upisuje korisnik), operativni sistem, verzija programa, vreme poslednje veze | server | da |
 | **Primaoci mejla** iz programa (zaposleni firme) | mejl adresa – samo za slanje; **ne čuva se** (evidencija beleži samo da je mejl poslat i vrstu poruke) | – | – |

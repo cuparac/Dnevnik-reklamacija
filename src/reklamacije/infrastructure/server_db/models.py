@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, Uuid
+from sqlalchemy import DateTime, Index, Integer, String, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from reklamacije.infrastructure.database.models import new_id, utcnow
@@ -72,3 +72,24 @@ class ApiSession(ServerBase):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     seller_name: Mapped[str | None] = mapped_column(String(200))  # izabrani prodavac (ADR-038)
     __table_args__ = (Index("ix_api_sessions_user", "user_id"), Index("ix_api_sessions_device", "device_id"))
+
+
+class AccessLog(ServerBase):
+    """Prijave i pokušaji sa IP adresom (ADR-053): ista pojava u roku od sat vremena je jedan red sa brojem ponavljanja.
+    Čuva se 90 dana; zato nije u neizmenjivoj evidenciji."""
+
+    __tablename__ = "access_log"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    event: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(String(20), default="")
+    ip: Mapped[str] = mapped_column(String(45), default="")
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    name_hint: Mapped[str] = mapped_column(String(80), default="")
+    device_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    device_name: Mapped[str] = mapped_column(String(200), default="")
+    device_kind: Mapped[str] = mapped_column(String(12), default="")
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    count: Mapped[int] = mapped_column(Integer, default=1)
+    __table_args__ = (Index("ix_access_log_last", "last_at"),)

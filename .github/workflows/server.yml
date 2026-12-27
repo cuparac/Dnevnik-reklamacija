@@ -79,6 +79,11 @@ jobs:
           test "$(tel /telefon/)" = 200
           sudo docker compose logs telefon
           if sudo docker compose logs telefon | grep -Eiq 'info|warn|remote_ip'; then echo "suvišni zapisi"; exit 1; fi
+          # ADR-053: u pregledu prijava je adresa posetioca, a ne Caddy-ja
+          curl -ksS -o /dev/null -X POST -H 'X-Dnevnik-Telefon: 1' -H 'Content-Type: application/json' -d '{"korisnicko_ime":"proba","lozinka":"x"}' https://localhost/api/v1/telefon/prijava
+          ip=$(sudo docker compose exec -T baza psql -U dnevnik_vlasnik -d dnevnik -Atc "SELECT ip FROM access_log ORDER BY last_at DESC LIMIT 1")
+          caddy=$(sudo docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dnevnik-telefon-1)
+          echo "pokušaj: $ip, Caddy: $caddy"; test -n "$ip" && test "$ip" != "$caddy"
           sudo ./telefon.sh stanje
           sudo ./telefon.sh iskljuci
           if curl -ksS --max-time 5 https://localhost/telefon/; then echo "nije isključeno"; exit 1; fi
