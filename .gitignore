@@ -12,3 +12,9 @@ dist/
 
 # podaci klijenata (primeri dokumenata, šifarnici) – nikad u repozitorijum
 Gumapromet doc/
+
+# alati za Android (Flutter, SDK, Java, emulator – oko 22 GB) i ključ za potpis aplikacije
+alati-android/
+key.properties
+*.jks
+*.keystore

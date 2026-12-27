@@ -24,7 +24,7 @@ docs/{architecture,database,legal,installation}
 ```
 Razlog: `src/` raspored sprečava slučajno korišćenje neinstaliranog koda u testovima, a jedan
 spec umesto pet foldera `installers/<platforma>` izbegava dupliranje. Folder `apps/mobile`
-nije napravljen – Flutter aplikacija biće zaseban repozitorijum/projekat.
+nije napravljen – Flutter aplikacija biće zaseban repozitorijum/projekat. (Izmenjeno u ADR-054: kod je u folderu `android/`.)
 
 ## ADR-003 Lokacija podataka – P (rešava kontradikciju u specifikaciji)
 Glavna specifikacija (pogl. 16.1–16.2) predviđa `Data/` pored EXE fajla u Portable režimu;
@@ -989,8 +989,10 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
 
 ## ADR-054 Aplikacija za Android, prva verzija – P (27.12.2026, vlasnik: „mozemo da krenemo sa androidom“, „Da, preuzmi i prihvati“)
 
-Nastavak ADR-048. Zaseban projekat `DnevnikReklamacijaAndroid` (ADR-002); ovaj repozitorijum sadrži samo server i program.
-- **Alati:** Flutter 3.50.4, Android SDK 36, Java 17, u jednom folderu van projekta. Zavisnosti: `flutter_secure_storage` (sef telefona),
+Nastavak ADR-048. Kod je u folderu `android/` ovog repozitorijuma (vlasnik, 27.12.2026: „ja bih sve to smestio u radnom folderu gde
+radimo i sve ostalo“). Time se menja ADR-002, po kome je mobilna aplikacija bila zaseban projekat. Program i server je ne uvoze i ne
+pakuju. Alati su u `alati-android/`, van repozitorijuma.
+- **Alati:** Flutter 3.50.4, Android SDK 36, Java 17, u folderu `alati-android/`, van repozitorijuma. Zavisnosti: `flutter_secure_storage` (sef telefona),
   `local_auth` i `image_picker` (Flutter tim). Prikaz PDF-a i obrada slika su sopstveni kod preko Android-a, bez biblioteke.
 - **Obim:** B2C unos sa slikama, spisak, detalji, status, odgovor, napomena, potvrda o prijemu i odgovor (PDF na ekranu). B2B unos,
   izveštaji, ostale radnje i štampa ostaju u pregledaču i programu. Bez rada bez interneta.

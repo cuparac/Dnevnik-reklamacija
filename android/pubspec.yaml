@@ -1,0 +1,25 @@
+name: dnevnik_reklamacija
+description: "Dnevnik reklamacija – aplikacija za Android"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  image_picker: ^1.2.4
+  local_auth: ^3.0.4
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - slike/ikonica.png

@@ -77,6 +77,7 @@ src/reklamacije/apps/desktop/    wxPython – samo prikaz i pozivi servisa
 tests/{unit,integration,platform}
 installers/pyinstaller/          jedan spec, build NATIVNO po arhitekturi
 .github/workflows/portable.yml   matrica za svih 5 platformi
+android/                         Flutter aplikacija (ADR-054); alati u alati-android/ (nisu u gitu)
 ```
 Tipizacija, jasna imena, bez nepotrebne složenosti, bez lažnih funkcija i dugmadi koja
 ništa ne rade.
