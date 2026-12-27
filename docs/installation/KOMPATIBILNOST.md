@@ -23,6 +23,7 @@ Razvojni računar: macOS 27.2.1, Apple Silicon (arm64), Rosetta 2 dostupna.
 | reportlab | 5.1.3 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Zahteva pillow ≥ 13 | ✅ PDF sa latinicom i ćirilicom |
 | pillow | 13.0.0 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | — | ✅ (posredno) |
 | openpyxl | 3.1.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Čist Python | ✅ |
+| mammoth + cobble (ADR-055) | 1.13.1 / 0.1.4 | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Čist Python | ✅ |
 | PyInstaller | 6.22.3 | ✅ | ✅ | ✅ | ✅ (universal2) | ✅ | ne | Nema cross-compile: svaka arhitektura se gradi na svojoj mašini | ✅ arm64, ✅ x86_64 |
 | sqlcipher3-wheels (kandidat za enkripciju) | 0.5.7 (SQLCipher 4.12.0) | ✅ | ✅ | ✅ | ✅ | ✅ | ne | Projekat zajednice (manji broj održavalaca) – rizik održavanja | ✅ arm64 (probni kod, nije u aplikaciji) |
 | cryptography | 51.0.1 | ❌ | ✅ | ✅ | ❌ | ✅ | da (Rust) | **Nema wheel-a za Win x86 ni macOS Intel → ne koristiti** | — |

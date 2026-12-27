@@ -32,7 +32,7 @@ Pregled svih reklamacija u vašem opsegu i izveštaji, bez izmena.
 ## Samo pregled
 
 Možete da pronađete i otvorite reklamaciju, pregledate podatke, artikle, rokove, istoriju i
-priloge (otvaranje priloga). Dugmad za izmene su isključena – izmene radi nadležni.
+priloge (kartica **Prilozi**: slike, PDF, Word i Excel se vide odmah). Dugmad za izmene su isključena – izmene radi nadležni.
 
 ## Za sve
 

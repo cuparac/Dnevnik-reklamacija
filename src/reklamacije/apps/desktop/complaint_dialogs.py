@@ -195,6 +195,8 @@ class _ItemsAndFiles:
         self.sizer.Add(self.file_list, 0, wx.EXPAND)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(button(parent, _("Dodaj fajlove…"), self._add_files), 0, wx.RIGHT, 6)
+        row.Add(button(parent, _("Pregledaj"), self._view_file), 0, wx.RIGHT, 6)
+        self.file_list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self._view_file)  # dvoklik = pregled
         row.Add(button(parent, _("Ukloni izabrani"), self._remove_file))
         self.sizer.Add(row, 0, wx.TOP, 6)
 
@@ -237,6 +239,19 @@ class _ItemsAndFiles:
         for a in pick_attachments(self.dlg, self.dlg.state):
             self.files.append(a)
         self._refresh()
+
+    def _view_file(self, _evt: wx.Event) -> None:
+        from reklamacije.apps.desktop.attachment_view import previewable, show_larger
+
+        a = self.file_list.selected()
+        if a is None:
+            show_error(self.dlg, _("Izaberite fajl u listi."))
+        elif previewable(a.filename):
+            show_larger(self.dlg, a.filename, a.data)
+        else:
+            show_error(self.dlg, _("U programu mogu da se pregledaju slike, PDF, Word (.docx) i Excel (.xlsx). "
+                                 "Ovaj fajl otvorite na računaru."),
+                       _("Pregled"))
 
     def _remove_file(self, _evt: wx.CommandEvent) -> None:
         a = self.file_list.selected()

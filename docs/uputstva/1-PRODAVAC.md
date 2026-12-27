@@ -100,7 +100,7 @@ Istekao rok…) filtriraju tabelu.
   „kutija oštećena“). Kada se roba vrati, isto dugme se zove **Vraćeno sa pregleda…** – upišite
    datum povratka.
 3. **Izmeni…** i kartica **Artikli** – ispravka greške u unosu; svaka izmena ostaje zapisana.
-4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije).
+4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije). Slike, PDF, Word i Excel se vide odmah, na kartici **Prilozi**.
 5. **Dokumenti / štampa…** – potvrda i ostali dokumenti.
 
 ![Slanje robe na pregled](slike/slanje-na-pregled.png)

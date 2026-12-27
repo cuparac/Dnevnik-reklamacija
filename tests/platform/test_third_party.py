@@ -15,7 +15,7 @@ def test_notices_list_all_runtime_components(tmp_path):
     text = write_notices(tmp_path).read_text(encoding="utf-8")
     head = text.split("=" * 78)[0]
     for name in ("wxPython", "SQLAlchemy", "alembic", "reportlab", "openpyxl", "sqlcipher3-wheels",
-                 "pypdfium2", "pillow", "pyinstaller", "Noto Sans", "Python"):
+                 "pypdfium2", "pillow", "mammoth", "cobble", "pyinstaller", "Noto Sans", "Python"):
         assert name in head, name
     assert "pytest" not in head  # razvojni alati nisu deo paketa
     assert "SIL OPEN FONT LICENSE" in text.upper()

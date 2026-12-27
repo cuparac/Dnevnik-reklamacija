@@ -13,12 +13,15 @@
   <img src="https://img.shields.io/badge/verzija-0.1.0_(probni_rad)-1F3A5F" alt="Verzija 0.1.0, probni rad">
   <img src="https://img.shields.io/badge/Windows-x86_%7C_x64_%7C_ARM64-2563EB" alt="Windows x86, x64 i ARM64">
   <img src="https://img.shields.io/badge/macOS-Apple_%7C_Intel-475569" alt="macOS, Apple i Intel">
+  <img src="https://img.shields.io/badge/pregledač-računar_%7C_telefon-0F766E" alt="Rad u pregledaču, na računaru i telefonu">
+  <img src="https://img.shields.io/badge/Android-u_probi-3DDC84?logo=android&logoColor=white" alt="Aplikacija za Android, u probi">
   <img src="https://img.shields.io/badge/server-Linux_%7C_Windows-15803D" alt="Server za Linux i Windows">
   <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
 </p>
 
 <p align="center">
   <a href="#mogućnosti">Mogućnosti</a> ·
+  <a href="#u-pregledaču-i-na-telefonu">Pregledač i telefon</a> ·
   <a href="#kako-radi">Kako radi</a> ·
   <a href="#preuzimanje">Preuzimanje</a> ·
   <a href="#uputstva">Uputstva</a> ·
@@ -36,7 +39,7 @@
 
 | | |
 |---|---|
-| **Reklamacije** | Prijem, statusi, istorija svake promene, prilozi i fotografije, slanje robe na pregled |
+| **Reklamacije** | Prijem, statusi, istorija svake promene, prilozi sa pregledom slika, PDF-a, Word-a i Excel-a u programu, slanje robe na pregled |
 | **Rokovi** | Računanje rokova za odgovor i rešavanje, upozorenje pre isteka i posle njega |
 | **Dokumenti** | Potvrda o prijemu, odgovor kupcu i drugi, u PDF-u, latinicom ili ćirilicom |
 | **Izveštaji** | Po periodu, prodavnici, zaposlenom i partneru, u PDF-u i Excel-u |
@@ -58,6 +61,37 @@
   </tr>
 </table>
 
+![Kartica Prilozi: spisak fajlova levo, slika oštećene gume desno](docs/readme/prilozi.png)
+
+<p align="center"><sub><b>Prilozi</b>: slike, PDF, Word i Excel se vide odmah u programu, uz uvećanje i listanje strana</sub></p>
+
+## U pregledaču i na telefonu
+
+Firma koja ima server može da radi i bez programa na računaru. Podaci su isti, a uređaj odobrava administrator
+jednokratnim kodom.
+
+| | Program | Pregledač | Android aplikacija |
+|---|---|---|---|
+| Uređaj | Windows, macOS | računar ili telefon | telefon sa Androidom 9 ili novijim |
+| Stanje | probni rad | probni rad | prva probna verzija |
+| Unos reklamacija | B2C i B2B | B2C i B2B | samo B2C |
+| Slike, statusi i odgovori | da | da | da |
+| Pregled priloga | slike, PDF, Word, Excel | slike i PDF, ostalo se preuzima | slike i PDF |
+| Izveštaji | da | da | ne |
+| Administracija | da | ne | ne |
+| Bez veze sa serverom | pregled, a u prodavnici i unos B2C | ne | ne |
+
+![Spisak reklamacija u pregledaču na računaru](docs/readme/veb-racunar.png)
+
+<p align="center"><sub><b>Pregledač na računaru</b>: spisak, rokovi, pretraga i izveštaji</sub></p>
+
+<table>
+  <tr>
+    <td width="41%" align="center"><img src="docs/readme/veb-telefon.png" alt="Rad u pregledaču na telefonu: spisak i jedna reklamacija"><br><sub><b>Pregledač na telefonu</b>: ništa se ne instalira</sub></td>
+    <td width="59%" align="center"><img src="docs/readme/android.png" alt="Android aplikacija: spisak, radnje i slike reklamacije"><br><sub><b>Android aplikacija</b> (u probi): spisak, radnje i slike sa kamere</sub></td>
+  </tr>
+</table>
+
 ## Kako radi
 
 Program može da radi na dva načina. Firma može da počne na jednom računaru, pa kasnije pređe na server.
@@ -70,6 +104,7 @@ flowchart LR
     subgraph B["Više računara"]
         P2["Računar u prodavnici"] -- HTTPS --> S["Server u firmi"]
         P3["Računar u kancelariji"] -- HTTPS --> S
+        P4["Pregledač ili telefon"] -- HTTPS --> S
         S --> B2[("PostgreSQL i<br>šifrovani prilozi")]
         S --> K[("Rezervne kopije")]
     end
@@ -178,6 +213,7 @@ Da razvoj ne koristi prave podatke, postavite `DNEVNIK_DATA_ROOT` na drugi folde
 | `src/reklamacije/infrastructure` | baze, šifrovanje, kopije, dokumenti, veza sa serverom |
 | `src/reklamacije/apps/desktop` | wxPython program |
 | `src/reklamacije/apps/server` | FastAPI server |
+| `android` | aplikacija za Android (Flutter), u probi |
 | `installers` | portable paketi i instalacija servera |
 | `tests` | testovi |
 

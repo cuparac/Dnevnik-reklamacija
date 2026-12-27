@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -30,22 +28,10 @@ android {
         versionName = flutter.versionName
     }
 
-    // Ključ vlasnika je van projekta: android/key.properties (nije u repozitorijumu) sadrži putanju i lozinke.
-    val kljuc = rootProject.file("key.properties")
-    if (kljuc.exists()) {
-        val p = Properties().apply { kljuc.inputStream().use { load(it) } }
-        signingConfigs.create("vlasnik") {
-            storeFile = file(p.getProperty("storeFile"))
-            storePassword = p.getProperty("storePassword")
-            keyAlias = p.getProperty("keyAlias")
-            keyPassword = p.getProperty("keyPassword")
-        }
-    }
-
     buildTypes {
         release {
-            // bez ključa vlasnika nastaje samo probni APK, koji se ne deli
-            signingConfig = signingConfigs.getByName(if (kljuc.exists()) "vlasnik" else "debug")
+            // samo za probu; APK za telefone potpisuje ključem vlasnika napravi-apk.sh
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

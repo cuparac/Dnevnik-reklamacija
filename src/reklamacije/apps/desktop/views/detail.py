@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import wx
 
 from reklamacije.apps.desktop import complaint_dialogs as cd
 from reklamacije.apps.desktop import theme
+from reklamacije.apps.desktop.attachment_view import NOT_SHOWN, AttachmentView, previewable, show_larger
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
     DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp, fmt_deadline,
@@ -25,9 +27,13 @@ from reklamacije.core.complaints.enums import Decision, DeliveryMethod, Module
 from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
 from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import FINAL
+from reklamacije.core.errors import DomainError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ItemInput
 from reklamacije.infrastructure.database.models import Complaint
+from reklamacije.infrastructure.remote.http import ConnectionLost
+
+log = logging.getLogger(__name__)
 
 
 def open_with_system(path: Path) -> None:
@@ -113,14 +119,23 @@ class ComplaintDetailDialog(wx.Dialog):
         items_panel.SetSizer(i_s)
         self.items.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit_item())  # dvoklik = izmena
         att = wx.Panel(nb)
-        self.docs = SimpleList(att, [(_("Fajl"), 280), (_("Vrsta"), 140), (_("Veličina"), 90), (_("Dodato"), 130)])
+        self.docs = SimpleList(att, [(_("Fajl"), 200), (_("Vrsta"), 100), (_("Veličina"), 70), (_("Dodato"), 120)])
+        self.preview = AttachmentView(att)  # izabrani prilog se vidi odmah, pored liste (ADR-055)
+        self.shown: uuid.UUID | None = None
+        self._opened: tuple[uuid.UUID, str, bytes] | None = None  # poslednji učitan – ne čita se ponovo sa servera
         a_s = wx.BoxSizer(wx.VERTICAL)
-        a_s.Add(self.docs, 1, wx.EXPAND)
-        row = wx.BoxSizer(wx.HORIZONTAL)
-        row.Add(button(att, _("Otvori"), self._open_doc), 0, wx.RIGHT, 6)
+        both = wx.BoxSizer(wx.HORIZONTAL)
+        both.Add(self.docs, 5, wx.EXPAND | wx.RIGHT, 8)
+        both.Add(self.preview, 5, wx.EXPAND)
+        a_s.Add(both, 1, wx.EXPAND)
+        row = wx.WrapSizer(wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES)
+        row.Add(button(att, _("Prikaži veće"), lambda _e: self._larger()), 0, wx.RIGHT, 6)
+        row.Add(button(att, _("Otvori u drugom programu"), self._open_doc), 0, wx.RIGHT, 6)
         row.Add(button(att, _("Sačuvaj kao…"), self._save_doc), 0, wx.RIGHT, 6)
         self.remove_doc_btn = button(att, _("Ukloni…"), self._remove_doc)
         row.Add(self.remove_doc_btn, 0)
+        self.docs.Bind(wx.EVT_LIST_ITEM_SELECTED, lambda _e: wx.CallAfter(self._show_doc))
+        self.docs.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._larger())  # dvoklik
         a_s.Add(row, 0, wx.ALL, 6)
         att.SetSizer(a_s)
         nb.AddPage(self.info, _("Podaci"))
@@ -128,6 +143,8 @@ class ComplaintDetailDialog(wx.Dialog):
         nb.AddPage(self.deadlines, _("Rokovi"))
         nb.AddPage(self.history, _("Istorija"))
         nb.AddPage(att, _("Prilozi"))
+        self.nb, self.att = nb, att
+        nb.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self._tab_changed)
         s.Add(nb, 1, wx.EXPAND | wx.ALL, 16)
         close = wx.Button(root, wx.ID_CLOSE, _("Zatvori"))
         close.Bind(wx.EVT_BUTTON, lambda _e: self.EndModal(wx.ID_OK if self.changed else wx.ID_CANCEL))
@@ -190,8 +207,10 @@ class ComplaintDetailDialog(wx.Dialog):
         self.history.set_rows([(h, [fmt_timestamp(h.changed_at), *statuses(h), who(h),
                                     h.note or ""]) for h in d["history"]])
         kinds = dict(cd.ATTACHMENT_KINDS)
+        self.shown = None
         self.docs.set_rows([(doc, [doc.filename, str(kinds.get(doc.kind, doc.kind)), f"{doc.size / 1024:.0f} KB",
                                    fmt_timestamp(doc.created_at)]) for doc in d["documents"]])
+        self._select_doc()
 
     def _update_buttons(self) -> None:
         c = self.c
@@ -291,11 +310,62 @@ class ComplaintDetailDialog(wx.Dialog):
             show_info(self, _("Izaberite prilog."))
         return doc
 
+    def _load_doc(self, doc: Any) -> tuple[str, bytes]:
+        if self._opened is None or self._opened[0] != doc.id:
+            self._opened = (doc.id, *self.state.complaints.open_attachment(self.state.user, doc.id))
+        return self._opened[1], self._opened[2]
+
     def _read_doc(self) -> tuple[str, bytes] | None:
         doc = self._selected_doc()
         if doc is None:
             return None
-        return run_action(self, lambda: self.state.complaints.open_attachment(self.state.user, doc.id))
+        return run_action(self, lambda: self._load_doc(doc))
+
+    # ---------------------------------------------------------------- pregled priloga (ADR-055)
+    def _tab_changed(self, evt: wx.BookCtrlEvent) -> None:
+        evt.Skip()
+        wx.CallAfter(self._select_doc)
+
+    def _select_doc(self) -> None:
+        """Na kartici Prilozi uvek je izabran i prikazan jedan prilog: poslednji gledan ili prvi."""
+        if not self or self.nb.GetCurrentPage() is not self.att:  # drugde se prilozi ne učitavaju
+            return
+        if not self.docs.data:
+            self._opened = None
+            self.preview.clear(_("Nema priloga."))
+        elif self.docs.selected() is None:
+            seen = self._opened[0] if self._opened else None
+            i = next((n for n, doc in enumerate(self.docs.data) if doc.id == seen), 0)
+            self.docs.Select(i)
+            self._show_doc()
+
+    def _show_doc(self) -> None:
+        doc = self.docs.selected() if self else None
+        if doc is None or self.shown == doc.id:
+            return
+        self.shown = doc.id
+        if not previewable(doc.filename):
+            self.preview.clear(_(NOT_SHOWN))
+            return
+        try:
+            with wx.BusyCursor():
+                self.preview.show(self._load_doc(doc)[1])
+        except (DomainError, ConnectionLost) as exc:  # poruka umesto slike, bez prozora pri svakom izboru
+            self.preview.clear(str(exc))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Prilog nije učitan")
+            self.preview.clear(_(f"Prilog nije učitan zbog neočekivane greške ({type(exc).__name__})."))
+
+    def _larger(self) -> None:
+        doc = self._selected_doc()
+        if doc is None:
+            return
+        if not previewable(doc.filename):
+            show_info(self, _(NOT_SHOWN))
+            return
+        got = self._read_doc()
+        if got is not None:
+            show_larger(self, *got)
 
     def _open_doc(self, _evt: wx.CommandEvent) -> None:
         got = self._read_doc()

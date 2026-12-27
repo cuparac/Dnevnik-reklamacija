@@ -1003,5 +1003,23 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   vrste „aplikacija“ ne važi istek posle 15 minuta mirovanja, nego samo rok prijave od 12 sati. Telefon bez zaključavanja ekrana ne
   čuva prijavu. Za veb se ništa ne menja.
 - **Veza:** samo HTTPS sa važećim sertifikatom; preusmeravanja se ne prate, da token ne ode na drugu adresu.
-- **Potpis:** ključ pravi i čuva vlasnik, van repozitorijuma. APK bez tog ključa je samo za probu na emulatoru.
+- **Potpis:** ključ pravi i čuva vlasnik, van repozitorijuma, skriptom `android/napravi-apk.sh`. Lozinku traže `keytool` i `apksigner`
+  pri svakoj izradi i nigde se ne čuva. APK bez tog ključa je samo za probu na emulatoru.
 - **Otvoreno:** proba na pravom telefonu, ključ, Google provera programera (2027), L14 za lične telefone.
+
+## ADR-055 Pregled priloga u programu – P (27.12.2026, zahtev vlasnika)
+
+- **Zahtev:** „ako ima slika, pise samo naziv slike ne moze da se pregleda u programu … ako korisnik moze da pregleda odmah sliku u
+  programu ili dokument“.
+- **Rešenje:** na kartici Prilozi izabrani prilog se vidi pored liste, bez novog prozora. Veći prikaz je na dvoklik. Isto i pri unosu.
+- **Svuda:** vlasnik je tražio da pregled postoji na svim platformama. Program ima isti kod za svih 5 platformi, a `--gui-smoke` pri
+  svakoj izradi proverava sliku, PDF, Word i Excel. Pregledač i Android aplikacija su slike i PDF već prikazivali.
+- **Vrste:** JPEG, PNG, GIF, BMP, PDF, Word (.docx) i Excel (.xlsx). Stari .doc i .xls otvaraju se drugim programom.
+- **Word i Excel** (vlasnik: „Da, dodaj i pošalji“): sadržaj kao jednostavan HTML u `HtmlWindow`. Excel čita postojeći openpyxl, a Word
+  nova zavisnost `mammoth` 1.13.1 (BSD-2-Clause, čist Python, uz `cobble` – BSD), za svih 5 platformi. Slike sa veze van dokumenta se ne
+  učitavaju, linkovi se ne otvaraju, makroi se ne izvršavaju. Preko 30 MB XML-a se odbija; Excel prikazuje 300 redova i 30 kolona.
+- **HEIC nije uveden:** gotovi paketi `pillow-heif` nose GPLv2 (x265) i nemaju 32-bitni Windows.
+- **Ostalo bez novih zavisnosti:** slike prikazuje wxPython, PDF pypdfium2 (ADR-022). PDFium sada čita i tuđe PDF fajlove, zato ga treba
+  redovno nadograđivati. Neispravan fajl daje poruku, ne grešku.
+- **Privatnost:** pregled ne pravi privremenu kopiju na disku. Prilog se učitava tek kada je kartica otvorena.
+- **Memorija:** fotografija se učitava umanjena na 4000 px, a slika preko 60 miliona piksela se odbija pre učitavanja (32-bitni Windows).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import secrets
 import shutil
@@ -364,6 +365,27 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
     return run_after_exit(app)
 
 
+def _probe_docx() -> bytes:
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
+        z.writestr("word/document.xml",
+                   '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r>'
+                   "<w:t>Proba čćžšđ</w:t></w:r></w:p></w:body></w:document>")
+    return out.getvalue()
+
+
+def _probe_xlsx() -> bytes:
+    from openpyxl import Workbook
+
+    out, wb = io.BytesIO(), Workbook()
+    wb.create_sheet("Proba", 0).append(["Proba čćžšđ", 1.5])
+    wb.save(out)
+    return out.getvalue()
+
+
 def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import datetime, timedelta
@@ -377,7 +399,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     from reklamacije.core.documents.style import EXAMPLE
     from reklamacije.core.services.catalog import ProductRow
     from reklamacije.core.complaints.status import Status
-    from reklamacije.core.services.complaints import B2CInput, ConsumerData, ItemInput
+    from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput
     from reklamacije.core.services.org import EntityData, StoreData
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -417,7 +439,19 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 for key in frame.pages:
                     frame.show_page(key)
                 assert first is not None
+                # ADR-055: pregled PDF priloga na kartici Prilozi
+                proof = state.documents.render(state.documents.prepare(state.user, first, "potvrda_prijema"))
+                state.complaints.add_attachment(state.user, first, AttachmentInput(
+                    "proba.pdf", proof, "dokument", "application/pdf"))
                 detail = ComplaintDetailDialog(frame, state, first, Path(tmp) / "privremeno")
+                detail.nb.SetSelection(detail.nb.FindPage(detail.att))
+                detail._select_doc()  # noqa: SLF001 – isto što i otvaranje kartice
+                assert detail.preview.loaded
+                photo = io.BytesIO()
+                wx.Image(1200, 800).SaveFile(photo, wx.BITMAP_TYPE_JPEG)  # pyright: ignore[reportCallIssue,reportArgumentType]
+                assert detail.preview.show(photo.getvalue())  # slike na svakoj platformi
+                assert detail.preview.show(_probe_docx()) and "Proba čćžšđ" in detail.preview.html.ToText()
+                assert detail.preview.show(_probe_xlsx()) and "Proba čćžšđ" in detail.preview.html.ToText()
                 detail.Destroy()
                 # dokumenti (Faza 4): izbor, PDF i pregled pre štampe
                 c = state.complaints.get(state.user, first)["complaint"]

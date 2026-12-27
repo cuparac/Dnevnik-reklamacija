@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 19 – 27.12.2026.
+
+- **Slike, PDF, Word i Excel se vide u programu:** otvorite reklamaciju, kartica **Prilozi**. Izabrani prilog se odmah prikazuje pored liste.
+  Dugmad **+** i **−** uvećavaju, a strelice listaju strane PDF-a i listove Excel-a. Dvoklik ili **Prikaži veće** daje prikaz na većem prostoru.
+- I pri unosu nove reklamacije dodati fajl može da se pogleda: dvoklik ili **Pregledaj**.
+- Word (.docx) i Excel (.xlsx) prikazuju sadržaj, a raspored može malo da se razlikuje. Pravi izgled daje dugme
+  **Otvori u drugom programu** (ranije „Otvori“). Tako se otvaraju i stari .doc i .xls fajlovi i HEIC slike sa iPhone-a.
+- Da iPhone šalje slike koje svi vide: Podešavanja → Kamera → Formati → **Najkompatibilnije**.
+- Dovoljno je nadograditi računar. Server ne mora.
+
 ## Izmena 18 – 27.12.2026.
 
 - **Aplikacija za Android, prva probna verzija:** Podešavanja → Server → kartica **Mobilna aplikacija → Kod za aplikaciju…**

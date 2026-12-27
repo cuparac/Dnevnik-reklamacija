@@ -12,6 +12,7 @@ dependencies = [
     "sqlcipher3-wheels==0.5.7",
     "pypdfium2==5.15.2",
     "truststore==0.10.5",  # HTTPS ka serveru sa sertifikatima sistema (ADR-028, 7.4)
+    "mammoth==1.13.1",
 ]
 
 [dependency-groups]

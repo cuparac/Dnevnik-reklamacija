@@ -7,6 +7,7 @@
 | ReportLab (open-source izdanje) | BSD | Da |
 | openpyxl, et-xmlfile | MIT | Da |
 | Pillow | MIT-CMU (HPND) | Da |
+| mammoth 1.13.1 (ADR-055, pregled Word priloga); cobble 0.1.4 | BSD-2-Clause; cobble – BSD (po PyPI oznaci, paket ne nosi tekst licence) | Da, uz obaveštenje o licenci |
 | charset-normalizer | MIT | Da |
 | MarkupSafe | BSD-3-Clause | Da |
 | typing-extensions | PSF-2.0 | Da |

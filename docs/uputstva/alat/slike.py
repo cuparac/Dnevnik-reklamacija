@@ -17,6 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import wx
+from crtez import tire
 
 from reklamacije.apps.desktop import admin_dialogs as ad
 from reklamacije.apps.desktop import complaint_dialogs as cd
@@ -30,13 +31,13 @@ from reklamacije.core.complaints.enums import ConsumerRequest, Decision, Deliver
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.security.permissions import Role, Scope
 from reklamacije.core.services.catalog import PartnerData, ProductRow
-from reklamacije.core.services.complaints import B2BInput, B2CInput, ConsumerData, ItemInput
+from reklamacije.core.services.complaints import AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput
 from reklamacije.core.services.org import EntityData, StoreData
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
 README = "--readme" in sys.argv
-README_SHOTS = {"kontrolna-tabla", "nova-reklamacija", "detalj-rukovodilac", "izvestaji", "potvrda"}
+README_SHOTS = {"kontrolna-tabla", "nova-reklamacija", "detalj-rukovodilac", "izvestaji", "potvrda", "prilozi"}
 OUT = Path(__file__).resolve().parents[2] / "readme" if README else Path(__file__).resolve().parents[1] / "slike"
 SCALE = 2
 RED = wx.Colour(200, 30, 45)
@@ -128,6 +129,8 @@ def data(st: AppState, pw: str, tid, admin) -> dict:  # noqa: ANN001
             purchase_date=(now - timedelta(days=days + 20)).date(), goods_category=cat, consumer_request=req,
             defect_description=defect, received_at=now - timedelta(days=days)))
         ids[who] = r.complaint_id
+    for name, damaged in (("guma-ostecenje.jpg", True), ("guma-cela.jpg", False)):
+        st.complaints.add_attachment(u, ids["Petar Petrović"], AttachmentInput(name, tire(damaged=damaged), "foto", "image/jpeg"))
     st.complaints.change_status(u, ids["Jovan Uzorak"], Status.U_OBRADI)
     st.complaints.change_status(u, ids["Ivana Ogled"], Status.PRIHVACENA)
     st.complaints.send_to_inspection(u, ids["Nikola Probni"], "Magacin", (now - timedelta(days=2)).date(), "")
@@ -198,6 +201,11 @@ def seller_shots(st: AppState, d: dict, tmp: Path) -> None:
     det.SetSize(wx.Size(1020, 640))
     det.Show()
     shot(det, "detalj-prodavac", [Mark(det.btn[k], "b") for k in ("status", "inspection", "edit", "attach", "documents")])
+    det.nb.SetSelection(det.nb.FindPage(det.att))
+    for _ in range(6):
+        wx.Yield()
+        wx.MilliSleep(60)
+    shot(det, "prilozi")
     det.Destroy()
     dlg2 = cd.InspectionDialog(f, st, complaint(st, d["ids"]["Petar Petrović"]))
     dlg2.form.fields["place"].SetValue("Magacin")
