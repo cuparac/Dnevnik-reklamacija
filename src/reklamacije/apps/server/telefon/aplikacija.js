@@ -280,7 +280,9 @@ function ekranSpiska() {
     try { const b = await zovi("/pregled"); if (brojke.isConnected) crtajBrojke(b); } catch { /* poruka je već uz spisak */ }
   }
 
-  postavi(ja.unos ? h("button", { klasa: "glavno nova", onclick: () => { location.hash = "#/nova"; } }, nacrt ? "Nastavi započet unos" : "+ Nova reklamacija") : "",
+  postavi(h("div", { klasa: "radnje" },
+      ja.unos || ja.unos_b2b ? h("button", { klasa: "glavno", onclick: () => { location.hash = "#/nova"; } }, nacrt ? "Nastavi započet unos" : "+ Nova reklamacija") : "",
+      ja.izvestaji ? h("button", { klasa: "sporedno", onclick: () => { location.hash = "#/izvestaji"; } }, "Izveštaji") : ""),
     brojke, h("div", { klasa: "filteri" }, pretraga, status,
     ja.prodavnice.length > 1 ? prodavnica : "", ja.moduli.length > 1 ? modul : ""), rezultat,
     h("p", { klasa: "prazno" }, `Ovaj uređaj: ${ja.uredjaj}`));
@@ -313,19 +315,32 @@ function crtajReklamaciju(r) {
   zaglavlje(r.broj, r.kupac.name, "#/");
   const veza = (sema, v) => v ? h("a", { href: `${sema}:${v.replace(/[^\d+\w.@-]/g, "")}` }, v) : "";
   const o = r.odgovor;
-  const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika && !p.pdf);
+  const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika && !p.generisan);
+  const izdati = r.prilozi.filter((p) => p.generisan), sme = r.sme.izmena, b2c = r.modul !== "B2B";
+  const dugme = (naziv, radnja, glavno) => h("button", { klasa: glavno ? "glavno" : "sporedno", onclick: () => radnja(r) }, naziv);
+  const naPregledu = r.pregled && !r.pregled.vraceno;
   const stanje = [
     h("section", { klasa: "kartica" },
-      h("div", { klasa: "vrh" }, h("b", {}, statusTekst(r.status)), h("span", { klasa: "bledo" }, r.modul === "B2B" ? "Firma (B2B)" : "Potrošač (B2C)")),
-      r.sme.statusi.length ? h("button", { klasa: "glavno", onclick: () => ekranStatusa(r) }, "Promeni status") : "",
-      r.sme.izmena ? h("button", { klasa: "sporedno", onclick: () => ekranOdgovora(r) }, o.poslat ? "Izmeni odgovor" : "Upiši odgovor i odluku") : "",
-      r.sme.izmena ? h("button", { klasa: "sporedno", onclick: () => ekranNapomene(r) }, "Dodaj napomenu") : "",
-      r.sme.izmena ? dugmadZaSlike((slike) => dodajSlike(r, slike)) : ""),
-    r.sme.izmena || r.prilozi.some((p) => p.pdf) ? kartica("Dokumenta za kupca",
+      h("div", { klasa: "vrh" }, h("b", {}, statusTekst(r.status)), h("span", { klasa: "bledo" }, b2c ? "Potrošač (B2C)" : "Firma (B2B)")),
+      naPregledu ? h("p", { klasa: "bledo" }, `Roba je na pregledu od ${datum(r.pregled.poslato)}: ${r.pregled.kuda}`) : "",
+      r.sme.statusi.length ? dugme("Promeni status", ekranStatusa, true) : "",
+      sme ? dugme(o.poslat ? "Izmeni odgovor" : "Upiši odgovor i odluku", ekranOdgovora) : "",
+      sme ? dugmadZaPriloge((fajlovi) => dodajPriloge(r, fajlovi)) : "",
+      sme ? h("details", { open: matchMedia("(min-width: 900px)").matches }, h("summary", {}, "Još radnji"),
+        dugme("Dodaj napomenu", ekranNapomene), dugme("Ispravi podatke", ekranIspravke),
+        dugme(naPregledu ? "Roba je vraćena sa pregleda" : "Pošalji robu na pregled", ekranPregleda),
+        b2c && o.primljen ? dugme("Izjašnjenje potrošača", ekranIzjasnjenja) : "",
+        r.produzenje ? "" : dugme("Produži rok", ekranProduzenja),
+        dugme(r.resena ? "Izmeni rešenje" : "Rešeno", ekranResavanja)) : ""),
+    kartica("Dokumenta",
       r.potvrda ? h("p", { klasa: "bledo" }, `Potvrda o prijemu izdata ${vreme(r.potvrda)}`) : "",
-      r.sme.izmena && r.modul === "B2C" ? napraviDokument(r.id, "potvrda_prijema", "Potvrda o prijemu (PDF)") : "",
-      r.sme.izmena && o.poslat ? napraviDokument(r.id, "odgovor", "Odgovor kupcu (PDF)") : "",
-      r.prilozi.filter((p) => p.pdf).map((p) => h("div", { klasa: "stavka" }, h("a", { href: `${API}/prilozi/${p.id}`, target: "_blank", rel: "noopener" }, p.naziv)))) : "",
+      sme ? napraviDokument(r.id, "potvrda_prijema", "Potvrda o prijemu (PDF)") : "",
+      sme && o.poslat && o.odluka ? napraviDokument(r.id, "odgovor", "Odgovor kupcu (PDF)") : "",
+      sme && r.produzenje ? napraviDokument(r.id, "produzenje", "Produženje roka (PDF)") : "",
+      sme && r.resena ? napraviDokument(r.id, "realizacija", "Realizacija (PDF)") : "",
+      sme ? dugme("Zahtev za dokumentaciju…", ekranZahteva) : "",
+      h("div", { klasa: "stavka" }, vezaPriloga(`/reklamacije/${r.id}/interni`, "Interni list (samo za firmu)")),
+      izdati.map((p) => h("div", { klasa: "stavka" }, vezaPriloga(`/prilozi/${p.id}`, p.naziv)))),
     kartica("Rokovi", r.rokovi.length ? r.rokovi.map((x) => h("div", { klasa: "stavka vrh" },
       h("span", {}, `${x.vrsta}: ${datum(x.datum)}`),
       x.ispunjen ? h("span", { klasa: "oznaka uredu" }, `ispunjen ${datum(x.ispunjen)}`)
@@ -335,19 +350,28 @@ function crtajReklamaciju(r) {
     kartica("Kupac", podaci([["Ime / naziv", r.kupac.name], ["Telefon", veza("tel", r.kupac.phone)], ["E-mail", veza("mailto", r.kupac.email)],
       ["Adresa", [r.kupac.address, r.kupac.city].filter(Boolean).join(", ")]])),
     kartica(r.artikli.length > 1 ? "Artikli" : "Artikal", r.artikli.map((a) => h("div", { klasa: "stavka" }, h("b", {}, a.naziv),
-      h("p", { klasa: "bledo" }, [a.sifra && `Šifra: ${a.sifra}`, `Količina: ${a.kolicina}`, a.serijski && `Serijski broj: ${a.serijski}`].filter(Boolean).join("\n")),
-      a.opis ? h("p", {}, a.opis) : ""))),
+      h("p", { klasa: "bledo" }, [a.sifra && `Šifra: ${a.sifra}`, `Količina: ${a.kolicina}`, a.cena && `Cena: ${a.cena} RSD`, a.nabavna && `Nabavna cena: ${a.nabavna} RSD`, a.serijski && `Serijski broj: ${a.serijski}`].filter(Boolean).join("\n")),
+      a.opis ? h("p", {}, a.opis) : "",
+      sme ? h("div", { klasa: "uredno" }, h("button", { klasa: "sporedno", onclick: () => ekranArtikla(r, a) }, "Izmeni"),
+        r.artikli.length > 1 ? h("button", { klasa: "sporedno", onclick: () => ekranBrisanja(r, a) }, "Obriši") : "") : "")),
+      sme ? h("button", { klasa: "sporedno", onclick: () => ekranArtikla(r, null) }, "+ Dodaj artikal") : "",
+      r.obrisani.map((x) => h("div", { klasa: "stavka bledo" }, h("p", {}, `Obrisano: ${x.naziv} (${[vreme(x.kada), x.ko].filter(Boolean).join(", ")})`),
+        x.razlog ? h("p", {}, `Razlog: ${x.razlog}`) : "",
+        r.sme.vracanje ? h("button", { klasa: "sporedno", onclick: () => vratiArtikal(r, x) }, "Vrati artikal") : ""))),
     kartica("Reklamacija", podaci([["Primljena", vreme(r.primljena)], ["Način prijema", r.nacin_prijema], ["Pravno lice", r.pravno_lice],
-      ["Prodavnica", r.prodavnica], ["Vrsta robe", r.vrsta_robe], ["Račun", r.racun], ["Kupljeno", datum(r.kupljeno)],
+      ["Prodavnica", r.prodavnica], ["Vrsta robe", r.vrsta_robe], [b2c ? "Račun" : "Faktura", r.racun], ["Otpremnica", r.otpremnica], ["Kupljeno", datum(r.kupljeno)], ["Isporučeno", datum(r.isporuceno)],
       ["Opis nedostatka", r.opis], ["Izjava potrošača", r.izjava], ["Zahtev", [r.zahtev, r.zahtev_napomena].filter(Boolean).join("\n")],
       ["Napomena zaposlenog", r.napomena]])),
     o.poslat || o.odluka ? kartica("Odgovor i odluka", podaci([["Odluka", ja.odluke[o.odluka]], ["Poslat", datum(o.poslat)],
       ["Kupac primio", datum(o.primljen)], ["Način dostavljanja", ja.dostave[o.dostava]], ["Obrazloženje", o.obrazlozenje],
-      ["Predlog", o.predlog], ["Rešena", datum(r.resena)], ["Način rešavanja", r.nacin_resavanja]])) : "",
+      ["Predlog", o.predlog], ["Potrošač", r.izjasnjenje && `${r.izjasnjenje.saglasan ? "saglasan" : "nije saglasan"} (${datum(r.izjasnjenje.primljeno)})`]])) : "",
+    r.produzenje ? kartica("Produžen rok", podaci([["Novi rok", datum(r.produzenje.rok)], ["Saglasnost kupca", datum(r.produzenje.saglasnost)], ["Razlog", r.produzenje.razlog]])) : "",
+    r.resena ? kartica("Rešenje", podaci([["Rešena", datum(r.resena)], ["Način rešavanja", r.nacin_resavanja]])) : "",
     slike.length || ostali.length ? kartica("Slike i prilozi",
-      h("div", { klasa: "slike" }, slike.map((p) => h("button", { "aria-label": `Otvori sliku ${p.naziv}`, onclick: () => otvoriSliku(p) },
+      h("div", { klasa: "slike" }, slike.map((p) => h("button", { "aria-label": `Otvori sliku ${p.naziv}`, onclick: () => otvoriSliku(p, r) },
         h("img", { src: `${API}/prilozi/${p.id}`, alt: p.naziv, loading: "lazy" })))),
-      ostali.length ? h("p", { klasa: "bledo" }, `Otvaraju se samo u programu: ${ostali.map((p) => p.naziv).join(", ")}`) : "") : "",
+      ostali.map((p) => h("div", { klasa: "stavka vrh" }, vezaPriloga(`/prilozi/${p.id}`, p.naziv, !p.pdf),
+        sme ? h("button", { klasa: "sporedno malo", onclick: () => ekranUklanjanja(r, p) }, "Ukloni") : ""))) : "",
   ];
   const istorija = kartica("Istorija", r.istorija.map((x) => h("div", { klasa: "stavka" },
       h("b", {}, x.iz === x.u ? "Napomena" : statusTekst(x.u)), h("p", { klasa: "bledo" }, [vreme(x.kada), x.ko].filter(Boolean).join(" · ")),
@@ -357,12 +381,20 @@ function crtajReklamaciju(r) {
   postavi(h("div", { klasa: "detalj" }, h("div", { klasa: "bok" }, stanje, istorija), h("div", { klasa: "sadrzaj" }, sadrzaj)));
 }
 
-function otvoriSliku(p) {
+function otvoriSliku(p, r) {
   const slika = h("img", { src: `${API}/prilozi/${p.id}`, alt: p.naziv, onclick: () => slika.classList.toggle("puna") });
-  const d = h("dialog", { "aria-label": p.naziv }, h("div", {}, slika), h("button", { "aria-label": "Zatvori sliku", onclick: () => d.close() }, "✕"));
+  const d = h("dialog", { "aria-label": p.naziv }, h("div", {}, slika), h("button", { "aria-label": "Zatvori sliku", onclick: () => d.close() }, "✕"),
+    r.sme.izmena ? h("button", { klasa: "ukloni-sliku", onclick: () => { d.close(); ekranUklanjanja(r, p); } }, "Ukloni") : "");
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
   d.showModal();
+}
+
+/** Slika i PDF se otvaraju, a ostali fajlovi se preuzimaju i ostaju na uređaju – zato se prvo pita. */
+function vezaPriloga(putanja, naziv, preuzima) {
+  return h("a", { klasa: "prilog", href: API + putanja, target: preuzima ? null : "_blank", rel: "noopener", onclick: (e) => {
+    if (preuzima && !confirm(`„${naziv}“ će se preuzeti i ostati sačuvan na ovom uređaju. Nastaviti?`)) e.preventDefault();
+  } }, naziv);
 }
 
 // ------------------------------------------------------------------ izmene
@@ -410,6 +442,95 @@ function ekranNapomene(r) {
   ], "Sačuvaj napomenu", "napomena", (v) => v, "Napomena je sačuvana.");
 }
 
+const dan = (name, naziv, value, opis) => polje(naziv, h("input", { type: "date", name, value: value || "", required: true, ...opis }));
+const tekst = (name, naziv, value, opis) => polje(naziv, h("textarea", { name, maxlength: 2000, value: value || "", ...opis }));
+const red1 = (name, naziv, value, opis) => polje(naziv, h("input", { name, value: value || "", maxlength: 200, ...opis }));
+
+function ekranIspravke(r) {
+  const b2c = r.modul !== "B2B";
+  ekranIzmene("Ispravka podataka", r, [
+    b2c ? red1("racun", "Račun / dokaz kupovine", r.racun, { required: true })
+      : [red1("faktura", "Broj fakture", r.racun, { maxlength: 60 }), red1("otpremnica", "Broj otpremnice", r.otpremnica, { maxlength: 60 })],
+    tekst("opis", "Opis nedostatka", r.opis, { required: true, maxlength: 5000 }),
+    b2c ? tekst("izjava", "Izjava potrošača", r.izjava, { maxlength: 5000 }) : "",
+    tekst("napomena", "Napomena zaposlenog", r.napomena, { maxlength: 10000 }),
+    h("p", { klasa: "bledo" }, "Broj, datum prijema i podaci prodavnice i kupca se ne menjaju, kao ni u programu. Artikli se menjaju posebno."),
+  ], "Sačuvaj ispravku", "ispravka", (v) => v, "Podaci su ispravljeni.");
+}
+
+function ekranArtikla(r, a) {
+  const el = poljaArtikla(() => r.firma, r.modul === "B2B", a);
+  ekranIzmene(a ? "Izmena artikla" : "Nov artikal", r, [el], "Sačuvaj artikal", "artikal",
+    () => ({ ...el.podaci(), stavka: a ? a.id : null }), a ? "Artikal je izmenjen." : "Artikal je dodat.");
+}
+
+function ekranBrisanja(r, a) {
+  ekranIzmene("Brisanje artikla", r, [h("p", {}, a.naziv), red1("razlog", "Razlog", "", { required: true }),
+    h("p", { klasa: "bledo" }, "Ko je, kada i zašto obrisao artikal trajno ostaje u istoriji.")],
+  "Obriši artikal", "artikal/brisanje", (v) => ({ ...v, stavka: a.id }), "Artikal je obrisan.");
+}
+
+async function vratiArtikal(r, x) {
+  if (!confirm(`Vratiti artikal „${x.naziv}“ u reklamaciju?`)) return;
+  try {
+    await zovi(`/reklamacije/${r.id}/artikal/vracanje`, { stavka: x.id, verzija: r.verzija });
+    poruka("Artikal je vraćen.");
+    ekranReklamacije(r.id);
+  } catch (g) { if (g.vrsta !== "obradjeno") poruka(g.message); }
+}
+
+function ekranUklanjanja(r, p) {
+  ekranIzmene("Uklanjanje priloga", r, [h("p", {}, p.naziv), red1("razlog", "Razlog", "", { required: true }),
+    h("p", { klasa: "bledo" }, "Prilog se sklanja iz prikaza, a zapis o njemu ostaje.")],
+  "Ukloni prilog", "prilozi/uklanjanje", (v) => ({ ...v, prilog: p.id }), "Prilog je uklonjen.");
+}
+
+function ekranPregleda(r) {
+  const nazad = r.pregled && !r.pregled.vraceno;
+  ekranIzmene(nazad ? "Roba vraćena sa pregleda" : "Slanje na pregled", r, [
+    nazad ? h("p", { klasa: "bledo" }, `Na pregledu od ${datum(r.pregled.poslato)}: ${r.pregled.kuda}`)
+      : red1("kuda", "Kuda je poslata", "", { required: true, placeholder: "npr. Servis Elektro, Magacin" }),
+    dan("datum", nazad ? "Datum povratka" : "Datum slanja", danas(), { max: danas() }), tekst("napomena", "Napomena", "", { maxlength: 1000 }),
+  ], "Sačuvaj", "pregled", (v) => v, "Upisano u istoriju.");
+}
+
+function ekranIzjasnjenja(r) {
+  ekranIzmene("Izjašnjenje potrošača", r, [dan("primljeno", "Datum prijema izjašnjenja", danas(), { max: danas() }),
+    polje("Potrošač", izbor("saglasan", [["", "— izaberite —"], ["da", "je saglasan sa predlogom"], ["ne", "nije saglasan"]], "", { required: true })),
+    h("p", { klasa: "bledo" }, "Ako se potrošač ne izjasni u roku od 3 dana, smatra se da nije saglasan.")],
+  "Sačuvaj izjašnjenje", "izjasnjenje", (v) => ({ ...v, saglasan: v.saglasan === "da" }), "Izjašnjenje je sačuvano.");
+}
+
+function ekranProduzenja(r) {
+  ekranIzmene("Produženje roka", r, [dan("rok", "Novi rok", ""), dan("saglasnost", "Datum saglasnosti kupca", danas(), { max: danas() }),
+    tekst("razlog", "Razlog produženja", "", { required: true }),
+    h("p", { klasa: "bledo" }, "Rok se može produžiti samo jednom, uz saglasnost kupca.")],
+  "Produži rok", "produzenje", (v) => v, "Rok je produžen.");
+}
+
+function ekranResavanja(r) {
+  const b2c = r.modul !== "B2B";
+  ekranIzmene("Rešavanje reklamacije", r, [dan("datum", "Datum rešavanja", r.resena || danas()),
+    tekst("nacin", "Način rešavanja", r.nacin_resavanja, { required: true }),
+    b2c ? red1("refundacija", "Broj računa refundacije", "", { maxlength: 100 }) : "",
+    b2c ? h("p", { klasa: "bledo" }, "Ako je kupcu vraćen novac (ceo ili deo) ili je roba vraćena i zamenjena, izdaje se fiskalni račun „refundacija“. Njegov broj se upisuje uz način rešavanja.") : ""],
+  "Sačuvaj rešenje", "resavanje", (v) => v, "Rešenje je sačuvano. Po potrebi promenite i status.");
+}
+
+function ekranZahteva(r) {
+  prikaz++;
+  zaglavlje("Zahtev za dokumentaciju", r.broj);
+  scrollTo(0, 0);
+  const nazad = () => ekranReklamacije(r.id);
+  postavi(obrazac([tekst("tekst", "Šta kupac treba da dostavi", "", { required: true, maxlength: 3000 }), dan("do", "Dostaviti do", "", { required: false })],
+    "Napravi PDF", async (v) => {
+      const d = await zovi(`/reklamacije/${r.id}/dokument`, { vrsta: "dodatna_dokumentacija", tekst: v.tekst, do: v.do || null });
+      postavi(h("div", { klasa: "kartica" }, h("p", {}, "Zahtev je napravljen i sačuvan uz reklamaciju."),
+        h("a", { klasa: "glavno", href: `${API}/prilozi/${d.id}`, target: "_blank", rel: "noopener" }, "Otvori zahtev (PDF)")),
+      h("button", { klasa: "sporedno", onclick: nazad }, "Nazad na reklamaciju"));
+    }, "kartica"), h("button", { klasa: "sporedno", onclick: nazad }, "Odustani"));
+}
+
 // ------------------------------------------------------------------ slike i dokumenta
 /** Smanjena JPEG slika bez podataka o lokaciji i telefonu (crta se ponovo); isto podešavanje firme kao u programu. */
 async function pripremiSliku(fajl, px) {
@@ -436,10 +557,30 @@ async function pripremiSliku(fajl, px) {
   return { podaci, mali };
 }
 
-/** „Slikaj“ (samo telefon) i „Izaberi slike“. */
-function dugmadZaSlike(primi) {
+const nastavak = (naziv) => (naziv.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+
+/** Slika se smanjuje; dokument (i HEIC koji pregledač ne ume da otvori) ide ceo, ako je vrsta dozvoljena. */
+async function pripremiPrilog(f, d) {
+  const n = nastavak(f.name);
+  if (f.type.startsWith("image/") || [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"].includes(n)) {
+    try { return { slika: true, naziv: f.name, ...(await pripremiSliku(f, d.slika_px)) }; } catch (g) { if (n !== ".heic") throw g; }
+  }
+  if (!d.fajlovi.includes(n)) throw new Greska(`„${f.name}“ nije podržan. Dodajte PDF, Word, Excel, tekst ili sliku.`);
+  if (f.size > d.fajl_najvise) throw new Greska(`„${f.name}“ je veći od ${Math.round(d.fajl_najvise / 1048576)} MB. Dodajte ga u programu na računaru.`);
+  if (!f.size) throw new Greska(`„${f.name}“ je prazan.`);
+  const url = await new Promise((uredu, greska) => {
+    const citac = new FileReader();
+    citac.onload = () => uredu(citac.result);
+    citac.onerror = () => greska(new Greska(`„${f.name}“ ne može da se pročita.`));
+    citac.readAsDataURL(f);
+  });
+  return { slika: false, naziv: f.name, podaci: url.slice(url.indexOf(",") + 1) };
+}
+
+/** „Slikaj“ (samo telefon), „Izaberi slike“ i „Dodaj dokument“. */
+function dugmadZaPriloge(primi) {
   const biraj = (naziv, opis) => {
-    const ulaz = h("input", { type: "file", accept: "image/*", hidden: true, ...opis, onchange: async () => {
+    const ulaz = h("input", { type: "file", hidden: true, ...opis, onchange: async () => {
       const fajlovi = [...ulaz.files];
       ulaz.value = "";
       if (fajlovi.length) await primi(fajlovi);
@@ -447,23 +588,26 @@ function dugmadZaSlike(primi) {
     return [ulaz, h("button", { type: "button", klasa: "sporedno", onclick: () => ulaz.click() }, naziv)];
   };
   const dodirom = matchMedia("(pointer: coarse)").matches;
-  return h("div", { klasa: "uredno" }, dodirom ? biraj("Slikaj", { capture: "environment" }) : "", biraj(dodirom ? "Izaberi slike" : "Dodaj slike", { multiple: true }));
+  return h("div", { klasa: "uredno" }, dodirom ? biraj("Slikaj", { accept: "image/*", capture: "environment" }) : "",
+    biraj(dodirom ? "Izaberi slike" : "Dodaj slike", { accept: "image/*", multiple: true }), biraj("Dodaj dokument", { multiple: true }));
 }
 
-async function dodajSlike(r, fajlovi) {
+async function dodajPriloge(r, fajlovi) {
   const moj = prikaz;
   let dodato = 0;
   try {
-    const { slika_px: px } = await zovi("/unos");
-    for (const f of fajlovi) {  // jedna po jedna: prekid veze ne poništava već poslate
-      poruka(`Šaljem sliku ${dodato + 1} od ${fajlovi.length}…`);
-      await zovi(`/reklamacije/${r.id}/slike`, { slike: [(await pripremiSliku(f, px)).podaci] });
+    const d = await zovi("/unos");
+    for (const f of fajlovi) {  // jedan po jedan: prekid veze ne poništava već poslate
+      poruka(`Šaljem ${dodato + 1} od ${fajlovi.length}…`);
+      const p = await pripremiPrilog(f, d);
+      if (p.slika) await zovi(`/reklamacije/${r.id}/slike`, { slike: [p.podaci] });
+      else await zovi(`/reklamacije/${r.id}/prilozi`, { fajlovi: [{ naziv: p.naziv, sadrzaj: p.podaci }] });
       dodato++;
     }
-    poruka(dodato === 1 ? "Slika je dodata." : `Dodato slika: ${dodato}.`);
+    poruka(dodato === 1 ? "Prilog je dodat." : `Dodato priloga: ${dodato}.`);
   } catch (g) {
     if (g.vrsta === "obradjeno") return;
-    poruka(`${dodato ? `Dodato ${dodato} od ${fajlovi.length}. ` : ""}${g instanceof Greska ? g.message : "Slika nije dodata."}`);
+    poruka(`${dodato ? `Dodato ${dodato} od ${fajlovi.length}. ` : ""}${g instanceof Greska ? g.message : "Prilog nije dodat."}`);
   }
   if (dodato && moj === prikaz) ekranReklamacije(r.id);
 }
@@ -488,25 +632,115 @@ function napraviDokument(id, vrsta, naziv) {
   return mesto;
 }
 
-// ------------------------------------------------------------------ nova reklamacija (ADR-051)
+// ------------------------------------------------------------------ nova reklamacija (ADR-051, ADR-052)
+const obavezno = (naziv, el) => h("label", {}, naziv, h("span", { klasa: "zvezdica", "aria-hidden": "true" }, " *"), el);
+
 function ekranUnosa() {
   zaglavlje("Nova reklamacija", ja.prodavac || ja.ime, "#/");
   scrollTo(0, 0);
   if (nacrt) { prikaz++; postavi(nacrt); return; }
-  ucitaj(() => zovi("/unos"), (d) => { nacrt = obrazacUnosa(d); postavi(nacrt); }, ekranUnosa);
+  ucitaj(() => zovi("/unos"), (d) => { nacrt = obrazacUnosa(d, !d.prodavnice.length); postavi(nacrt); }, ekranUnosa);
 }
 
-function obrazacUnosa(d) {
-  const oznaka = crypto.randomUUID();  // ponovljeno slanje posle prekida veze ne pravi drugu reklamaciju
-  const slike = [];
+/** Polje sa predlozima sa servera dok se kuca. */
+function saPredlozima(ulaz, trazi, prikazi, izaberi) {
+  const predlozi = h("div", { klasa: "predlozi" });
+  let sat = 0, krug = 0;
+  ulaz.addEventListener("input", () => {
+    clearTimeout(sat);
+    const moj = ++krug;
+    sat = setTimeout(async () => {
+      if (ulaz.value.trim().length < 2) { predlozi.replaceChildren(); return; }
+      try {
+        const nadjeni = await trazi(ulaz.value.trim());
+        if (moj !== krug) return;
+        predlozi.replaceChildren(...nadjeni.map((x) => h("button", { type: "button", onclick: () => { krug++; predlozi.replaceChildren(); izaberi(x); } }, prikazi(x))));
+      } catch { /* bez predloga se upisuje ručno */ }
+    }, 300);
+  });
+  return predlozi;
+}
+
+/** Polja jednog artikla; `podaci()` vraća ono što server očekuje. */
+function poljaArtikla(firma, b2b, a) {
   const unos = (name, opis) => h("input", { name, ...opis });
-  const obavezno = (naziv, el) => h("label", {}, naziv, h("span", { klasa: "zvezdica", "aria-hidden": "true" }, " *"), el);
+  let izabran = a && a.artikal_id ? { id: a.artikal_id, sifra: a.sifra } : null;  // ručna izmena šifre raskida vezu
+  const v = a || { naziv: "", sifra: "", serijski: "", kolicina: "1", cena: "", nabavna: "", opis: "" };
+  const naziv = unos("a_naziv", { required: true, maxlength: 200, value: v.naziv });
+  const sifra = unos("a_sifra", { maxlength: 60, value: v.sifra });
+  const el = h("div", { klasa: "artikal" },
+    obavezno("Naziv artikla (kucajte naziv ili šifru)", naziv),
+    saPredlozima(naziv, (tekst) => zovi("/artikli", { firma: firma(), tekst }), (x) => [x.naziv, x.sifra ? h("small", {}, ` ${x.sifra}`) : ""],
+      (x) => { naziv.value = x.naziv; sifra.value = x.sifra; izabran = x; }),
+    h("div", { klasa: "dva" }, polje("Šifra", sifra), polje("Količina", unos("a_kolicina", { value: v.kolicina, inputmode: "decimal", maxlength: 20 })),
+      polje("Cena (RSD)", unos("a_cena", { value: v.cena, inputmode: "decimal", maxlength: 20 })),
+      b2b ? polje("Nabavna cena (RSD)", unos("a_nabavna", { value: v.nabavna, inputmode: "decimal", maxlength: 20 })) : ""),
+    polje("Serijski brojevi (jedan po redu)", h("textarea", { name: "a_serijski", klasa: "nisko", maxlength: 500, value: v.serijski })),
+    a ? polje("Opis nedostatka ovog artikla", h("textarea", { name: "a_opis", klasa: "nisko", maxlength: 2000, value: v.opis })) : "");
+  el.podaci = () => {
+    const p = (n) => el.querySelector(`[name=a_${n}]`)?.value || "";
+    return { naziv: p("naziv"), sifra: p("sifra"), serijski: p("serijski"), kolicina: p("kolicina"), cena: p("cena"), nabavna: p("nabavna"),
+      opis: p("opis"), artikal_id: izabran && izabran.sifra === p("sifra") ? izabran.id : null };
+  };
+  return el;
+}
+
+/** Izbor poslovnog partnera, uz unos novog (ko ima pravo na šifarnik). */
+function izborPartnera(firma, sme) {
+  let izabran = null;
+  const ulaz = h("input", { name: "p_trazi", required: true, maxlength: 100, autocomplete: "off" });
+  const info = h("p", { klasa: "bledo" }, "Kucajte naziv ili PIB, pa izaberite partnera sa spiska.");
+  const uzmi = (p) => {
+    izabran = p;
+    ulaz.value = p.naziv;
+    const rok = (n) => n ? `${n}` : "–";
+    info.textContent = [p.pib && `PIB ${p.pib}`, p.mesto, `ugovoreno: odgovor ${rok(p.odgovor)} / rešavanje ${rok(p.resavanje)} ${p.radni ? "radnih" : "kalendarskih"} dana`].filter(Boolean).join(" · ");
+  };
+  ulaz.addEventListener("input", () => { izabran = null; info.textContent = "Izaberite partnera sa spiska."; });
+  const predlozi = saPredlozima(ulaz, (tekst) => zovi("/partneri", { firma: firma(), tekst }), (p) => [p.naziv, h("small", {}, ` ${[p.pib, p.mesto].filter(Boolean).join(" · ")}`)], uzmi);
+  const u = (n, naziv, opis) => polje(naziv, h("input", { name: `p_${n}`, maxlength: 200, ...opis }));
+  const greska = h("p", { klasa: "greska", role: "alert", hidden: true });
+  const nov = h("details", { klasa: "stavka" }, h("summary", {}, "Novi partner"), h("div", { klasa: "dva" },
+    u("naziv", "Naziv"), u("pib", "PIB", { inputmode: "numeric", maxlength: 20 }), u("maticni", "Matični broj", { inputmode: "numeric", maxlength: 20 }),
+    u("adresa", "Adresa"), u("mesto", "Mesto", { maxlength: 100 }), u("postanski", "Poštanski broj", { maxlength: 20 }), u("osoba", "Kontakt osoba"),
+    u("telefon", "Telefon", { type: "tel", maxlength: 60 }), u("email", "E-mail", { inputmode: "email", autocapitalize: "none" }),
+    u("rok_odgovor", "Ugovoren rok za odgovor (dana)", { type: "number", min: 1, max: 365 }), u("rok_resavanje", "Ugovoren rok za rešavanje (dana)", { type: "number", min: 1, max: 365 }),
+    polje("Vrsta dana", izbor("p_dani", [["calendar", "Kalendarski"], ["working", "Radni"]], "calendar"))),
+  greska, h("button", { type: "button", klasa: "sporedno", onclick: async (e) => {
+    const taster = e.currentTarget, v = {};
+    nov.querySelectorAll("[name]").forEach((x) => { v[x.name.slice(2)] = x.value.trim(); });
+    greska.hidden = true;
+    taster.disabled = true;
+    try {
+      const telo = { ...v, firma: firma(), rok_odgovor: Number(v.rok_odgovor) || null, rok_resavanje: Number(v.rok_resavanje) || null };
+      const d = await zovi("/partneri/novi", telo);
+      uzmi({ id: d.id, naziv: v.naziv, pib: v.pib, mesto: v.mesto, odgovor: telo.rok_odgovor, resavanje: telo.rok_resavanje, radni: v.dani === "working" });
+      nov.querySelectorAll("input").forEach((x) => { x.value = ""; });
+      nov.open = false;
+      poruka("Partner je sačuvan.");
+    } catch (g) {
+      if (g.vrsta !== "obradjeno") { greska.textContent = g instanceof Greska ? g.message : "Partner nije sačuvan."; greska.hidden = false; }
+    } finally { taster.disabled = false; }
+  } }, "Sačuvaj partnera"));
+  const el = h("div", {}, obavezno("Poslovni partner", ulaz), predlozi, info, sme ? nov : "");
+  el.partner = () => izabran;
+  el.ponisti = () => { izabran = null; ulaz.value = ""; info.textContent = "Kucajte naziv ili PIB, pa izaberite partnera sa spiska."; };
+  return el;
+}
+
+function obrazacUnosa(d, b2b) {
+  const oznaka = crypto.randomUUID();  // ponovljeno slanje posle prekida veze ne pravi drugu reklamaciju
+  const unos = (name, opis) => h("input", { name, ...opis });
+  const mesta = b2b ? d.firme : d.prodavnice;
+  const vise = !b2b && d.prodavnice.some((x) => x.firma !== d.prodavnice[0].firma);
   const vrsta = h("select", { name: "vrsta_robe" });
-  const prodavnica = h("select", { name: "prodavnica", onchange: () => ispisiVrste() }, d.prodavnice.map((p) => h("option", { value: p.id }, d.prodavnice.some((x) => x.firma !== p.firma) ? `${p.naziv} (${p.firma})` : p.naziv)));
-  if (d.prodavnice.some((p) => p.id === filter.prodavnica)) prodavnica.value = filter.prodavnica;
+  const gde = h("select", { name: "gde", onchange: () => { ispisiVrste(); partner?.ponisti(); } }, mesta.map((p) => h("option", { value: p.id }, vise ? `${p.naziv} (${p.firma})` : p.naziv)));
+  if (!b2b && mesta.some((p) => p.id === filter.prodavnica)) gde.value = filter.prodavnica;
+  const firma = () => b2b ? gde.value : mesta.find((p) => p.id === gde.value).firma_id;
+  const partner = b2b ? izborPartnera(firma, d.novi_partner) : null;
   const ispisiVrste = () => {
     const bilo = vrsta.value || "ostalo";
-    vrsta.replaceChildren(...d.prodavnice.find((p) => p.id === prodavnica.value).vrste.map(([v, t]) => h("option", { value: v }, t)));
+    vrsta.replaceChildren(...mesta.find((p) => p.id === gde.value).vrste.map(([v, t]) => h("option", { value: v }, t)));
     vrsta.value = bilo;
     if (vrsta.selectedIndex < 0) vrsta.value = "ostalo";
     if (vrsta.selectedIndex < 0) vrsta.selectedIndex = 0;
@@ -515,100 +749,89 @@ function obrazacUnosa(d) {
 
   // artikli
   const artikli = h("div", {});
+  const osveziUkloni = () => artikli.querySelectorAll(".ukloni").forEach((b) => { b.hidden = artikli.children.length < 2; });
   const dodajArtikal = () => {
-    let izabran = null;  // artikal iz šifarnika; ručna izmena šifre raskida vezu
-    const predlozi = h("div", { klasa: "predlozi" });
-    let sat = 0, krug = 0;
-    const naziv = unos("a_naziv", { required: true, maxlength: 200, oninput: () => {
-      clearTimeout(sat);
-      const moj = ++krug;
-      sat = setTimeout(async () => {
-        const tekst = naziv.value.trim();
-        if (tekst.length < 2) { predlozi.replaceChildren(); return; }
-        try {
-          const nadjeni = await zovi("/artikli", { prodavnica: prodavnica.value, tekst });
-          if (moj !== krug) return;
-          predlozi.replaceChildren(...nadjeni.map((a) => h("button", { type: "button", onclick: () => {
-            krug++;
-            naziv.value = a.naziv; sifra.value = a.sifra; izabran = a;
-            predlozi.replaceChildren();
-          } }, a.naziv, a.sifra ? h("small", {}, ` ${a.sifra}`) : "")));
-        } catch { /* bez predloga se naziv upisuje ručno */ }
-      }, 300);
-    } });
-    const sifra = unos("a_sifra", { maxlength: 60 });
-    const el = h("div", { klasa: "stavka artikal" },
-      obavezno("Naziv artikla (kucajte naziv ili šifru)", naziv), predlozi,
-      h("div", { klasa: "dva" }, polje("Šifra", sifra), polje("Serijski broj", unos("a_serijski", { maxlength: 500 })),
-        polje("Količina", unos("a_kolicina", { value: "1", inputmode: "decimal", maxlength: 20 })),
-        polje("Cena (RSD)", unos("a_cena", { inputmode: "decimal", maxlength: 20 }))),
+    const polja = poljaArtikla(firma, b2b, null);
+    const el = h("div", { klasa: "stavka" }, polja,
       h("button", { type: "button", klasa: "sporedno ukloni", onclick: () => { el.remove(); osveziUkloni(); } }, "Ukloni artikal"));
-    el.podaci = () => {
-      const v = (n) => el.querySelector(`[name=${n}]`).value;
-      return { naziv: v("a_naziv"), sifra: v("a_sifra"), serijski: v("a_serijski"), kolicina: v("a_kolicina"), cena: v("a_cena"),
-        artikal_id: izabran && izabran.sifra === v("a_sifra") && izabran.naziv === v("a_naziv") ? izabran.id : null };
-    };
+    el.podaci = polja.podaci;
     artikli.append(el);
     osveziUkloni();
   };
-  const osveziUkloni = () => artikli.querySelectorAll(".ukloni").forEach((b) => { b.hidden = artikli.children.length < 2; });
   dodajArtikal();
 
-  // slike
-  const spisak = h("div", { klasa: "slike" }), stanjeSlika = h("p", { klasa: "greska", role: "alert", hidden: true });
+  // slike i dokumenti
+  const prilozi = [];
+  const spisak = h("div", { klasa: "slike" }), dokumenti = h("div", {}), stanjePriloga = h("p", { klasa: "greska", role: "alert", hidden: true });
   let priprema = Promise.resolve();
-  const primiSlike = (fajlovi) => priprema = priprema.then(async () => {
-    stanjeSlika.hidden = true;
+  const primi = (fajlovi) => priprema = priprema.then(async () => {
+    stanjePriloga.hidden = true;
     for (const f of fajlovi) {
       try {
-        if (slike.length >= d.slika_najvise) throw new Greska(`Uz unos ide najviše ${d.slika_najvise} slika. Ostale dodajte posle čuvanja.`);
-        const s = await pripremiSliku(f, d.slika_px);
-        slike.push(s);
-        const el = h("div", { klasa: "izabrana" }, s.mali, h("button", { type: "button", "aria-label": "Ukloni sliku",
-          onclick: () => { slike.splice(slike.indexOf(s), 1); el.remove(); } }, "✕"));
-        spisak.append(el);
+        if (prilozi.length >= d.slika_najvise) throw new Greska(`Uz unos ide najviše ${d.slika_najvise} priloga. Ostale dodajte posle čuvanja.`);
+        const p = await pripremiPrilog(f, d);
+        prilozi.push(p);
+        const skloni = { type: "button", onclick: () => { prilozi.splice(prilozi.indexOf(p), 1); el.remove(); } };
+        const el = p.slika ? h("div", { klasa: "izabrana" }, p.mali, h("button", { ...skloni, "aria-label": "Ukloni sliku" }, "✕"))
+          : h("div", { klasa: "stavka vrh" }, h("span", {}, p.naziv), h("button", { ...skloni, klasa: "sporedno malo" }, "Ukloni"));
+        (p.slika ? spisak : dokumenti).append(el);
       } catch (g) {
-        stanjeSlika.textContent = g instanceof Greska ? g.message : `„${f.name}“ nije dodata.`;
-        stanjeSlika.hidden = false;
+        stanjePriloga.textContent = g instanceof Greska ? g.message : `„${f.name}“ nije dodat.`;
+        stanjePriloga.hidden = false;
       }
     }
   });
 
+  const odbaci = () => !(f.zapoceto || prilozi.length) || confirm("Odbaciti unos? Upisani podaci i prilozi se brišu.");
+  const prebaci = (na) => { if (na !== b2b && odbaci()) { nacrt = obrazacUnosa(d, na); postavi(nacrt); } };
+  const primljena = obavezno("Datum i vreme prijema", unos("primljena", { type: "datetime-local", required: true, value: d.sada }));
   const f = obrazac([
+    d.prodavnice.length && d.firme.length ? h("div", { klasa: "prekidac", role: "group", "aria-label": "Vrsta reklamacije" },
+      [[false, "Potrošač (B2C)"], [true, "Firma (B2B)"]].map(([v, t]) => h("button", { type: "button", "aria-pressed": String(v === b2b), onclick: () => prebaci(v) }, t))) : "",
     h("section", { klasa: "kartica" }, h("h2", {}, "Prijem"), h("div", { klasa: "dva" },
-      polje("Prodavnica", prodavnica),
-      obavezno("Datum i vreme prijema", unos("primljena", { type: "datetime-local", required: true, value: d.sada })),
-      polje("Način prijema", izbor("nacin_prijema", d.prijemi, "licno")), polje("Vrsta robe/usluge", vrsta))),
-    h("section", { klasa: "kartica" }, h("h2", {}, "Potrošač"), h("div", { klasa: "dva" },
-      obavezno("Ime i prezime", unos("ime", { required: true, maxlength: 200 })),
-      obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 60 })),
-      polje("E-mail", unos("email", { inputmode: "email", autocapitalize: "none", maxlength: 200 })),
-      polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto", unos("mesto", { maxlength: 100 })),
-      polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 20 }))),
+      polje(b2b ? "Pravno lice" : "Prodavnica", gde), primljena,
+      b2b ? "" : polje("Način prijema", izbor("nacin_prijema", d.prijemi, "licno")), polje("Vrsta robe/usluge", vrsta))),
+    b2b ? h("section", { klasa: "kartica" }, h("h2", {}, "Poslovni partner"), partner)
+      : h("section", { klasa: "kartica" }, h("h2", {}, "Potrošač"), h("div", { klasa: "dva" },
+        obavezno("Ime i prezime", unos("ime", { required: true, maxlength: 200 })),
+        obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 60 })),
+        polje("E-mail", unos("email", { inputmode: "email", autocapitalize: "none", maxlength: 200 })),
+        polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto", unos("mesto", { maxlength: 100 })),
+        polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 20 }))),
       h("p", { klasa: "bledo" }, "Unosite samo podatke potrebne za komunikaciju sa potrošačem.")),
     h("section", { klasa: "kartica" }, h("h2", {}, "Artikli"), artikli,
       h("button", { type: "button", klasa: "sporedno", onclick: dodajArtikal }, "+ Još jedan artikal")),
-    h("section", { klasa: "kartica" }, h("h2", {}, "Reklamacija"), h("div", { klasa: "dva" },
+    h("section", { klasa: "kartica" }, h("h2", {}, "Reklamacija"), b2b ? h("div", { klasa: "dva" },
+      polje("Broj fakture", unos("faktura", { maxlength: 60 })), polje("Broj otpremnice", unos("otpremnica", { maxlength: 60 })),
+      polje("Datum isporuke", unos("isporuceno", { type: "date", max: d.sada.slice(0, 10) })),
+      polje("Rok za odgovor (dana; prazno = iz ugovora)", unos("rok_odgovor", { type: "number", min: 1, max: 365 })),
+      polje("Rok za rešavanje (dana; prazno = iz ugovora)", unos("rok_resavanje", { type: "number", min: 1, max: 365 }))) : h("div", { klasa: "dva" },
       obavezno("Račun / dokaz kupovine", unos("racun", { required: true, maxlength: 200 })),
       obavezno("Datum kupovine", unos("kupljeno", { type: "date", required: true, max: d.sada.slice(0, 10) })),
       obavezno("Zahtev potrošača", izbor("zahtev", [["", "— izaberite —"], ...d.zahtevi], "", { required: true })),
       polje("Obrazloženje zahteva", unos("zahtev_napomena", { maxlength: 2000 }))),
       obavezno("Opis nedostatka", h("textarea", { name: "opis", required: true, maxlength: 5000 })),
-      polje("Izjava potrošača", h("textarea", { name: "izjava", maxlength: 5000 })),
-      polje("Napomena zaposlenog", h("textarea", { name: "napomena", maxlength: 2000 }))),
-    h("section", { klasa: "kartica" }, h("h2", {}, "Slike"), dugmadZaSlike(primiSlike), stanjeSlika, spisak),
+      b2b ? "" : polje("Izjava potrošača", h("textarea", { name: "izjava", maxlength: 5000 })),
+      polje("Napomena zaposlenog", h("textarea", { name: "napomena", maxlength: 2000 })),
+      b2b ? "" : h("label", { klasa: "kvacica" }, h("input", { type: "checkbox", name: "odmah" }), "Rešeno odmah pri prijemu")),
+    h("section", { klasa: "kartica" }, h("h2", {}, "Slike i dokumenta"), dugmadZaPriloge(primi), stanjePriloga, spisak, dokumenti),
   ], "Sačuvaj reklamaciju", async (v) => {
     await priprema;
-    if (slike.reduce((n, s) => n + s.podaci.length, 0) > 22e6) throw new Greska("Slike su zajedno prevelike. Uklonite nekoliko, pa ih dodajte posle čuvanja.");
-    const telo = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("a_")));
-    const r = await zovi("/reklamacije", { ...telo, oznaka, prodavnica: prodavnica.value, zahtev: v.zahtev || null, kupljeno: v.kupljeno || null,
-      artikli: [...artikli.children].map((a) => a.podaci()), slike: slike.map((s) => s.podaci) });
+    if (prilozi.reduce((n, p) => n + p.podaci.length, 0) > 22e6) throw new Greska("Prilozi su zajedno preveliki. Uklonite nekoliko, pa ih dodajte posle čuvanja.");
+    if (b2b && !partner.partner()) throw new Greska("Izaberite poslovnog partnera sa spiska.");
+    const telo = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("a_") && !k.startsWith("p_") && k !== "gde"));
+    Object.assign(telo, { oznaka, artikli: [...artikli.children].map((a) => a.podaci()), slike: prilozi.filter((p) => p.slika).map((p) => p.podaci),
+      fajlovi: prilozi.filter((p) => !p.slika).map((p) => ({ naziv: p.naziv, sadrzaj: p.podaci })) });
+    if (b2b) Object.assign(telo, { firma: gde.value, partner: partner.partner().id, isporuceno: v.isporuceno || null,
+      rok_odgovor: Number(v.rok_odgovor) || null, rok_resavanje: Number(v.rok_resavanje) || null });
+    else Object.assign(telo, { prodavnica: gde.value, zahtev: v.zahtev || null, kupljeno: v.kupljeno || null, odmah: v.odmah === "on" });
+    const r = await zovi(b2b ? "/reklamacije/b2b" : "/reklamacije", telo);
     nacrt = null;
     sacuvana(r);
   }, "unos");
   f.addEventListener("input", () => { f.zapoceto = true; });
   f.append(h("button", { type: "button", klasa: "sporedno", onclick: () => {
-    if ((f.zapoceto || slike.length) && !confirm("Odbaciti unos? Upisani podaci i slike se brišu.")) return;
+    if (!odbaci()) return;
     nacrt = null;
     location.hash = "#/";
   } }, "Odustani"));
@@ -629,11 +852,80 @@ function sacuvana(r) {
 }
 addEventListener("beforeunload", (e) => { if (nacrt && nacrt.zapoceto) e.preventDefault(); });
 
+// ------------------------------------------------------------------ izveštaji (ADR-052)
+function periodi() {
+  const [g, m] = danas().split("-").map(Number);
+  const d = (y, mes, dn) => new Date(Date.UTC(y, mes, dn)).toISOString().slice(0, 10);
+  return { ova_godina: ["Ova godina", d(g, 0, 1), d(g, 11, 31)], prosla_godina: ["Prošla godina", d(g - 1, 0, 1), d(g - 1, 11, 31)],
+    ovaj_mesec: ["Ovaj mesec", d(g, m - 1, 1), d(g, m, 0)], prosli_mesec: ["Prošli mesec", d(g, m - 2, 1), d(g, m - 1, 0)],
+    proizvoljno: ["Proizvoljan period"] };
+}
+
+function ekranIzvestaja() {
+  zaglavlje("Izveštaji", ja.firma, "#/");
+  scrollTo(0, 0);
+  ucitaj(() => zovi("/izvestaji"), crtajIzvestaje, ekranIzvestaja);
+}
+
+function crtajIzvestaje(d) {
+  if (!d.firme.length) { postavi(h("p", { klasa: "prazno" }, "Nemate pravo na izveštaje.")); return; }
+  const P = periodi();
+  const rezultat = h("div", {});
+  const firma = izbor("firma", d.firme.map((f) => [f.id, f.naziv]), d.firme[0].id, { onchange: () => osvezi() });
+  const modul = h("select", { name: "modul", onchange: () => osvezi() }), vrsta = h("select", { name: "vrsta", onchange: () => rezultat.replaceChildren() });
+  const od = h("input", { type: "date", name: "od", required: true, value: P.ova_godina[1] }), doo = h("input", { type: "date", name: "do", required: true, value: P.ova_godina[2] });
+  const period = izbor("period", Object.entries(P).map(([k, v]) => [k, v[0]]), "ova_godina", { onchange: () => {
+    if (P[period.value][1]) [od.value, doo.value] = P[period.value].slice(1);
+  } });
+  for (const x of [od, doo]) x.addEventListener("input", () => { period.value = "proizvoljno"; });
+  const prodavnice = h("div", { klasa: "stavka" });
+  const trenutna = () => d.firme.find((f) => f.id === firma.value);
+  const izaberi = (el, stavke) => { const bilo = el.value; el.replaceChildren(...stavke.map(([v, t]) => h("option", { value: v }, t))); if (stavke.some(([v]) => v === bilo)) el.value = bilo; };
+  const osvezi = () => {
+    rezultat.replaceChildren();
+    izaberi(modul, trenutna().moduli.map((m) => [m, m === "B2C" ? "Potrošači (B2C)" : "Firme (B2B)"]));
+    izaberi(vrsta, d.vrste[modul.value]);
+    const p = modul.value === "B2C" ? trenutna().prodavnice : [];
+    prodavnice.replaceChildren(p.length > 1 ? h("details", {}, h("summary", {}, "Prodavnice (podrazumevano sve)"),
+      p.map((x) => h("label", { klasa: "kvacica" }, h("input", { type: "checkbox", value: x.id, checked: true }), x.naziv))) : "");
+    prodavnice.hidden = p.length < 2;
+  };
+  osvezi();
+  const f = obrazac([h("div", { klasa: "dva" }, d.firme.length > 1 ? polje("Pravno lice", firma) : "", polje("Reklamacije", modul), polje("Izveštaj", vrsta),
+    polje("Period", period), polje("Od", od), polje("Do", doo)), prodavnice], "Prikaži", async () => {
+    const kucice = [...prodavnice.querySelectorAll("input")], izabrane = kucice.filter((k) => k.checked).map((k) => k.value);
+    if (kucice.length && !izabrane.length) throw new Greska("Izaberite bar jednu prodavnicu.");
+    const z = { vrsta: vrsta.value, firma: firma.value, modul: modul.value, od: od.value, do: doo.value,
+      prodavnice: izabrane.length === kucice.length ? [] : izabrane };
+    rezultat.replaceChildren(h("p", { klasa: "ceka" }, "Pravim izveštaj…"));
+    try { const r = await zovi("/izvestaji", z); if (rezultat.isConnected) crtajIzvestaj(rezultat, r, z); } catch (g) { rezultat.replaceChildren(); throw g; }
+  }, "kartica siroka");
+  f.addEventListener("change", () => rezultat.replaceChildren());  // PDF i Excel uvek odgovaraju onome što je prikazano
+  postavi(f, rezultat);
+}
+
+function crtajIzvestaj(mesto, r, z) {
+  const upit = new URLSearchParams();
+  for (const [k, v] of Object.entries(z)) for (const x of [v].flat()) upit.append(k, x);  // samo oznake i datumi, bez ličnih podataka
+  const celija = (tag, tekst, i) => h(tag, { klasa: r.kolone[i].broj ? "broj" : "" }, tekst);
+  const red = (tag, x) => h("tr", {}, x.map((v, i) => celija(tag, v, i)));
+  mesto.replaceChildren(h("section", { klasa: "kartica siroka" }, h("h2", {}, r.naslov), h("p", { klasa: "bledo" }, r.podnaslov),
+    r.redovi.length ? h("div", { klasa: "uredno" }, h("a", { klasa: "glavno", href: `${API}/izvestaji/pdf?${upit}`, target: "_blank", rel: "noopener" }, "PDF"),
+      h("a", { klasa: "glavno", href: `${API}/izvestaji/excel?${upit}` }, "Excel")) : "",
+    r.sazetak.length ? h("p", {}, r.sazetak.map(([k, v]) => `${k}: ${v}`).join(" · ")) : "",
+    r.redovi.length ? h("div", { klasa: "tabela", tabindex: "0", role: "region", "aria-label": r.naslov }, h("table", {}, h("thead", {}, red("th", r.kolone.map((k) => k.naziv))),
+      h("tbody", {}, r.redovi.map((x) => red("td", x))), r.zbir ? h("tfoot", {}, red("td", r.zbir)) : ""))
+      : h("p", { klasa: "prazno" }, "Nema podataka za izabrani period."),
+    r.ukupno_redova > r.redovi.length ? h("p", { klasa: "bledo" }, `Prikazano prvih ${r.redovi.length} od ${r.ukupno_redova} redova. Ceo izveštaj je u PDF-u i Excel-u.`) : "",
+    r.napomene.map((n) => h("p", { klasa: "bledo" }, n))));
+}
+
 // ------------------------------------------------------------------ kretanje i zaključavanje
 function idi() {
   if (!ja) return;
   document.querySelectorAll("dialog").forEach((d) => d.remove());
-  if (location.hash === "#/nova" && ja.unos) { ekranUnosa(); return; }
+  if (location.hash === "#/nova" && (ja.unos || ja.unos_b2b)) { ekranUnosa(); return; }
+  if (location.hash === "#/izvestaji" && ja.izvestaji) { ekranIzvestaja(); return; }
   const m = /^#\/r\/([0-9a-f-]{36})$/.exec(location.hash);
   if (m) ekranReklamacije(m[1]); else ekranSpiska();
 }

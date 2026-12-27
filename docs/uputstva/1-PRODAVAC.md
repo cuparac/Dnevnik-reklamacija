@@ -78,9 +78,10 @@ Dole u prozoru piše „NEPOSLATO“ dok se veza ne vrati, a program je tada sam
 
 Ako vam je administrator odobrio telefon, u njegovom pregledaču se prijavljujete istim nalogom. Potreban je internet.
 
-- **Reklamacija je već uneta na računaru:** otvorite je sa spiska na telefonu i dodirnite **Slikaj** ili **Izaberi slike**.
+- **Reklamacija je već uneta na računaru:** otvorite je sa spiska na telefonu i dodirnite **Slikaj**, **Izaberi slike** ili **Dodaj dokument**.
 - **Računar ne radi:** dodirnite **+ Nova reklamacija**, popunite polja sa zvezdicom, dodajte slike i sačuvajte. Zatim
   napravite **Potvrdu o prijemu (PDF)**, pa je odštampajte ili pošaljite kupcu.
+- Pod **Još radnji** su napomena, ispravka podataka, slanje robe na pregled i ostalo. Izveštaji su na početnom ekranu.
 - Posle 10 minuta bez rada telefon traži prijavu, a nesačuvan unos se briše.
 
 ## 4. Pronalaženje reklamacije

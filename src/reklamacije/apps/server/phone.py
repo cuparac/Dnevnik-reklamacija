@@ -18,7 +18,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -27,6 +27,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from reklamacije.apps.server import web_reports
 from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod
@@ -38,10 +39,13 @@ from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import ConflictError, DeviceRevoked, DomainError, NotFound, SessionExpired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services.base import Clock
-from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SearchFilter
+from reklamacije.core.services.complaints import (
+    AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput, SearchFilter, with_refund_receipt,
+)
+from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.settings import PHOTO_MAX_KEY
 from reklamacije.core.services.server_access import SESSION_TTL, DeviceInfo, ServerAccessService
-from reklamacije.infrastructure.database.models import ComplaintDocument, Tenant, User
+from reklamacije.infrastructure.database.models import Tenant, User
 from reklamacije.infrastructure.server_db.store import request_context
 
 PAGES = Path(__file__).parent / "telefon"
@@ -54,16 +58,19 @@ SOON_DAYS = 3
 MAX_BODY = 1024 * 1024                # običan zahtev; isto ograničenje ima i Caddy
 MAX_PHOTO_BODY = 25 * 1024 * 1024     # unos sa slikama – samo za prijavljenog korisnika
 MAX_PHOTOS = 10
+MAX_FILE = 15 * 1024 * 1024           # dokument uz reklamaciju
 MAX_PHOTO = 4 * 1024 * 1024           # pregledač ih pre slanja smanji (obično 300–600 KB)
 FUTURE_TOLERANCE = timedelta(minutes=5)
-DOCUMENTS = ("potvrda_prijema", "odgovor")  # PDF koji se pravi iz pregledača
+IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
+INTERNAL = "interni"  # samo za štampu: ne izdaje se kupcu i ne čuva se uz reklamaciju
+# dokumenti koji se dodaju iz pregledača (izvršni fajlovi ne mogu); kupčev telefon šalje i HEIC
+FILES = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods", ".txt", ".csv", ".heic", *IMAGES)
 NOT_APPROVED = "Ovaj uređaj nije odobren ili mu je pristup ukinut. Zatražite novi kod od administratora."
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
        "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 SECURITY = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
 OPEN = [st for st in Status if st not in FINAL]
-IMAGES = (".jpg", ".jpeg", ".png", ".gif", ".webp")
 SHORT_DEADLINE = {"odgovor": "Odgovor", "resavanje": "Rešavanje"}  # mesta na spisku telefona je malo
 GROUPS = ("otvorene", "istekao", "uskoro", "sve")
 
@@ -122,7 +129,19 @@ class Artikal(BaseModel):
     kolicina: str = Field(default="1", max_length=20)
     cena: str = Field(default="", max_length=20)
     opis: str = Field(default="", max_length=2000)
+    nabavna: str = Field(default="", max_length=20)  # samo B2B, kao u programu
     artikal_id: uuid.UUID | None = None
+
+    def item(self) -> ItemInput:
+        return ItemInput(name=self.naziv.strip(), code=self.sifra.strip(), serial_number=self.serijski,
+                         quantity=_number(self.kolicina, "Količina") or Decimal(0), price=_number(self.cena, "Cena"),
+                         purchase_price=_number(self.nabavna, "Nabavna cena"), defect_description=self.opis.strip(),
+                         product_id=self.artikal_id)
+
+
+class Fajl(BaseModel):
+    naziv: str = Field(min_length=1, max_length=255)
+    sadrzaj: str  # base64
 
 
 class NovaReklamacija(BaseModel):
@@ -145,12 +164,111 @@ class NovaReklamacija(BaseModel):
     izjava: str = Field(default="", max_length=5000)
     napomena: str = Field(default="", max_length=2000)
     artikli: list[Artikal] = Field(max_length=30)
+    odmah: bool = False  # rešeno odmah pri prijemu
     slike: list[str] = Field(default=[], max_length=MAX_PHOTOS)  # base64
+    fajlovi: list[Fajl] = Field(default=[], max_length=MAX_PHOTOS)
+
+
+class NovaB2B(BaseModel):
+    oznaka: uuid.UUID
+    firma: uuid.UUID
+    partner: uuid.UUID
+    primljena: datetime
+    vrsta_robe: GoodsCategory = GoodsCategory.OSTALO
+    faktura: str = Field(default="", max_length=60)
+    otpremnica: str = Field(default="", max_length=60)
+    isporuceno: date | None = None
+    rok_odgovor: int | None = Field(default=None, ge=1, le=365)
+    rok_resavanje: int | None = Field(default=None, ge=1, le=365)
+    opis: str = Field(default="", max_length=5000)
+    napomena: str = Field(default="", max_length=2000)
+    artikli: list[Artikal] = Field(max_length=30)
+    slike: list[str] = Field(default=[], max_length=MAX_PHOTOS)
+    fajlovi: list[Fajl] = Field(default=[], max_length=MAX_PHOTOS)
 
 
 class PretragaArtikala(BaseModel):
-    prodavnica: uuid.UUID
+    firma: uuid.UUID | None = None
+    prodavnica: uuid.UUID | None = None  # stranica otvorena pre nadogradnje servera
     tekst: str = Field(max_length=100)
+
+
+class PretragaPartnera(BaseModel):
+    firma: uuid.UUID
+    tekst: str = Field(default="", max_length=100)
+
+
+class NoviPartner(BaseModel):
+    firma: uuid.UUID
+    naziv: str = Field(max_length=200)
+    pib: str = Field(default="", max_length=20)
+    maticni: str = Field(default="", max_length=20)
+    adresa: str = Field(default="", max_length=200)
+    mesto: str = Field(default="", max_length=100)
+    postanski: str = Field(default="", max_length=20)
+    osoba: str = Field(default="", max_length=200)
+    telefon: str = Field(default="", max_length=60)
+    email: str = Field(default="", max_length=200)
+    rok_odgovor: int | None = Field(default=None, ge=1, le=365)
+    rok_resavanje: int | None = Field(default=None, ge=1, le=365)
+    dani: Literal["calendar", "working"] = "calendar"
+
+
+class NoviFajlovi(BaseModel):
+    fajlovi: list[Fajl] = Field(min_length=1, max_length=MAX_PHOTOS)
+
+
+class Uklanjanje(BaseModel):
+    prilog: uuid.UUID
+    razlog: str = Field(max_length=500)
+
+
+class Ispravka(BaseModel):
+    verzija: int
+    opis: str = Field(max_length=5000)
+    napomena: str = Field(default="", max_length=10000)
+    izjava: str = Field(default="", max_length=5000)
+    racun: str = Field(default="", max_length=200)
+    faktura: str = Field(default="", max_length=60)
+    otpremnica: str = Field(default="", max_length=60)
+
+
+class IzmenaArtikla(Artikal):
+    verzija: int
+    stavka: uuid.UUID | None = None  # prazno – dodaje se nov artikal
+
+
+class BrisanjeArtikla(BaseModel):
+    verzija: int
+    stavka: uuid.UUID
+    razlog: str = Field(default="", max_length=500)
+
+
+class Izjasnjenje(BaseModel):
+    verzija: int
+    primljeno: date
+    saglasan: bool
+
+
+class Produzenje(BaseModel):
+    verzija: int
+    rok: date
+    saglasnost: date
+    razlog: str = Field(max_length=2000)
+
+
+class Pregled(BaseModel):
+    verzija: int
+    datum: date
+    kuda: str = Field(default="", max_length=200)
+    napomena: str = Field(default="", max_length=1000)
+
+
+class Resavanje(BaseModel):
+    verzija: int
+    datum: date
+    nacin: str = Field(max_length=2000)
+    refundacija: str = Field(default="", max_length=100)
 
 
 class NoveSlike(BaseModel):
@@ -159,6 +277,8 @@ class NoveSlike(BaseModel):
 
 class Dokument(BaseModel):
     vrsta: str = Field(max_length=30)
+    tekst: str = Field(default="", max_length=3000)  # zahtev za dokumentaciju: šta se traži i do kada
+    do: date | None = None
 
 
 def _wall(value: datetime) -> str:
@@ -196,6 +316,29 @@ def _photos(items: list[str], now: datetime) -> list[AttachmentInput]:
         name = f"fotografija-{now:%Y%m%d-%H%M%S}-{n}.{mime.removeprefix('image/').replace('jpeg', 'jpg')}"
         out.append(AttachmentInput(name, data, "foto", mime))
     return out
+
+
+def _files(items: list[Fajl]) -> list[AttachmentInput]:
+    """Dokumenti iz zahteva: samo poznate vrste, naziv bez putanje i kontrolnih znakova."""
+    out = []
+    for f in items:
+        name = "".join(ch for ch in f.naziv.replace("\\", "/").rsplit("/", 1)[-1] if ch.isprintable() and ch not in '<>:"|?*').strip()
+        if not name.lower().endswith(FILES):
+            raise ValidationError(f"Prilog „{name}“ nije podržan. Dodajte PDF, Word, Excel, tekst ili sliku.")
+        try:
+            data = base64.b64decode(f.sadrzaj, validate=True)
+        except (binascii.Error, ValueError):
+            raise ValidationError(f"Prilog „{name}“ nije ispravan. Izaberite ga ponovo.") from None
+        if len(data) > MAX_FILE:
+            raise ValidationError(f"Prilog „{name}“ je veći od 15 MB. Dodajte ga u programu na računaru.")
+        kind = _image_type(data)
+        mime = kind or ("application/pdf" if data.startswith(b"%PDF") else "application/octet-stream")
+        out.append(AttachmentInput(name, data, "foto" if kind else "dokument", mime))
+    return out
+
+
+def _price(v: Decimal | None) -> str:
+    return "" if v is None else f"{v:.2f}".replace(".", ",")
 
 
 def _iso(value: date | datetime | None) -> str | None:
@@ -236,7 +379,7 @@ def allowed_statuses(ctx: AuthContext, c: Any) -> list[Status]:
     return out
 
 
-def register(app: FastAPI, api_prefix: str, access: ServerAccessService, services: dict[str, Any], data_store: Any,
+def register(app: FastAPI, api_prefix: str, access: ServerAccessService, services: dict[str, Any],
              clock: Clock) -> None:
     prefix = f"{api_prefix}/telefon"
     api = APIRouter(prefix=prefix)
@@ -253,7 +396,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         size = int(request.headers.get("content-length") or 0)  # dužinu je već proverio _body_limit
         if size > MAX_BODY:
             if size > MAX_PHOTO_BODY or not path.startswith(f"{prefix}/reklamacije"):
-                return JSONResponse({"greska": "Zahtev je prevelik. Pošaljite manje slika odjednom."}, status_code=413)
+                return JSONResponse({"greska": "Zahtev je prevelik. Pošaljite manje priloga odjednom."}, status_code=413)
             try:  # veliki zahtev se čita tek kada se zna da je korisnik prijavljen
                 token = session_token(request, request.headers.get("authorization"))
                 await run_in_threadpool(access.authenticate, token, IDLE, True)
@@ -334,6 +477,27 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         return [(e, x) for e in org.list_business_entities(ctx) for x in org.list_stores(ctx, e.id)
                 if x.is_active and ctx.can(Action.CREATE, business_entity_id=e.id, store_id=x.id, module="B2C")]
 
+    def creatable_b2b(ctx: AuthContext) -> list[Any]:
+        return [e for e in org.list_business_entities(ctx)
+                if ctx.can(Action.CREATE, business_entity_id=e.id, module="B2B")]
+
+    def unchanged(ctx: AuthContext, cid: uuid.UUID, version: int) -> Any:
+        """Radnje koje u servisu nemaju proveru verzije: korisnik ne sme da radi po zastarelom prikazu."""
+        c = complaints.get(ctx, cid)["complaint"]
+        if c.version != version:
+            raise ConflictError("Reklamacija je u međuvremenu izmenjena. Osvežite podatke i pokušajte ponovo.")
+        return c
+
+    def received_at(value: datetime) -> datetime:
+        out = value if value.tzinfo is None else _local(value).replace(tzinfo=None)
+        if out > _local(clock()).replace(tzinfo=None) + FUTURE_TOLERANCE:
+            raise ValidationError("Datum prijema ne može biti u budućnosti.")
+        return out
+
+    def saved(r: Any) -> dict[str, Any]:
+        return {"id": str(r.complaint_id), "broj": r.number,
+                "napomene": [w for w in r.warnings if "čeka pravnu proveru" not in w and not w.startswith("N4")]}
+
     @api.get("/ja")
     def ja(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
         with access.store.session() as s:
@@ -346,7 +510,8 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                 modules |= ctx.modules_in(e.id)
                 stores += [{"id": str(x.id), "naziv": x.name} for x in org.list_stores(ctx, e.id)
                            if ctx.can(Action.VIEW, business_entity_id=e.id, store_id=x.id, module="B2C")]
-            return {"unos": bool(creatable(ctx)), "prodavnice": stores, "moduli": sorted(modules, reverse=True), "prodavci": users.my_sellers(ctx)}
+            return {"unos": bool(creatable(ctx)), "unos_b2b": bool(creatable_b2b(ctx)),
+                    "izvestaji": bool(web_reports.exportable(ctx, org)), "prodavnice": stores, "moduli": sorted(modules, reverse=True), "prodavci": users.my_sellers(ctx)}
 
         return {"ime": name, "firma": firm, "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
                 "statusi": {st.value: LABELS[st] for st in Status},
@@ -395,7 +560,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     @api.get("/reklamacije/{cid}")
     def detalj(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
-        d = run(ctx, lambda: complaints.get(ctx, cid))
+        d, removed = run(ctx, lambda: (complaints.get(ctx, cid), complaints.deleted_items(ctx, cid)))
         c, today = d["complaint"], _local(clock()).date()
         customer, store, entity = c.customer_snapshot or {}, c.store_snapshot or {}, c.entity_snapshot or {}
         final = Status(c.status) in FINAL
@@ -403,18 +568,28 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         may_edit = not final and ctx.can(Action.EDIT, business_entity_id=c.business_entity_id, store_id=c.store_id,
                                          module=c.module)
         return {
-            "id": str(c.id), "broj": c.number_display, "modul": c.module, "status": c.status, "verzija": c.version,
+            "id": str(c.id), "broj": c.number_display, "modul": c.module, "firma": str(c.business_entity_id), "status": c.status, "verzija": c.version,
             "primljena": _wall(c.received_at), "nacin_prijema": label(RECEIPT_LABELS, ReceiptMethod, c.receipt_method),
             "pravno_lice": entity.get("name", ""), "prodavnica": store.get("name", ""),
             "kupac": {k: customer.get(k) or "" for k in ("name", "phone", "email", "address", "city")},
+            "otpremnica": c.delivery_note_number, "isporuceno": _iso(c.delivery_date),
             "vrsta_robe": label(CATEGORY_LABELS, GoodsCategory, c.goods_category),
             "racun": c.proof_of_purchase if b2c else c.invoice_number, "kupljeno": _iso(c.purchase_date),
             "opis": c.defect_description, "izjava": c.consumer_statement, "napomena": c.employee_note,
             "zahtev": label(REQUEST_LABELS, ConsumerRequest, c.consumer_request),
             "zahtev_napomena": c.consumer_request_note,
             "artikli": [{"naziv": i.name, "sifra": i.code, "serijski": i.serial_number,
-                         "kolicina": f"{i.quantity.normalize():f}".replace(".", ","), "opis": i.defect_description}
-                        for i in d["items"]],
+                         "kolicina": f"{i.quantity.normalize():f}".replace(".", ","), "opis": i.defect_description,
+                         "id": str(i.id), "cena": _price(i.price), "nabavna": "" if b2c else _price(i.purchase_price),
+                         "artikal_id": str(i.product_id) if i.product_id else None} for i in d["items"]],
+            "obrisani": [{"id": str(x.item.id), "naziv": x.item.name, "kada": _iso(x.item.deleted_at), "ko": x.deleted_by,
+                          "razlog": x.reason} for x in removed],
+            "pregled": {"kuda": c.inspection_place, "poslato": _iso(c.inspection_sent_on),
+                        "vraceno": _iso(c.inspection_returned_on)} if c.inspection_sent_on else None,
+            "izjasnjenje": {"primljeno": _iso(c.consumer_reply_received_at), "saglasan": c.consumer_agreed}
+            if c.consumer_reply_received_at else None,
+            "produzenje": {"rok": _iso(c.extension_until), "saglasnost": _iso(c.extension_consent_at),
+                           "razlog": c.extension_reason} if c.extension_until else None,
             "rokovi": [{"vrsta": DEADLINE_LABELS.get(k, k), "datum": x.due_date.isoformat(),
                         "ispunjen": _iso(x.fulfilled_at),
                         "dana": None if x.fulfilled_at or final else (x.due_date - today).days}
@@ -429,30 +604,26 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                           "ko": " – ".join(x for x in (d["users"].get(h.user_id, ""), h.seller_name) if x)}
                          for h in reversed(d["history"])],
             "prilozi": [{"id": str(x.id), "naziv": x.filename, "velicina": x.size,
-                         "slika": x.filename.lower().endswith(IMAGES), "pdf": x.kind == "generisan"}
+                         "slika": x.filename.lower().endswith(IMAGES), "pdf": x.filename.lower().endswith(".pdf"),
+                         "generisan": x.kind == "generisan"}
                         for x in d["documents"]],
             "potvrda": _iso(c.receipt_confirmation_at),
-            "sme": {"izmena": may_edit, "statusi": [st.value for st in allowed_statuses(ctx, c)]},
+            "sme": {"izmena": may_edit, "vracanje": may_edit and ctx.can(Action.MANAGE_ORG), "statusi": [st.value for st in allowed_statuses(ctx, c)]},
         }
 
     @api.get("/prilozi/{doc_id}")
     def prilog(doc_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
-        """Samo slike i PDF koji je napravio sam program (potvrda, odgovor); ostali prilozi se otvaraju u programu."""
-        def load() -> tuple[str, bytes, bool]:
-            name, data = complaints.open_attachment(ctx, doc_id)  # proverava prava
-            with data_store.session() as s:
-                doc = s.get(ComplaintDocument, doc_id)
-                return name, data, doc is not None and doc.kind == "generisan" and data.startswith(b"%PDF")
-
-        name, data, own_pdf = run(ctx, load)
-        if own_pdf:  # „sandbox“ bi sprečio pregledač da prikaže PDF
+        """Slike i PDF se prikazuju; ostalo se samo preuzima, nikad ne otvara kao stranica (vrsta je po sadržaju)."""
+        name, data = run(ctx, lambda: complaints.open_attachment(ctx, doc_id))  # proverava prava
+        if data.startswith(b"%PDF"):  # „sandbox“ bi sprečio pregledač da prikaže PDF
             return Response(data, media_type="application/pdf", headers={
                 "Content-Disposition": f"inline; filename*=UTF-8''{quote(name, safe='')}",
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; "
-                                           "frame-ancestors 'none'"})
+                "Content-Security-Policy": web_reports.PDF_CSP})
         kind = _image_type(data)
         if kind is None:
-            raise ValidationError("Ovde se otvaraju samo slike i dokumenta programa. Ovaj prilog otvorite u programu na računaru.")
+            return Response(data, media_type="application/octet-stream", headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+                "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox"})
         return Response(data, media_type=kind, headers={
             "Content-Disposition": f"inline; filename*=UTF-8''{quote(name, safe='')}",
             "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox"})
@@ -464,7 +635,11 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         def load() -> dict[str, Any]:
             now = lists.current()
             return {"prodavnice": [{"id": str(x.id), "naziv": x.name, "firma": e.name,
-                                    "vrste": lists.categories_for(unpack(e.activities))} for e, x in creatable(ctx)],
+                                    "firma_id": str(e.id), "vrste": lists.categories_for(unpack(e.activities))}
+                                   for e, x in creatable(ctx)],
+                    "firme": [{"id": str(e.id), "naziv": e.name, "vrste": lists.categories_for(unpack(e.activities))}
+                              for e in creatable_b2b(ctx)], "novi_partner": ctx.can_any(Action.CATALOG),
+                    "fajlovi": list(FILES), "fajl_najvise": MAX_FILE,
                     "prijemi": now.receipts, "zahtevi": now.requests,
                     "slika_px": settings.get_int(PHOTO_MAX_KEY), "slika_najvise": MAX_PHOTOS,
                     "sada": _local(clock()).strftime("%Y-%m-%dT%H:%M")}
@@ -473,7 +648,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
     @api.post("/artikli")
     def artikli(z: PretragaArtikala, ctx: Annotated[AuthContext, Depends(user)]) -> list[dict[str, str]]:
         def load() -> list[dict[str, str]]:
-            entity = next((e.id for e, x in creatable(ctx) if x.id == z.prodavnica), None)
+            entity = z.firma or next((e.id for e, x in creatable(ctx) if x.id == z.prodavnica), None)
             if entity is None:
                 raise NotFound("Prodavnica nije pronađena.")
             return [{"id": str(p.id), "naziv": p.name, "sifra": p.code}
@@ -482,46 +657,159 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     @api.post("/reklamacije")
     def nova(z: NovaReklamacija, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
-        now = _local(clock())
-        received = z.primljena if z.primljena.tzinfo is None else _local(z.primljena).replace(tzinfo=None)
-        if received > now.replace(tzinfo=None) + FUTURE_TOLERANCE:
-            raise ValidationError("Datum prijema ne može biti u budućnosti.")
         d = B2CInput(
-            store_id=z.prodavnica, received_at=received, receipt_method=z.nacin_prijema, proof_of_purchase=z.racun.strip(),
+            store_id=z.prodavnica, received_at=received_at(z.primljena), receipt_method=z.nacin_prijema, proof_of_purchase=z.racun.strip(),
             consumer=ConsumerData(name=z.ime.strip(), address=z.adresa.strip(), city=z.mesto.strip(),
                                   postal_code=z.postanski.strip(), phone=z.telefon.strip(), email=z.email.strip()),
             purchase_date=z.kupljeno, goods_category=z.vrsta_robe, defect_description=z.opis.strip(),
             consumer_statement=z.izjava.strip(), consumer_request=z.zahtev, consumer_request_note=z.zahtev_napomena.strip(),
-            employee_note=z.napomena.strip(), attachments=_photos(z.slike, now),
-            items=[ItemInput(name=a.naziv.strip(), code=a.sifra.strip(), serial_number=a.serijski,
-                             quantity=_number(a.kolicina, "Količina") or Decimal(0), price=_number(a.cena, "Cena"),
-                             defect_description=a.opis.strip(), product_id=a.artikal_id) for a in z.artikli])
-        r = run(ctx, lambda: complaints.create_from_web(ctx, d, z.oznaka))
-        return {"id": str(r.complaint_id), "broj": r.number,
-                "napomene": [w for w in r.warnings if "čeka pravnu proveru" not in w and not w.startswith("N4")]}
+            employee_note=z.napomena.strip(), resolved_on_receipt=z.odmah,
+            attachments=_photos(z.slike, _local(clock())) + _files(z.fajlovi), items=[a.item() for a in z.artikli])
+        return saved(run(ctx, lambda: complaints.create_from_web(ctx, d, z.oznaka)))
+
+    # ---- B2B, prilozi, ispravke i događaji (ADR-052)
+    @api.post("/reklamacije/b2b")
+    def nova_b2b(z: NovaB2B, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+        d = B2BInput(
+            business_entity_id=z.firma, partner_id=z.partner, received_at=received_at(z.primljena),
+            invoice_number=z.faktura.strip(), delivery_note_number=z.otpremnica.strip(), delivery_date=z.isporuceno,
+            defect_description=z.opis.strip(), employee_note=z.napomena.strip(), goods_category=z.vrsta_robe,
+            agreed_response_days=z.rok_odgovor, agreed_resolution_days=z.rok_resavanje,
+            attachments=_photos(z.slike, _local(clock())) + _files(z.fajlovi), items=[a.item() for a in z.artikli])
+        return saved(run(ctx, lambda: complaints.create_b2b_from_web(ctx, d, z.oznaka)))
+
+    @api.post("/partneri")
+    def partneri(z: PretragaPartnera, ctx: Annotated[AuthContext, Depends(user)]) -> list[dict[str, Any]]:
+        def load() -> list[dict[str, Any]]:
+            if z.firma not in {e.id for e in creatable_b2b(ctx)}:
+                raise NotFound("Pravno lice nije pronađeno.")
+            return [{"id": str(p.id), "naziv": p.name, "pib": p.pib, "mesto": p.city, "odgovor": p.agreed_response_days,
+                     "resavanje": p.agreed_resolution_days, "radni": p.agreed_day_type == "working"}
+                    for p in catalog.search_partners(ctx, z.tekst, 10, entity_id=z.firma)]
+        return run(ctx, load)
+
+    @api.post("/partneri/novi")
+    def novi_partner(z: NoviPartner, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, str]:
+        d = PartnerData(name=z.naziv.strip(), pib=z.pib.strip(), maticni_broj=z.maticni.strip(), address=z.adresa.strip(),
+                        city=z.mesto.strip(), postal_code=z.postanski.strip(), contact_person=z.osoba.strip(),
+                        phone=z.telefon.strip(), email=z.email.strip(), agreed_response_days=z.rok_odgovor,
+                        agreed_resolution_days=z.rok_resavanje, agreed_day_type=z.dani)
+        return {"id": str(run(ctx, lambda: catalog.create_partner(ctx, d, entity_id=z.firma)))}
+
+    @api.post("/reklamacije/{cid}/prilozi")
+    def novi_fajlovi(cid: uuid.UUID, z: NoviFajlovi, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, int]:
+        return {"dodato": attach(ctx, cid, _files(z.fajlovi))}
+
+    @api.post("/reklamacije/{cid}/prilozi/uklanjanje")
+    def ukloni_prilog(cid: uuid.UUID, z: Uklanjanje, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def remove() -> None:
+            d = complaints.get(ctx, cid)
+            if Status(d["complaint"].status) in FINAL or z.prilog not in {x.id for x in d["documents"]}:
+                raise ValidationError("Prilog ne može da se ukloni. Osvežite prikaz.")
+            complaints.remove_attachment(ctx, z.prilog, z.razlog.strip())
+        run(ctx, remove)
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/ispravka")
+    def ispravka(cid: uuid.UUID, z: Ispravka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def save() -> None:
+            b2c = complaints.get(ctx, cid)["complaint"].module == Module.B2C.value
+            complaints.update_details(
+                ctx, cid, expected_version=z.verzija, defect_description=z.opis.strip(), employee_note=z.napomena.strip(),
+                consumer_statement=z.izjava.strip() if b2c else "", proof_of_purchase=z.racun.strip() if b2c else None,
+                invoice_number=None if b2c else z.faktura.strip(), delivery_note_number=None if b2c else z.otpremnica.strip())
+        run(ctx, save)
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/artikal")
+    def artikal(cid: uuid.UUID, z: IzmenaArtikla, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, str]:
+        def save() -> uuid.UUID:
+            d, item = complaints.get(ctx, cid), z.item()
+            if d["complaint"].module == Module.B2C.value:  # nabavna cena se ovde ne prikazuje, pa ne sme ni da se izgubi
+                item.purchase_price = next((i.purchase_price for i in d["items"] if i.id == z.stavka), None)
+            return complaints.save_item(ctx, cid, item, z.stavka, expected_version=z.verzija)
+        return {"id": str(run(ctx, save))}
+
+    @api.post("/reklamacije/{cid}/artikal/brisanje")
+    def obrisi_artikal(cid: uuid.UUID, z: BrisanjeArtikla, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        run(ctx, lambda: complaints.remove_item(ctx, cid, z.stavka, z.razlog, expected_version=z.verzija))
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/artikal/vracanje")
+    def vrati_artikal(cid: uuid.UUID, z: BrisanjeArtikla, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        run(ctx, lambda: complaints.restore_item(ctx, cid, z.stavka, expected_version=z.verzija))
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/izjasnjenje")
+    def izjasnjenje(cid: uuid.UUID, z: Izjasnjenje, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def save() -> None:
+            if unchanged(ctx, cid, z.verzija).module != Module.B2C.value:
+                raise ValidationError("Izjašnjenje se upisuje samo kod reklamacija potrošača.")
+            complaints.record_consumer_reply(ctx, cid, received_on=z.primljeno, agreed=z.saglasan)
+        run(ctx, save)
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/produzenje")
+    def produzenje(cid: uuid.UUID, z: Produzenje, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def save() -> None:
+            unchanged(ctx, cid, z.verzija)
+            complaints.extend_deadline(ctx, cid, new_due=z.rok, reason=z.razlog.strip(), consent_on=z.saglasnost)
+        run(ctx, save)
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/pregled")
+    def pregled_robe(cid: uuid.UUID, z: Pregled, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        """Roba na pregledu: dok je tamo upisuje se povratak, inače slanje."""
+        def save() -> None:
+            c = unchanged(ctx, cid, z.verzija)
+            if c.inspection_sent_on is not None and c.inspection_returned_on is None:
+                complaints.inspection_returned(ctx, cid, z.datum, z.napomena)
+            else:
+                complaints.send_to_inspection(ctx, cid, z.kuda, z.datum, z.napomena)
+        run(ctx, save)
+        return {"ok": True}
+
+    @api.post("/reklamacije/{cid}/resavanje")
+    def resavanje(cid: uuid.UUID, z: Resavanje, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def save() -> None:
+            b2c = unchanged(ctx, cid, z.verzija).module == Module.B2C.value
+            complaints.resolve(ctx, cid, resolved_on=z.datum,
+                               method=with_refund_receipt(z.nacin, z.refundacija if b2c else ""))
+        run(ctx, save)
+        return {"ok": True}
+
+    def attach(ctx: AuthContext, cid: uuid.UUID, files: list[AttachmentInput]) -> int:
+        def save() -> None:
+            if Status(complaints.get(ctx, cid)["complaint"].status) in FINAL:
+                raise ValidationError("Reklamacija je završena, pa se prilozi ne mogu dodati.")
+            for f in files:
+                complaints.add_attachment(ctx, cid, f)
+        run(ctx, save)
+        return len(files)
 
     @api.post("/reklamacije/{cid}/slike")
     def nove_slike(cid: uuid.UUID, z: NoveSlike, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, int]:
-        photos = _photos(z.slike, _local(clock()))
-
-        def save() -> None:
-            if Status(complaints.get(ctx, cid)["complaint"].status) in FINAL:
-                raise ValidationError("Reklamacija je završena, pa se slike ne mogu dodati.")
-            for p in photos:
-                complaints.add_attachment(ctx, cid, p)
-        run(ctx, save)
-        return {"dodato": len(photos)}
+        return {"dodato": attach(ctx, cid, _photos(z.slike, _local(clock())))}
 
     @api.post("/reklamacije/{cid}/dokument")
     def dokument(cid: uuid.UUID, z: Dokument, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, str]:
         """Pravi PDF, čuva ga uz reklamaciju i beleži izdavanje – isto kao štampa iz programa."""
-        if z.vrsta not in DOCUMENTS:
-            raise ValidationError("Nepoznata vrsta dokumenta.")
+        if z.vrsta == INTERNAL:
+            raise ValidationError("Interni list se ne izdaje kupcu.")
 
         def make() -> uuid.UUID:
-            doc = documents.prepare(ctx, cid, z.vrsta)
+            doc = documents.prepare(ctx, cid, z.vrsta, extra_text=z.tekst, extra_due=z.do)
             return documents.issue(ctx, cid, doc, documents.render(doc))
         return {"id": str(run(ctx, make))}
+
+    @api.get("/reklamacije/{cid}/interni")
+    def interni(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
+        doc = run(ctx, lambda: documents.prepare(ctx, cid, INTERNAL))
+        return Response(documents.render(doc), media_type="application/pdf", headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(doc.filename, safe='')}",
+            "Content-Security-Policy": web_reports.PDF_CSP})
+
+    web_reports.register(api, user, run, services["reports"], org)
 
     # ---------------------------------------------------------------- izmene
     @api.post("/reklamacije/{cid}/status")

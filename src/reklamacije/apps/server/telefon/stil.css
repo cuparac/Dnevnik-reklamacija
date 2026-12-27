@@ -75,11 +75,28 @@ dd a { color: var(--plava); display: inline-block; padding: 6px 0; }
 .slike img { width: 100%; height: 100%; object-fit: cover; display: block; }
 a.glavno { display: block; text-align: center; font-weight: 600; min-height: 50px; line-height: 32px; padding: 9px 12px; margin: 4px 0;
   border-radius: 10px; background: #2563EB; color: #FFF; text-decoration: none; }
-.nova { margin: 0 0 10px; }
+.radnje { display: flex; gap: 8px; margin-bottom: 8px; }
+.radnje:empty { display: none; }
+button.malo { width: auto; min-height: 44px; margin: 0; padding: 6px 14px; flex: none; }
+summary { min-height: 48px; padding: 12px 0; font-weight: 600; cursor: pointer; }
+textarea.nisko { min-height: 64px; }
+.kvacica { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 16px; color: var(--tekst); }
+.kvacica input { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; }
+.prekidac { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.prekidac button { font: inherit; font-weight: 600; min-height: 48px; color: var(--tekst); background: var(--kartica); border: 1px solid var(--ivica); border-radius: 10px; }
+.prekidac button[aria-pressed=true] { border: 2px solid var(--plava); }
+a.prilog { color: var(--plava); display: inline-block; padding: 8px 0; overflow-wrap: anywhere; min-width: 0; }
+.tabela { overflow-x: auto; margin: 8px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--ivica); min-width: 110px; white-space: pre-line; }
+th.broj, td.broj { min-width: 80px; }
+th { color: var(--bledo); font-weight: 600; }
+.broj { text-align: right; font-variant-numeric: tabular-nums; }
+tfoot td { font-weight: 700; }
 .zvezdica { color: var(--opasno); }
 .veliki { font-size: 32px; font-weight: 700; overflow-wrap: anywhere; }
-.uredno { display: flex; gap: 8px; }
-.uredno button { flex: 1; }
+.uredno { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.uredno > button, .uredno > a { flex: 1 1 130px; }
 .predlozi { margin: -8px 0 12px; border: 1px solid var(--ivica); border-radius: 10px; overflow: hidden; }
 .predlozi:empty { display: none; }
 .predlozi button { display: block; width: 100%; text-align: left; font: inherit; color: var(--tekst); background: var(--strana);
@@ -98,6 +115,7 @@ a.glavno { display: block; text-align: center; font-weight: 600; min-height: 50p
 dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; background: #000; }
 dialog div { width: 100%; height: 100%; overflow: auto; display: flex; }
 dialog img { margin: auto; max-width: 100%; max-height: 100%; }
+dialog button.ukloni-sliku { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); right: 12px; padding: 0 20px; font: inherit; }
 dialog img.puna { max-width: none; max-height: none; }
 dialog button { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; min-width: 48px; min-height: 48px;
   border-radius: 99px; border: 0; background: rgba(0, 0, 0, .65); color: #FFF; font-size: 22px; }
@@ -119,9 +137,11 @@ dialog button { position: fixed; top: calc(8px + env(safe-area-inset-top)); righ
   main > form, main > .kartica, main > button.sporedno { display: block; max-width: 720px; margin-left: auto; margin-right: auto; }
   main > form.unos { max-width: 960px; }
   .dva { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-  main > .nova { width: auto; margin: 0 0 12px; padding: 8px 24px; }
+  main > .siroka, main > div > .siroka { max-width: none; }
+  .radnje button { width: auto; padding: 8px 24px; }
+  .prekidac { max-width: 420px; }
   .unos > button { width: auto; padding: 8px 28px; margin-right: 8px; }
-  .uredno button { flex: none; width: auto; padding: 8px 24px; }
+  .uredno > button, .uredno > a { flex: none; width: auto; padding: 8px 18px; }
   .prijava { max-width: 440px; }
   .grupe button { font-size: 14px; }
   .filteri { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); }

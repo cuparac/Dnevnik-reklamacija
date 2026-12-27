@@ -1,5 +1,18 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 16 – 27.12.2026.
+
+- **U pregledaču sada može skoro sve kao u programu**, na računaru i telefonu, po pravima vašeg naloga:
+  - **B2B reklamacije:** unos, izbor poslovnog partnera i unos novog partnera;
+  - **dokumenti:** uz slike možete da dodate PDF, Word, Excel i druge dokumente (do 15 MB), da ih otvorite ili uklonite uz razlog;
+  - **ispravke:** opis, račun, napomena i artikli (izmena, dodavanje, brisanje uz razlog);
+  - **radnje:** slanje robe na pregled i povratak, izjašnjenje potrošača, produženje roka i rešavanje;
+  - **svi dokumenti u PDF-u**, i interni list;
+  - **izveštaji** na ekranu, u PDF-u i u Excel-u, za prodavnice koje izaberete.
+- Korisnici, prodavnice, šifarnici i podešavanja ostaju samo u programu, radi bezbednosti.
+- Ispravljeno: prvi PDF posle pokretanja servera ponekad nije uspevao ako ga dva korisnika prave u istom trenutku.
+- Za ovo treba nadograditi server. Stariji programi rade i dalje.
+
 ## Izmena 15 – 27.12.2026.
 
 - **Nova reklamacija u pregledaču**, na telefonu i računaru: isti podaci kao u programu, sa slikama. Korisno i kada računar

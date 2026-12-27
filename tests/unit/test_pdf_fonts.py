@@ -1,0 +1,29 @@
+"""Dva korisnika istovremeno prave prvi PDF posle pokretanja servera: font mora biti spreman za oba."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+
+CODE = """
+import threading, time
+from reportlab.lib.fonts import ps2tt
+from reklamacije.infrastructure.documents import pdf
+real, halfway = pdf.pdfmetrics.registerFont, threading.Event()
+def slow(font):
+    real(font)
+    halfway.set()  # običan font je prijavljen, podebljan još nije
+    time.sleep(0.2)
+pdf.pdfmetrics.registerFont = slow
+first = threading.Thread(target=pdf._fonts)
+first.start()
+halfway.wait(5)
+pdf._fonts()
+ps2tt(pdf.BOLD)
+first.join()
+"""
+
+
+def test_first_pdf_from_several_threads():
+    r = subprocess.run([sys.executable, "-c", CODE], capture_output=True, text=True, timeout=60)  # nov proces: font još nije učitan
+    assert r.returncode == 0, r.stderr[-800:]

@@ -957,3 +957,16 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
 - **PDF:** u pregledaču se otvaraju samo dokumenti koje je napravio program i slike. Izdavanje se beleži kao u programu.
 - Započet unos je samo u memoriji stranice i briše se odjavom ili zaključavanjem. Server radi po vremenu Srbije (`TZ`), da datum
   na dokumentima bude tačan i posle ponoći. `__revision__` je 15.
+
+## ADR-052 Rad sa reklamacijama u pregledaču kao u programu – P (27.12.2026, tražio vlasnik)
+
+- **Zahtev:** „na racunaru treba da bude kao i u programu“ i „uradi sve od jednom“. Dodato: B2B unos i nov partner, ostali
+  prilozi, ispravke podataka i artikala, pregled robe, izjašnjenje, produženje, rešavanje, svi dokumenti i izveštaji.
+- **Administracija nije na vebu (izbor vlasnika):** korisnici, prodavnice, šifarnici, podešavanja i izvoz firme ostaju u
+  programu, da ukradena lozinka administratora spolja ne bi dala upravljanje firmom. Izuzetak je unos poslovnog partnera uz reklamaciju.
+- **Servisi su isti:** pravila, prava i evidencija se ne ponavljaju. Kupac i datum prijema se ne menjaju, kao ni u programu. Radnje
+  bez provere verzije u servisu proveravaju je u `phone.py`. Nabavna cena se kod B2C ne prikazuje, ali se pri izmeni čuva.
+- **Prilozi:** dodaju se samo poznate vrste, do 15 MB. Prikazuju se samo prave slike i PDF, po sadržaju; sve ostalo se šalje kao
+  `application/octet-stream` za preuzimanje, uz pitanje korisniku, jer ostaje na uređaju. Ovo menja pravilo iz ADR-048.
+- **Izveštaji:** `web_reports.py`, na ekranu do 300 redova. PDF i Excel su obične veze sa oznakama i datumima (bez ličnih
+  podataka u adresi) i beleže se kao izvoz. Bez novih zavisnosti i bez migracije. `__revision__` je 16.

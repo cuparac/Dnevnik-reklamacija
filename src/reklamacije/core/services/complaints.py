@@ -347,13 +347,22 @@ class ComplaintService(ServiceBase):
     def create_from_web(self, ctx: AuthContext, d: B2CInput, complaint_id: uuid.UUID) -> SaveResult:
         """Unos iz pregledača (ADR-051). Oznaku daje pregledač: ponovljeno slanje posle prekida veze vraća već
         sačuvanu reklamaciju. Samo za server – nije dostupno programima kao radnja servisa."""
+        return self._already(ctx, complaint_id, d) or self._create_b2c(ctx, d, None, own_id=complaint_id)
+
+    def create_b2b_from_web(self, ctx: AuthContext, d: B2BInput, complaint_id: uuid.UUID) -> SaveResult:
+        """Isto za B2B (ADR-052)."""
+        return self._already(ctx, complaint_id, d) or self._create_b2b(ctx, d, complaint_id)
+
+    def _already(self, ctx: AuthContext, complaint_id: uuid.UUID, d: B2CInput | B2BInput) -> SaveResult | None:
         with self.store.session() as s:
             old = s.get(Complaint, complaint_id)
-            if old is not None:
-                if old.tenant_id != self._tid(ctx) or old.store_id != d.store_id or old.created_by != ctx.user_id:
-                    raise ConflictError("Reklamacija sa ovom oznakom već postoji.")
-                return SaveResult(old.id, old.number_display, [])
-        return self._create_b2c(ctx, d, None, own_id=complaint_id)
+            if old is None:
+                return None
+            same = old.store_id == d.store_id if isinstance(d, B2CInput) else (
+                old.module == "B2B" and old.business_entity_id == d.business_entity_id)
+            if old.tenant_id != self._tid(ctx) or not same or old.created_by != ctx.user_id:
+                raise ConflictError("Reklamacija sa ovom oznakom već postoji.")
+            return SaveResult(old.id, old.number_display, [])
 
     def receive_b2c(self, ctx: AuthContext, d: B2CInput, entry: DeviceEntry) -> SaveResult:
         """Reklamacija kojoj je broj dodelio računar prodavnice (ADR-045). Ponovljeno slanje iste
@@ -502,6 +511,9 @@ class ComplaintService(ServiceBase):
         return bool(made and made.get("veb"))
 
     def create_b2b(self, ctx: AuthContext, d: B2BInput) -> SaveResult:
+        return self._create_b2b(ctx, d, None)
+
+    def _create_b2b(self, ctx: AuthContext, d: B2BInput, own_id: uuid.UUID | None) -> SaveResult:
         tid = self._tid(ctx)
         required_b2b(d)
         d = replace(d, goods_category=known(GoodsCategory, d.goods_category, "Vrsta robe"))
@@ -528,7 +540,7 @@ class ComplaintService(ServiceBase):
                 year = d.received_at.year
                 num, display = numbering.allocate(s, seq.id, year)
                 c = Complaint(
-                    tenant_id=tid, business_entity_id=e.id, store_id=None, customer_id=p.id,
+                    id=own_id or new_id(), tenant_id=tid, business_entity_id=e.id, store_id=None, customer_id=p.id,
                     sequence_id=seq.id, module="B2B", number=num, number_year=year,
                     number_display=display, status=Status.PRIMLJENA, received_at=d.received_at,
                     receipt_method=ReceiptMethod.PISANO, goods_category=d.goods_category,

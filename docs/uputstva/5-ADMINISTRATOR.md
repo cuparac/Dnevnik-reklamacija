@@ -105,8 +105,10 @@ Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odelj
 2. Na telefonu ili računaru, u pregledaču, otvorite adresu (npr. `https://telefon.vasa-firma.rs`), upišite naziv uređaja i kod.
 3. Zaposleni se prijavljuje svojim nalogom. U meniju pregledača može da izabere **Dodaj na početni ekran**.
 
-- Po svojim pravima unosi nove B2C reklamacije, dodaje slike, menja status, upisuje odgovor i napomenu i pravi potvrdu i odgovor
-  u PDF-u. Svaka izmena se vidi u evidenciji aktivnosti. B2B unos, izveštaji i podešavanja su samo u programu.
+- Po svojim pravima radi sa reklamacijama kao u programu: unos (B2C i B2B), slike i dokumenti, ispravke, statusi, odgovori,
+  rokovi, dokumenta u PDF-u i izveštaji. Svaka izmena i svaki izvoz izveštaja vide se u evidenciji aktivnosti.
+- Korisnici, prodavnice, šifarnici i podešavanja su **samo u programu**, da se firmom ne može upravljati preko interneta.
+- Izveštaji i dokumenti koji se preuzmu ostaju na tom uređaju. Koristite samo uređaje kojima verujete.
 - Unos u pregledaču radi i za prodavnicu koja ima **Računar za unos**; broj daje server. Ako je taj računar bez interneta već
   izdao isti broj, njegova reklamacija se upisuje sa oznakom **A** (npr. P1-125/2026-A), a napomena to objašnjava.
 - **Izgubljen telefon ili odlazak zaposlenog:** **Podešavanja → Server → Veb → Opozovi izabrani uređaj**.

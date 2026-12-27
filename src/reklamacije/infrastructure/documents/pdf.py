@@ -6,6 +6,7 @@ Isti izgled na svih 5 platformi: koristi se samo font upakovan uz aplikaciju (AD
 from __future__ import annotations
 
 import io
+import threading
 from datetime import datetime
 from xml.sax.saxutils import escape
 
@@ -39,12 +40,21 @@ BOX = colors.HexColor("#F8FAFC")
 REG, BOLD = "DR-Regular", "DR-Bold"
 
 
+_font_lock = threading.Lock()
+_fonts_ready = False
+
+
 def _fonts() -> None:
-    if REG not in pdfmetrics.getRegisteredFontNames():
+    """Server pravi PDF u više niti: niko ne sme da nastavi dok nije prijavljena i porodica (podebljano)."""
+    global _fonts_ready
+    with _font_lock:
+        if _fonts_ready:
+            return
         reg, bold = find_unicode_font()
         pdfmetrics.registerFont(TTFont(REG, str(reg)))
         pdfmetrics.registerFont(TTFont(BOLD, str(bold)))
         pdfmetrics.registerFontFamily(REG, normal=REG, bold=BOLD, italic=REG, boldItalic=BOLD)
+        _fonts_ready = True
 
 
 def _styles(size: float = 9.5, accent: colors.Color = NAVY) -> dict[str, ParagraphStyle]:
