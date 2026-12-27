@@ -11,6 +11,7 @@
   - **izveštaji** na ekranu, u PDF-u i u Excel-u, za prodavnice koje izaberete.
 - Korisnici, prodavnice, šifarnici i podešavanja ostaju samo u programu, radi bezbednosti.
 - Ispravljeno: prvi PDF posle pokretanja servera ponekad nije uspevao ako ga dva korisnika prave u istom trenutku.
+- Ispravljeno: na iPhone-u su polja za datum izlazila iz okvira.
 - Za ovo treba nadograditi server. Stariji programi rade i dalje.
 
 ## Izmena 15 – 27.12.2026.
