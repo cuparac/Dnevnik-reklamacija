@@ -14,6 +14,7 @@ let filter = { ...POCETNO };
 let dodir = Date.now(), zahtev = Date.now();
 let prikaz = 0;                     // zakasneli odgovor ranijeg ekrana se ne prikazuje
 let mesto = 0;                      // dokle je spisak bio pomeren
+let nacrt = null;                   // započet unos nove reklamacije (samo u memoriji; briše se pri odjavi)
 
 // ------------------------------------------------------------------ pomoćno
 function h(tag, opis, ...deca) {
@@ -96,7 +97,7 @@ if (kartice) kartice.onmessage = (e) => {
 };
 
 function zaboravi() {
-  ja = null; filter = { ...POCETNO }; mesto = 0; prikaz++;
+  ja = null; nacrt = null; filter = { ...POCETNO }; mesto = 0; prikaz++;
   document.querySelectorAll("dialog").forEach((d) => d.remove());
   ekran.replaceChildren();
 }
@@ -108,7 +109,7 @@ async function odjavi(razlog) {
   try { await zovi("/odjava", {}); } catch { /* bez veze: prijava na serveru sama ističe posle 15 minuta */ }
 }
 
-function postavi(...delovi) { ekran.replaceChildren(...delovi); }
+function postavi(...delovi) { ekran.replaceChildren(...delovi.filter((d) => d !== "")); }
 
 function zaglavlje(naslov, podnaslov, nazad) {
   document.title = nazad ? `${naslov} – Dnevnik reklamacija` : "Dnevnik reklamacija";
@@ -279,7 +280,8 @@ function ekranSpiska() {
     try { const b = await zovi("/pregled"); if (brojke.isConnected) crtajBrojke(b); } catch { /* poruka je već uz spisak */ }
   }
 
-  postavi(brojke, h("div", { klasa: "filteri" }, pretraga, status,
+  postavi(ja.unos ? h("button", { klasa: "glavno nova", onclick: () => { location.hash = "#/nova"; } }, nacrt ? "Nastavi započet unos" : "+ Nova reklamacija") : "",
+    brojke, h("div", { klasa: "filteri" }, pretraga, status,
     ja.prodavnice.length > 1 ? prodavnica : "", ja.moduli.length > 1 ? modul : ""), rezultat,
     h("p", { klasa: "prazno" }, `Ovaj uređaj: ${ja.uredjaj}`));
   rezultat.append(h("p", { klasa: "ceka" }, "Učitavanje…"));
@@ -311,13 +313,19 @@ function crtajReklamaciju(r) {
   zaglavlje(r.broj, r.kupac.name, "#/");
   const veza = (sema, v) => v ? h("a", { href: `${sema}:${v.replace(/[^\d+\w.@-]/g, "")}` }, v) : "";
   const o = r.odgovor;
-  const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika);
+  const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika && !p.pdf);
   const stanje = [
     h("section", { klasa: "kartica" },
       h("div", { klasa: "vrh" }, h("b", {}, statusTekst(r.status)), h("span", { klasa: "bledo" }, r.modul === "B2B" ? "Firma (B2B)" : "Potrošač (B2C)")),
       r.sme.statusi.length ? h("button", { klasa: "glavno", onclick: () => ekranStatusa(r) }, "Promeni status") : "",
       r.sme.izmena ? h("button", { klasa: "sporedno", onclick: () => ekranOdgovora(r) }, o.poslat ? "Izmeni odgovor" : "Upiši odgovor i odluku") : "",
-      r.sme.izmena ? h("button", { klasa: "sporedno", onclick: () => ekranNapomene(r) }, "Dodaj napomenu") : ""),
+      r.sme.izmena ? h("button", { klasa: "sporedno", onclick: () => ekranNapomene(r) }, "Dodaj napomenu") : "",
+      r.sme.izmena ? dugmadZaSlike((slike) => dodajSlike(r, slike)) : ""),
+    r.sme.izmena || r.prilozi.some((p) => p.pdf) ? kartica("Dokumenta za kupca",
+      r.potvrda ? h("p", { klasa: "bledo" }, `Potvrda o prijemu izdata ${vreme(r.potvrda)}`) : "",
+      r.sme.izmena && r.modul === "B2C" ? napraviDokument(r.id, "potvrda_prijema", "Potvrda o prijemu (PDF)") : "",
+      r.sme.izmena && o.poslat ? napraviDokument(r.id, "odgovor", "Odgovor kupcu (PDF)") : "",
+      r.prilozi.filter((p) => p.pdf).map((p) => h("div", { klasa: "stavka" }, h("a", { href: `${API}/prilozi/${p.id}`, target: "_blank", rel: "noopener" }, p.naziv)))) : "",
     kartica("Rokovi", r.rokovi.length ? r.rokovi.map((x) => h("div", { klasa: "stavka vrh" },
       h("span", {}, `${x.vrsta}: ${datum(x.datum)}`),
       x.ispunjen ? h("span", { klasa: "oznaka uredu" }, `ispunjen ${datum(x.ispunjen)}`)
@@ -336,7 +344,7 @@ function crtajReklamaciju(r) {
     o.poslat || o.odluka ? kartica("Odgovor i odluka", podaci([["Odluka", ja.odluke[o.odluka]], ["Poslat", datum(o.poslat)],
       ["Kupac primio", datum(o.primljen)], ["Način dostavljanja", ja.dostave[o.dostava]], ["Obrazloženje", o.obrazlozenje],
       ["Predlog", o.predlog], ["Rešena", datum(r.resena)], ["Način rešavanja", r.nacin_resavanja]])) : "",
-    r.prilozi.length ? kartica("Slike i prilozi",
+    slike.length || ostali.length ? kartica("Slike i prilozi",
       h("div", { klasa: "slike" }, slike.map((p) => h("button", { "aria-label": `Otvori sliku ${p.naziv}`, onclick: () => otvoriSliku(p) },
         h("img", { src: `${API}/prilozi/${p.id}`, alt: p.naziv, loading: "lazy" })))),
       ostali.length ? h("p", { klasa: "bledo" }, `Otvaraju se samo u programu: ${ostali.map((p) => p.naziv).join(", ")}`) : "") : "",
@@ -402,10 +410,230 @@ function ekranNapomene(r) {
   ], "Sačuvaj napomenu", "napomena", (v) => v, "Napomena je sačuvana.");
 }
 
+// ------------------------------------------------------------------ slike i dokumenta
+/** Smanjena JPEG slika bez podataka o lokaciji i telefonu (crta se ponovo); isto podešavanje firme kao u programu. */
+async function pripremiSliku(fajl, px) {
+  let slika;
+  try { slika = await createImageBitmap(fajl, { imageOrientation: "from-image" }); } catch {
+    throw new Greska(`„${fajl.name}“ nije slika koju pregledač može da otvori. Izaberite JPG ili PNG.`);
+  }
+  const najvise = px > 0 ? Math.max(px, 800) : 4000;
+  const odnos = Math.min(1, najvise / Math.max(slika.width, slika.height));
+  const platno = h("canvas", { klasa: "slicica" });
+  platno.width = Math.max(1, Math.round(slika.width * odnos));
+  platno.height = Math.max(1, Math.round(slika.height * odnos));
+  const c = platno.getContext("2d");
+  c.fillStyle = "#FFF";
+  c.fillRect(0, 0, platno.width, platno.height);
+  c.drawImage(slika, 0, 0, platno.width, platno.height);
+  slika.close();
+  const podaci = platno.toDataURL("image/jpeg", 0.85).split(",")[1];
+  // u memoriji ostaje samo mali prikaz – deset punih slika bi opteretilo stariji telefon
+  const mali = h("canvas", { klasa: "slicica", role: "img", "aria-label": "Izabrana slika" }), m = Math.min(1, 240 / Math.max(platno.width, platno.height));
+  mali.width = Math.max(1, platno.width * m); mali.height = Math.max(1, platno.height * m);
+  mali.getContext("2d").drawImage(platno, 0, 0, mali.width, mali.height);
+  platno.width = platno.height = 0;
+  return { podaci, mali };
+}
+
+/** „Slikaj“ (samo telefon) i „Izaberi slike“. */
+function dugmadZaSlike(primi) {
+  const biraj = (naziv, opis) => {
+    const ulaz = h("input", { type: "file", accept: "image/*", hidden: true, ...opis, onchange: async () => {
+      const fajlovi = [...ulaz.files];
+      ulaz.value = "";
+      if (fajlovi.length) await primi(fajlovi);
+    } });
+    return [ulaz, h("button", { type: "button", klasa: "sporedno", onclick: () => ulaz.click() }, naziv)];
+  };
+  const dodirom = matchMedia("(pointer: coarse)").matches;
+  return h("div", { klasa: "uredno" }, dodirom ? biraj("Slikaj", { capture: "environment" }) : "", biraj(dodirom ? "Izaberi slike" : "Dodaj slike", { multiple: true }));
+}
+
+async function dodajSlike(r, fajlovi) {
+  const moj = prikaz;
+  let dodato = 0;
+  try {
+    const { slika_px: px } = await zovi("/unos");
+    for (const f of fajlovi) {  // jedna po jedna: prekid veze ne poništava već poslate
+      poruka(`Šaljem sliku ${dodato + 1} od ${fajlovi.length}…`);
+      await zovi(`/reklamacije/${r.id}/slike`, { slike: [(await pripremiSliku(f, px)).podaci] });
+      dodato++;
+    }
+    poruka(dodato === 1 ? "Slika je dodata." : `Dodato slika: ${dodato}.`);
+  } catch (g) {
+    if (g.vrsta === "obradjeno") return;
+    poruka(`${dodato ? `Dodato ${dodato} od ${fajlovi.length}. ` : ""}${g instanceof Greska ? g.message : "Slika nije dodata."}`);
+  }
+  if (dodato && moj === prikaz) ekranReklamacije(r.id);
+}
+
+/** PDF pravi server; otvara se posebnim dodirom, jer pregledači blokiraju prozor koji se otvori sam. */
+function napraviDokument(id, vrsta, naziv) {
+  const mesto = h("div", {});
+  const dugme = h("button", { klasa: "sporedno", onclick: async () => {
+    dugme.disabled = true;
+    dugme.textContent = "Pravim PDF…";
+    try {
+      const d = await zovi(`/reklamacije/${id}/dokument`, { vrsta });
+      mesto.replaceChildren(h("a", { klasa: "glavno", href: `${API}/prilozi/${d.id}`, target: "_blank", rel: "noopener" }, `Otvori: ${naziv}`),
+        h("p", { klasa: "bledo" }, "Sačuvano uz reklamaciju. Iz otvorenog dokumenta možete da štampate ili pošaljete kupcu."));
+    } catch (g) {
+      dugme.disabled = false;
+      dugme.textContent = naziv;
+      if (g.vrsta !== "obradjeno") poruka(g instanceof Greska ? g.message : "PDF nije napravljen.");
+    }
+  } }, naziv);
+  mesto.append(dugme);
+  return mesto;
+}
+
+// ------------------------------------------------------------------ nova reklamacija (ADR-051)
+function ekranUnosa() {
+  zaglavlje("Nova reklamacija", ja.prodavac || ja.ime, "#/");
+  scrollTo(0, 0);
+  if (nacrt) { prikaz++; postavi(nacrt); return; }
+  ucitaj(() => zovi("/unos"), (d) => { nacrt = obrazacUnosa(d); postavi(nacrt); }, ekranUnosa);
+}
+
+function obrazacUnosa(d) {
+  const oznaka = crypto.randomUUID();  // ponovljeno slanje posle prekida veze ne pravi drugu reklamaciju
+  const slike = [];
+  const unos = (name, opis) => h("input", { name, ...opis });
+  const obavezno = (naziv, el) => h("label", {}, naziv, h("span", { klasa: "zvezdica", "aria-hidden": "true" }, " *"), el);
+  const vrsta = h("select", { name: "vrsta_robe" });
+  const prodavnica = h("select", { name: "prodavnica", onchange: () => ispisiVrste() }, d.prodavnice.map((p) => h("option", { value: p.id }, d.prodavnice.some((x) => x.firma !== p.firma) ? `${p.naziv} (${p.firma})` : p.naziv)));
+  if (d.prodavnice.some((p) => p.id === filter.prodavnica)) prodavnica.value = filter.prodavnica;
+  const ispisiVrste = () => {
+    const bilo = vrsta.value || "ostalo";
+    vrsta.replaceChildren(...d.prodavnice.find((p) => p.id === prodavnica.value).vrste.map(([v, t]) => h("option", { value: v }, t)));
+    vrsta.value = bilo;
+    if (vrsta.selectedIndex < 0) vrsta.value = "ostalo";
+    if (vrsta.selectedIndex < 0) vrsta.selectedIndex = 0;
+  };
+  ispisiVrste();
+
+  // artikli
+  const artikli = h("div", {});
+  const dodajArtikal = () => {
+    let izabran = null;  // artikal iz šifarnika; ručna izmena šifre raskida vezu
+    const predlozi = h("div", { klasa: "predlozi" });
+    let sat = 0, krug = 0;
+    const naziv = unos("a_naziv", { required: true, maxlength: 200, oninput: () => {
+      clearTimeout(sat);
+      const moj = ++krug;
+      sat = setTimeout(async () => {
+        const tekst = naziv.value.trim();
+        if (tekst.length < 2) { predlozi.replaceChildren(); return; }
+        try {
+          const nadjeni = await zovi("/artikli", { prodavnica: prodavnica.value, tekst });
+          if (moj !== krug) return;
+          predlozi.replaceChildren(...nadjeni.map((a) => h("button", { type: "button", onclick: () => {
+            krug++;
+            naziv.value = a.naziv; sifra.value = a.sifra; izabran = a;
+            predlozi.replaceChildren();
+          } }, a.naziv, a.sifra ? h("small", {}, ` ${a.sifra}`) : "")));
+        } catch { /* bez predloga se naziv upisuje ručno */ }
+      }, 300);
+    } });
+    const sifra = unos("a_sifra", { maxlength: 60 });
+    const el = h("div", { klasa: "stavka artikal" },
+      obavezno("Naziv artikla (kucajte naziv ili šifru)", naziv), predlozi,
+      h("div", { klasa: "dva" }, polje("Šifra", sifra), polje("Serijski broj", unos("a_serijski", { maxlength: 500 })),
+        polje("Količina", unos("a_kolicina", { value: "1", inputmode: "decimal", maxlength: 20 })),
+        polje("Cena (RSD)", unos("a_cena", { inputmode: "decimal", maxlength: 20 }))),
+      h("button", { type: "button", klasa: "sporedno ukloni", onclick: () => { el.remove(); osveziUkloni(); } }, "Ukloni artikal"));
+    el.podaci = () => {
+      const v = (n) => el.querySelector(`[name=${n}]`).value;
+      return { naziv: v("a_naziv"), sifra: v("a_sifra"), serijski: v("a_serijski"), kolicina: v("a_kolicina"), cena: v("a_cena"),
+        artikal_id: izabran && izabran.sifra === v("a_sifra") && izabran.naziv === v("a_naziv") ? izabran.id : null };
+    };
+    artikli.append(el);
+    osveziUkloni();
+  };
+  const osveziUkloni = () => artikli.querySelectorAll(".ukloni").forEach((b) => { b.hidden = artikli.children.length < 2; });
+  dodajArtikal();
+
+  // slike
+  const spisak = h("div", { klasa: "slike" }), stanjeSlika = h("p", { klasa: "greska", role: "alert", hidden: true });
+  let priprema = Promise.resolve();
+  const primiSlike = (fajlovi) => priprema = priprema.then(async () => {
+    stanjeSlika.hidden = true;
+    for (const f of fajlovi) {
+      try {
+        if (slike.length >= d.slika_najvise) throw new Greska(`Uz unos ide najviše ${d.slika_najvise} slika. Ostale dodajte posle čuvanja.`);
+        const s = await pripremiSliku(f, d.slika_px);
+        slike.push(s);
+        const el = h("div", { klasa: "izabrana" }, s.mali, h("button", { type: "button", "aria-label": "Ukloni sliku",
+          onclick: () => { slike.splice(slike.indexOf(s), 1); el.remove(); } }, "✕"));
+        spisak.append(el);
+      } catch (g) {
+        stanjeSlika.textContent = g instanceof Greska ? g.message : `„${f.name}“ nije dodata.`;
+        stanjeSlika.hidden = false;
+      }
+    }
+  });
+
+  const f = obrazac([
+    h("section", { klasa: "kartica" }, h("h2", {}, "Prijem"), h("div", { klasa: "dva" },
+      polje("Prodavnica", prodavnica),
+      obavezno("Datum i vreme prijema", unos("primljena", { type: "datetime-local", required: true, value: d.sada })),
+      polje("Način prijema", izbor("nacin_prijema", d.prijemi, "licno")), polje("Vrsta robe/usluge", vrsta))),
+    h("section", { klasa: "kartica" }, h("h2", {}, "Potrošač"), h("div", { klasa: "dva" },
+      obavezno("Ime i prezime", unos("ime", { required: true, maxlength: 200 })),
+      obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 60 })),
+      polje("E-mail", unos("email", { inputmode: "email", autocapitalize: "none", maxlength: 200 })),
+      polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto", unos("mesto", { maxlength: 100 })),
+      polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 20 }))),
+      h("p", { klasa: "bledo" }, "Unosite samo podatke potrebne za komunikaciju sa potrošačem.")),
+    h("section", { klasa: "kartica" }, h("h2", {}, "Artikli"), artikli,
+      h("button", { type: "button", klasa: "sporedno", onclick: dodajArtikal }, "+ Još jedan artikal")),
+    h("section", { klasa: "kartica" }, h("h2", {}, "Reklamacija"), h("div", { klasa: "dva" },
+      obavezno("Račun / dokaz kupovine", unos("racun", { required: true, maxlength: 200 })),
+      obavezno("Datum kupovine", unos("kupljeno", { type: "date", required: true, max: d.sada.slice(0, 10) })),
+      obavezno("Zahtev potrošača", izbor("zahtev", [["", "— izaberite —"], ...d.zahtevi], "", { required: true })),
+      polje("Obrazloženje zahteva", unos("zahtev_napomena", { maxlength: 2000 }))),
+      obavezno("Opis nedostatka", h("textarea", { name: "opis", required: true, maxlength: 5000 })),
+      polje("Izjava potrošača", h("textarea", { name: "izjava", maxlength: 5000 })),
+      polje("Napomena zaposlenog", h("textarea", { name: "napomena", maxlength: 2000 }))),
+    h("section", { klasa: "kartica" }, h("h2", {}, "Slike"), dugmadZaSlike(primiSlike), stanjeSlika, spisak),
+  ], "Sačuvaj reklamaciju", async (v) => {
+    await priprema;
+    if (slike.reduce((n, s) => n + s.podaci.length, 0) > 22e6) throw new Greska("Slike su zajedno prevelike. Uklonite nekoliko, pa ih dodajte posle čuvanja.");
+    const telo = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("a_")));
+    const r = await zovi("/reklamacije", { ...telo, oznaka, prodavnica: prodavnica.value, zahtev: v.zahtev || null, kupljeno: v.kupljeno || null,
+      artikli: [...artikli.children].map((a) => a.podaci()), slike: slike.map((s) => s.podaci) });
+    nacrt = null;
+    sacuvana(r);
+  }, "unos");
+  f.addEventListener("input", () => { f.zapoceto = true; });
+  f.append(h("button", { type: "button", klasa: "sporedno", onclick: () => {
+    if ((f.zapoceto || slike.length) && !confirm("Odbaciti unos? Upisani podaci i slike se brišu.")) return;
+    nacrt = null;
+    location.hash = "#/";
+  } }, "Odustani"));
+  return f;
+}
+
+function sacuvana(r) {
+  prikaz++;
+  zaglavlje("Sačuvano", "", "#/");
+  scrollTo(0, 0);
+  postavi(h("div", { klasa: "kartica" },
+    h("p", {}, "Reklamacija je sačuvana pod brojem"), h("p", { klasa: "veliki" }, r.broj),
+    r.napomene.map((n) => h("p", { klasa: "bledo" }, n)),
+    h("p", {}, "Kupcu dajte potvrdu o prijemu:"),
+    napraviDokument(r.id, "potvrda_prijema", "Potvrda o prijemu (PDF)"),
+    h("button", { klasa: "sporedno", onclick: () => { location.hash = `#/r/${r.id}`; } }, "Otvori reklamaciju"),
+    h("button", { klasa: "sporedno", onclick: () => { ekranUnosa(); } }, "Unesi još jednu")));
+}
+addEventListener("beforeunload", (e) => { if (nacrt && nacrt.zapoceto) e.preventDefault(); });
+
 // ------------------------------------------------------------------ kretanje i zaključavanje
 function idi() {
   if (!ja) return;
   document.querySelectorAll("dialog").forEach((d) => d.remove());
+  if (location.hash === "#/nova" && ja.unos) { ekranUnosa(); return; }
   const m = /^#\/r\/([0-9a-f-]{36})$/.exec(location.hash);
   if (m) ekranReklamacije(m[1]); else ekranSpiska();
 }

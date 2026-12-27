@@ -941,3 +941,19 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
 - **Više kartica pregledača:** rad u jednoj važi za sve, a odjava u jednoj sklanja podatke iz svih (`BroadcastChannel`; šalje se
   samo znak, bez podataka).
 - **Bez posebnog prozora (tražio vlasnik):** grupe su na kartici Podešavanja → Server. Spisak se čita sa servera u pozadini.
+
+## ADR-051 Unos, slike i dokumenta u pregledaču – P (27.12.2026, tražio vlasnik)
+
+- **Zahtev:** na računaru u pregledaču vremenom sve kao u programu, a na telefonu najpre slike i nove reklamacije, za slučaj da
+  računar ne radi. Ova izmena: B2C unos, slike na novoj i postojećoj reklamaciji, PDF potvrde i odgovora. Kasnije: ostali
+  prilozi, izmena podataka i B2B; zatim izveštaji; na kraju administracija, uz poseban predlog zaštite.
+- **Brojevi (odluka vlasnika):** veb uzima sledeći broj sa servera i kada prodavnica ima računar za unos (ADR-045); ostali
+  računari i dalje ne mogu. Ako je računar bez veze kupcu već dao broj koji je u međuvremenu dobila reklamacija sa veba, njegova se
+  upisuje sa istim brojem i oznakom „-A“, uz napomenu. U bazi je redni broj tada negativan, pa jedinstvenost ostaje, nema
+  migracije, a stariji programi rade. U svim drugim slučajevima važi „Dodeli novi broj…“.
+- **Ponovljeno slanje:** oznaku reklamacije daje pregledač, pa prekid veze ne pravi dve. `create_from_web` nije dostupan programima.
+- **Slike:** pregledač ih ponovo iscrtava (podešavanje firme za veličinu, JPEG), pa EXIF i lokacija ne odlaze. Server proverava
+  sadržaj, najviše 10 slika i 25 MB po zahtevu; veliki zahtev čita samo za prijavljenog korisnika. Ostalo ostaje na 1 MB.
+- **PDF:** u pregledaču se otvaraju samo dokumenti koje je napravio program i slike. Izdavanje se beleži kao u programu.
+- Započet unos je samo u memoriji stranice i briše se odjavom ili zaključavanjem. Server radi po vremenu Srbije (`TZ`), da datum
+  na dokumentima bude tačan i posle ponoći. `__revision__` je 15.

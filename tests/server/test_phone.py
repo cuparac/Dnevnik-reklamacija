@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import base64
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -326,3 +327,85 @@ def test_phones_from_revision_13_move_to_their_group(pg_uri):
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+def web_body(store, **kw) -> dict:  # noqa: ANN001
+    return {"oznaka": str(uuid.uuid4()), "prodavnica": str(store), "primljena": "2026-12-10T09:30", "ime": "Đorđe Ilić",
+            "telefon": "060111222", "racun": "Račun 5", "kupljeno": "2026-12-01", "zahtev": "opravka", "opis": "Ne radi.",
+            "artikli": [{"naziv": "Šporet", "kolicina": "1,5", "cena": "12.500,00"}], **kw}
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+def test_new_complaint_with_pictures_and_receipt(env):
+    p = env.signed_in()
+    form = p.get(f"{T}/unos").json()
+    assert {x["naziv"] for x in form["prodavnice"]} == {"Prodavnica Centar", "Prodavnica Jug"} and form["zahtevi"]
+    assert form["sada"] == "2026-12-10T10:00"  # vreme u Srbiji, a ne UTC
+    body = web_body(env.store, slike=[b64(PNG), b64(PNG)])
+    r = p.post(f"{T}/reklamacije", json=body)
+    assert r.status_code == 200, r.text
+    # izgubljen odgovor pa ponovljeno slanje: ista reklamacija, isti broj
+    assert p.post(f"{T}/reklamacije", json=body).json()["broj"] == r.json()["broj"]
+    assert p.get(f"{T}/pregled").json()["sve"] == 1
+    url = f"{T}/reklamacije/{r.json()['id']}"
+    d = p.get(url).json()
+    assert d["primljena"] == "2026-12-10T09:30:00" and d["artikli"][0]["kolicina"] == "1,5"
+    assert [x["slika"] for x in d["prilozi"]] == [True, True]
+    assert p.post(f"{url}/slike", json={"slike": [b64(PNG)]}).json() == {"dodato": 1}
+    assert len(p.get(url).json()["prilozi"]) == 3
+    doc = p.post(f"{url}/dokument", json={"vrsta": "potvrda_prijema"})
+    pdf = p.get(f"{T}/prilozi/{doc.json()['id']}")
+    assert pdf.headers["content-type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    assert p.get(url).json()["potvrda"]
+    assert p.post(f"{url}/dokument", json={"vrsta": "interni"}).status_code == 400
+
+
+def test_new_complaint_is_checked(env):
+    p = env.signed_in()
+    for change, text in (({"primljena": "2026-12-10T10:30"}, "budućnosti"), ({"telefon": ""}, ""), ({"zahtev": None}, ""),
+                         ({"artikli": []}, ""), ({"slike": [b64(b"<svg onload=x>")]}, "Slika 1"), ({"slike": ["%%"]}, "Slika 1"),
+                         ({"artikli": [{"naziv": "A", "kolicina": "dva"}]}, "Količina"),
+                         ({"slike": [b64(PNG + b"0" * phone.MAX_PHOTO)]}, "prevelika")):
+        r = p.post(f"{T}/reklamacije", json=web_body(env.store, **change))
+        assert r.status_code == 400 and text in r.json()["greska"], (change.keys(), r.text)
+    assert p.get(f"{T}/pregled").json()["sve"] == 0
+    # veliki zahtev: samo za prijavljene i samo za unos
+    big = {"x": "0" * (phone.MAX_BODY + 1)}
+    assert env.phone().post(f"{T}/reklamacije", json=big).status_code == 401
+    assert p.post(f"{T}/pretraga", json=big).status_code == 413
+    # unos preko veba nije radnja koju program može da pozove
+    r = env.pc.post(f"{API}/servis/complaints/create_from_web", json={"args": [], "kwargs": {}},
+                    headers={"Authorization": f"Bearer {env.token}"})
+    assert r.status_code >= 400
+
+
+def test_new_complaint_follows_rights(env):
+    env.user("ana", Role.OPERATOR, env.store)
+    env.user("gost", Role.READ_ONLY, env.store)
+    ana, guest = env.signed_in("ana"), env.signed_in("gost")
+    assert ana.get(f"{T}/ja").json()["unos"] and not guest.get(f"{T}/ja").json()["unos"]
+    assert [x["naziv"] for x in ana.get(f"{T}/unos").json()["prodavnice"]] == ["Prodavnica Centar"]
+    assert ana.post(f"{T}/reklamacije", json=web_body(env.other)).status_code in (403, 404)
+    assert ana.post(f"{T}/artikli", json={"prodavnica": str(env.other), "tekst": "gu"}).status_code == 404
+    assert guest.post(f"{T}/reklamacije", json=web_body(env.store)).status_code == 403
+    body = web_body(env.store)
+    cid = ana.post(f"{T}/reklamacije", json=body).json()["id"]
+    assert guest.post(f"{T}/reklamacije/{cid}/slike", json={"slike": [b64(PNG)]}).status_code == 403
+    assert guest.post(f"{T}/reklamacije/{cid}/dokument", json={"vrsta": "potvrda_prijema"}).status_code == 403
+    # tuđa oznaka ne otkriva i ne menja reklamaciju
+    assert env.signed_in().post(f"{T}/reklamacije", json=body).status_code == 409
+
+
+def test_pictures_from_phone_for_complaint_entered_on_computer(env):
+    """Reklamacija uneta u programu, slike dodate telefonom: program ih vidi i otvara."""
+    cid = new_complaint(env.svc, env.store).complaint_id
+    before = len(env.svc["complaints"].get(None, cid)["documents"])
+    p = env.signed_in()
+    found = p.post(f"{T}/pretraga", json={}).json()["redovi"][0]["id"]
+    assert p.post(f"{T}/reklamacije/{found}/slike", json={"slike": [b64(PNG), b64(PNG)]}).json() == {"dodato": 2}
+    docs = env.svc["complaints"].get(None, cid)["documents"]
+    assert len(docs) == before + 2
+    assert env.svc["complaints"].open_attachment(None, docs[-1].id)[1] == PNG

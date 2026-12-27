@@ -307,3 +307,6 @@ def test_internet_access_is_limited_to_phone_addresses():
     caddy = (SCRIPT.parent / "Caddyfile").read_text("utf-8")
     assert "@telefon path /telefon /telefon/* /api/v1/telefon/*\n" in caddy
     assert caddy.count("reverse_proxy") == 1 and "insecure" not in caddy and "tls_trust_pool" in caddy
+    # veći zahtev (slike) samo na adresama reklamacija, a sve ostalo do 1 MB
+    assert "@slike path /api/v1/telefon/reklamacije /api/v1/telefon/reklamacije/*\n" in caddy
+    assert caddy.count("max_size 25MB") == 1 and caddy.count("max_size 1MB") == 1 and caddy.count("import ka_serveru") == 2

@@ -585,6 +585,6 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
         from reklamacije.apps.server import phone
 
-        phone.register(app, API, access, services, clock)
+        phone.register(app, API, access, services, data, clock)
 
     return app

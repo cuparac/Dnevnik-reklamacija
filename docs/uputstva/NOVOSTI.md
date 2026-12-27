@@ -1,5 +1,16 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 15 – 27.12.2026.
+
+- **Nova reklamacija u pregledaču**, na telefonu i računaru: isti podaci kao u programu, sa slikama. Korisno i kada računar
+  prodavnice ne radi. Potreban je internet.
+- **Slike sa telefona:** reklamaciju unesete na računaru, a slike dodate telefonom – otvorite je i dodirnite **Slikaj** ili
+  **Izaberi slike**. Slike se pre slanja smanje, a podaci o mestu snimanja se ne šalju. Posle sinhronizacije su i u programu.
+- **Potvrda o prijemu i odgovor kupcu** mogu da se naprave i otvore kao PDF u pregledaču.
+- **Brojevi:** reklamacija iz pregledača dobija sledeći broj sa servera, i za prodavnicu koja ima svoj računar za unos. Ako je taj
+  računar bez interneta već izdao isti broj, njegova reklamacija dobija oznaku **A** (npr. P1-125/2026-A), a u napomeni piše zašto.
+- Za ovo treba nadograditi server. Stariji programi rade i dalje.
+
 ## Izmena 14 – 27.12.2026.
 
 - **Uređaji firme** su sada na samoj kartici Podešavanja → Server (samo administrator), u tri grupe: **Računari**, **Veb**

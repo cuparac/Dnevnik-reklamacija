@@ -13,6 +13,8 @@ x-server: &server
   volumes:
     - ./podaci:/podaci
   environment:
+    # datum na dokumentima i u izveštajima koje pravi server (vremena u bazi su i dalje UTC)
+    TZ: Europe/Belgrade
     DNEVNIK_SERVER_BAZA: postgresql://dnevnik_vlasnik:${PG_LOZINKA:?pokrenite instaliraj.sh}@baza:5432/dnevnik
     DNEVNIK_SERVER_APP_LOZINKA: ${APP_LOZINKA:?pokrenite instaliraj.sh}
     DNEVNIK_SERVER_KLJUC_PRILOGA: /podaci/kljuc/prilozi.kljuc
@@ -58,6 +60,9 @@ services:
   telefon:
     image: caddy:2.11.9-alpine
     profiles: ["telefon"]
+    labels:
+      # povećati uz svaku izmenu Caddyfile-a: tako ga „docker compose up -d“ učita i kod ručne nadogradnje
+      dnevnik.caddyfile: "15"
     restart: unless-stopped
     depends_on:
       - server

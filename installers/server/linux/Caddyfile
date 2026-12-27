@@ -10,10 +10,29 @@
 	}
 }
 
+(ka_serveru) {
+	# veza do servera je takođe HTTPS, sa proverom sertifikata firme
+	reverse_proxy https://server:8443 {
+		transport http {
+			tls_trust_pool file /ca.crt
+			tls_server_name {$TELEFON_SERVER_IME}
+		}
+	}
+}
+
 https://{$TELEFON_DOMEN} {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
+	}
+
+	# unos sa slikama (server ga prima samo od prijavljenog korisnika)
+	@slike path /api/v1/telefon/reklamacije /api/v1/telefon/reklamacije/*
+	handle @slike {
+		request_body {
+			max_size 25MB
+		}
+		import ka_serveru
 	}
 
 	@telefon path /telefon /telefon/* /api/v1/telefon/*
@@ -21,13 +40,7 @@ https://{$TELEFON_DOMEN} {
 		request_body {
 			max_size 1MB
 		}
-		# veza do servera je takođe HTTPS, sa proverom sertifikata firme
-		reverse_proxy https://server:8443 {
-			transport http {
-				tls_trust_pool file /ca.crt
-				tls_server_name {$TELEFON_SERVER_IME}
-			}
-		}
+		import ka_serveru
 	}
 	handle / {
 		redir * /telefon/ 302

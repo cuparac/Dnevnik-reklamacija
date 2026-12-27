@@ -9,9 +9,11 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 
+from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role, Scope
 from reklamacije.core.services.complaints import AttachmentInput, SaveResult
@@ -465,3 +467,46 @@ def test_admin_on_shop_computer_works_before_first_copy(live, firm):  # noqa: F8
     MaintenanceService(c.replica.store).authorize_update(c.ctx, "10", "11")  # ni nadogradnja ne čeka
     c.mode.sync()  # pozadinska sinhronizacija
     assert not c.mode.copy_pending and b2c(c, firm.store).number == "P1-1/2026"
+
+
+def web_entry(live, firm) -> str:  # noqa: ANN001, F811
+    """Nova reklamacija preko adresa za veb (ADR-051), sa tokenom umesto kolačića; vraća dodeljeni broj."""
+    code, _ = firm.admin.conn.create_phone_code(DeviceKind.APLIKACIJA)
+    with httpx.Client(base_url=f"{live.url}/api/v1/telefon", headers={"X-Dnevnik-Telefon": "1"}) as c:
+        reg = c.post("/registracija", json={"kod": code, "naziv": "Telefon"})
+        assert reg.status_code == 200, reg.text
+        device = reg.json()["token_uredjaja"]
+        token = c.post("/prijava", json={"korisnicko_ime": "bora", "lozinka": PASSWORD},
+                       headers={"X-Dnevnik-Uredjaj": device}).json()["token"]
+        r = c.post("/reklamacije", headers={"Authorization": f"Bearer {token}"}, json={
+            "oznaka": str(uuid.uuid4()), "prodavnica": str(firm.store), "primljena": "2026-12-09T11:00", "ime": "Ana Anić",
+            "telefon": "060333444", "racun": "R 2", "kupljeno": "2026-12-01", "zahtev": "opravka", "opis": "Ne radi.",
+            "artikli": [{"naziv": "Bušilica"}]})
+    assert r.status_code == 200, r.text
+    return r.json()["broj"]
+
+
+def test_web_entry_for_shop_with_its_own_computer(live, server_db, firm):  # noqa: F811
+    c = firm.shop.login("ana")
+    c.mode.sync()
+    assert b2c(c, firm.store).number == "P1-1/2026"
+    # računar ne radi: veb dobija sledeći broj, a računar posle nastavlja iza njega bez pitanja
+    assert web_entry(live, firm) == "P1-2/2026"
+    assert b2c(c, firm.store).number == "P1-3/2026"
+    c.mode.sync()
+    # redak slučaj: računar bez veze izda 4, 5 i 6, a veb u isto vreme 4 i 5
+    live.stop()
+    told = [b2c(c, firm.store) for _ in range(3)]
+    assert [r.number for r in told] == ["P1-4/2026", "P1-5/2026", "P1-6/2026"]
+    live.start()
+    assert [web_entry(live, firm) for _ in range(2)] == ["P1-4/2026", "P1-5/2026"]
+    assert c.mode.try_reconnect()
+    c.mode.sync()
+    assert c.mode.unsent() == []
+    rows = [firm.admin.complaints.get(firm.admin.ctx, r.complaint_id)["complaint"] for r in told]
+    assert [x.number_display for x in rows] == ["P1-4/2026-A", "P1-5/2026-A", "P1-6/2026"]
+    assert "P1-4/2026" in rows[0].employee_note and not rows[2].employee_note
+    # i kopija na računaru ima obe, a sledeći broj ide dalje
+    assert c.replica_rows()[1] == 8 and total(server_db, firm.store) == 8
+    assert c.complaints.get(c.ctx, told[0].complaint_id)["complaint"].number_display == "P1-4/2026-A"
+    assert b2c(c, firm.store).number == "P1-7/2026"

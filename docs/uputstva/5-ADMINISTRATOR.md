@@ -105,7 +105,10 @@ Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odelj
 2. Na telefonu ili računaru, u pregledaču, otvorite adresu (npr. `https://telefon.vasa-firma.rs`), upišite naziv uređaja i kod.
 3. Zaposleni se prijavljuje svojim nalogom. U meniju pregledača može da izabere **Dodaj na početni ekran**.
 
-- Vidi i menja isto što i na računaru, po svojim pravima. Svaka izmena se vidi u evidenciji aktivnosti.
+- Po svojim pravima unosi nove B2C reklamacije, dodaje slike, menja status, upisuje odgovor i napomenu i pravi potvrdu i odgovor
+  u PDF-u. Svaka izmena se vidi u evidenciji aktivnosti. B2B unos, izveštaji i podešavanja su samo u programu.
+- Unos u pregledaču radi i za prodavnicu koja ima **Računar za unos**; broj daje server. Ako je taj računar bez interneta već
+  izdao isti broj, njegova reklamacija se upisuje sa oznakom **A** (npr. P1-125/2026-A), a napomena to objašnjava.
 - **Izgubljen telefon ili odlazak zaposlenog:** **Podešavanja → Server → Veb → Opozovi izabrani uređaj**.
   Pristup prestaje odmah, a na telefonu nema sačuvanih reklamacija.
 - Kada se obrišu podaci pregledača, telefon se odobrava ponovo; staru stavku opozovite.
@@ -118,7 +121,8 @@ Radi kada je na serveru uključen pristup sa telefona (uputstvo za server, odelj
 
 ![Računar za unos](slike/racunar-prodavnice.png)
 
-Od tada nove reklamacije za tu prodavnicu unosi **samo taj računar**, sa vezom i bez nje. Zato se brojevi ne mogu ponoviti.
+Od tada u programu nove reklamacije za tu prodavnicu unosi **samo taj računar**, sa vezom i bez nje, pa se brojevi ne ponavljaju.
+Kada on ne radi, reklamacija može da se unese u pregledaču.
 Ostali računari ih vide i vode kao i do sada.
 
 - **Zamena računara:** sačekajte da na starom u statusnoj traci ne piše „NEPOSLATO“, pa odredite novi.

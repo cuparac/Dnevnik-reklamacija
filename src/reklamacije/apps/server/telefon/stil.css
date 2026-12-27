@@ -73,6 +73,23 @@ dd a { color: var(--plava); display: inline-block; padding: 6px 0; }
 .slike { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .slike button { padding: 0; border: 1px solid var(--ivica); border-radius: 8px; overflow: hidden; aspect-ratio: 1; background: var(--strana); }
 .slike img { width: 100%; height: 100%; object-fit: cover; display: block; }
+a.glavno { display: block; text-align: center; font-weight: 600; min-height: 50px; line-height: 32px; padding: 9px 12px; margin: 4px 0;
+  border-radius: 10px; background: #2563EB; color: #FFF; text-decoration: none; }
+.nova { margin: 0 0 10px; }
+.zvezdica { color: var(--opasno); }
+.veliki { font-size: 32px; font-weight: 700; overflow-wrap: anywhere; }
+.uredno { display: flex; gap: 8px; }
+.uredno button { flex: 1; }
+.predlozi { margin: -8px 0 12px; border: 1px solid var(--ivica); border-radius: 10px; overflow: hidden; }
+.predlozi:empty { display: none; }
+.predlozi button { display: block; width: 100%; text-align: left; font: inherit; color: var(--tekst); background: var(--strana);
+  border: 0; border-bottom: 1px solid var(--ivica); padding: 12px; min-height: 48px; }
+.predlozi button:last-child { border-bottom: 0; }
+.predlozi small { color: var(--bledo); }
+.izabrana { position: relative; }
+.izabrana .slicica { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--ivica); border-radius: 8px; }
+.slike .izabrana button { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; aspect-ratio: auto; border: 0;
+  border-radius: 99px; background: rgba(0, 0, 0, .65); color: #FFF; font-size: 18px; }
 .kolone { display: none; }
 .detalj { display: flex; flex-direction: column; }
 .bok, .sadrzaj { display: contents; }
@@ -100,6 +117,11 @@ dialog button { position: fixed; top: calc(8px + env(safe-area-inset-top)); righ
   header { padding-left: max(24px, calc((100% - var(--sirina)) / 2 + 24px)); padding-right: max(14px, calc((100% - var(--sirina)) / 2 + 14px)); }
   main { max-width: var(--sirina); padding: 20px 24px 40px; }
   main > form, main > .kartica, main > button.sporedno { display: block; max-width: 720px; margin-left: auto; margin-right: auto; }
+  main > form.unos { max-width: 960px; }
+  .dva { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  main > .nova { width: auto; margin: 0 0 12px; padding: 8px 24px; }
+  .unos > button { width: auto; padding: 8px 28px; margin-right: 8px; }
+  .uredno button { flex: none; width: auto; padding: 8px 24px; }
   .prijava { max-width: 440px; }
   .grupe button { font-size: 14px; }
   .filteri { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); }

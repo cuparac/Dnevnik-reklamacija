@@ -74,6 +74,15 @@ Dole u prozoru piše „NEPOSLATO“ dok se veza ne vrati, a program je tada sam
   administratora.
 - Ako program kaže da reklamacije unosi drugi računar, unesite je na tom računaru.
 
+### Unos i slike telefonom
+
+Ako vam je administrator odobrio telefon, u njegovom pregledaču se prijavljujete istim nalogom. Potreban je internet.
+
+- **Reklamacija je već uneta na računaru:** otvorite je sa spiska na telefonu i dodirnite **Slikaj** ili **Izaberi slike**.
+- **Računar ne radi:** dodirnite **+ Nova reklamacija**, popunite polja sa zvezdicom, dodajte slike i sačuvajte. Zatim
+  napravite **Potvrdu o prijemu (PDF)**, pa je odštampajte ili pošaljite kupcu.
+- Posle 10 minuta bez rada telefon traži prijavu, a nesačuvan unos se briše.
+
 ## 4. Pronalaženje reklamacije
 
 Na kontrolnoj tabli kucajte u pretragu broj reklamacije, ime kupca, naziv ili šifru artikla ili

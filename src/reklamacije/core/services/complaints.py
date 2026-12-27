@@ -20,15 +20,15 @@ from reklamacije.core.complaints.lists import known
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
 from reklamacije.core.errors import (
-    ConflictError, DomainError, NotFound, PermissionDenied, ValidationError,
+    ConflictError, DomainError, NotFound, NumberTaken, PermissionDenied, ValidationError,
 )
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, deadlines, numbering
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import (
-    BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
-    ComplaintStatusHistory, Customer, Product, Store, TenantUser, User, new_id,
+    AuditLog, BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
+    ComplaintStatusHistory, Customer, NumberingSequence, Product, Store, TenantUser, User, new_id,
 )
 
 MAX_ATTACHMENT = 50 * 1024 * 1024
@@ -324,6 +324,8 @@ class ComplaintService(ServiceBase):
         details: dict[str, Any] = {"broj": c.number_display, "modul": c.module, "prilozi": len(blobs)}
         if entry is not None:
             details |= {"uneo": str(ctx.user_id), "uneto": entry.created_at.isoformat(), "racunar": True}
+        if ctx.extra.get("veb"):
+            details["veb"] = True
         audit.record(s, self.clock(), user_id=sender or ctx.user_id, tenant_id=tid, action="reklamacija.kreirana",
                      object_type="complaint", object_id=c.id, details=details)
         return SaveResult(c.id, c.number_display, warnings)
@@ -341,6 +343,17 @@ class ComplaintService(ServiceBase):
     # ------------------------------------------------------------------ unos
     def create_b2c(self, ctx: AuthContext, d: B2CInput) -> SaveResult:
         return self._create_b2c(ctx, d, None)
+
+    def create_from_web(self, ctx: AuthContext, d: B2CInput, complaint_id: uuid.UUID) -> SaveResult:
+        """Unos iz pregledača (ADR-051). Oznaku daje pregledač: ponovljeno slanje posle prekida veze vraća već
+        sačuvanu reklamaciju. Samo za server – nije dostupno programima kao radnja servisa."""
+        with self.store.session() as s:
+            old = s.get(Complaint, complaint_id)
+            if old is not None:
+                if old.tenant_id != self._tid(ctx) or old.store_id != d.store_id or old.created_by != ctx.user_id:
+                    raise ConflictError("Reklamacija sa ovom oznakom već postoji.")
+                return SaveResult(old.id, old.number_display, [])
+        return self._create_b2c(ctx, d, None, own_id=complaint_id)
 
     def receive_b2c(self, ctx: AuthContext, d: B2CInput, entry: DeviceEntry) -> SaveResult:
         """Reklamacija kojoj je broj dodelio računar prodavnice (ADR-045). Ponovljeno slanje iste
@@ -385,14 +398,17 @@ class ComplaintService(ServiceBase):
 
     @staticmethod
     def _require_device(ctx: AuthContext, st: Store) -> None:
-        """Prodavnica sa određenim računarom: nove reklamacije unosi samo on (brojevi se ne ponavljaju)."""
+        """Prodavnica sa određenim računarom: iz programa nove reklamacije unosi samo on (brojevi se ne ponavljaju).
+        Veb sme uvek, npr. kada računar ne radi (ADR-051) – broj daje server."""
+        if ctx.extra.get("veb"):
+            return
         if st.device_id is not None and ctx.extra.get("uredjaj") != st.device_id.hex:
             raise ValidationError(f"Nove reklamacije za prodavnicu „{st.name}“ unosi samo računar "
                                   f"„{st.device_name or 'određen za nju'}“. Računar određuje administrator: "
                                   "Organizacija → Računar za unos.")
 
     def _create_b2c(self, ctx: AuthContext, d: B2CInput, entry: DeviceEntry | None, *,
-                    unsent: bool = False) -> SaveResult:
+                    unsent: bool = False, own_id: uuid.UUID | None = None) -> SaveResult:
         tid = self._tid(ctx)
         told = entry is not None and entry.told
         required_b2c(d)
@@ -431,6 +447,7 @@ class ComplaintService(ServiceBase):
                     self._require_device(ctx, st)
                 ent = s.get(BusinessEntity, st.business_entity_id)
                 assert ent is not None
+                note = ""
                 cust = Customer(tenant_id=tid, kind="person", created_by=ctx.user_id, **d.consumer.__dict__)
                 s.add(cust)
                 s.flush()
@@ -440,10 +457,19 @@ class ComplaintService(ServiceBase):
                     num, display = -entry.number, entry.number_display
                 else:
                     elsewhere = st.device_id is not None and ctx.extra.get("uredjaj") != st.device_id.hex
-                    numbering.take(s, seq.id, year, entry.number, fresh=not told, reserved_only=elsewhere)
                     num, display = entry.number, entry.number_display
+                    try:
+                        numbering.take(s, seq.id, year, entry.number, fresh=not told, reserved_only=elsewhere)
+                    except NumberTaken:
+                        if not told or elsewhere or not self._taken_from_web(s, seq, year, entry.number):
+                            raise
+                        # isti broj sa oznakom: kupac ga ima na papiru, a niz ostaje bez rupa. Redni broj je
+                        # negativan (jedinstven u bazi, i u kopijama starijih programa; red u spisku je isti)
+                        num, display = -entry.number, f"{entry.number_display[:58]}-A"
+                        note = (f"Na potvrdi izdatoj bez veze je broj {entry.number_display}. Isti broj je u "
+                                f"međuvremenu dobila reklamacija uneta preko veba, pa je ova upisana kao {display}.")
                 c = Complaint(
-                    id=entry.complaint_id if entry is not None else new_id(),
+                    id=entry.complaint_id if entry is not None else own_id or new_id(),
                     receipt_confirmation_at=entry.receipt_at if entry is not None else None,
                     tenant_id=tid, business_entity_id=ent.id, store_id=st.id, customer_id=cust.id,
                     sequence_id=seq.id, module="B2C", number=num, number_year=year,
@@ -452,7 +478,7 @@ class ComplaintService(ServiceBase):
                     purchase_date=d.purchase_date, goods_category=d.goods_category,
                     defect_description=d.defect_description, consumer_statement=d.consumer_statement,
                     consumer_request=d.consumer_request, consumer_request_note=d.consumer_request_note,
-                    employee_note=d.employee_note, resolved_on_receipt=d.resolved_on_receipt,
+                    employee_note="\n".join(x for x in (d.employee_note, note) if x), resolved_on_receipt=d.resolved_on_receipt,
                     entity_snapshot=_snap(ent, SNAP_ENTITY), store_snapshot=_snap(st, SNAP_STORE),
                     customer_snapshot=_snap(cust, SNAP_CUSTOMER), created_by=ctx.user_id)
                 s.add(c)
@@ -460,6 +486,20 @@ class ComplaintService(ServiceBase):
                 return self._finish_create(s, ctx, c, d.items, blobs, warnings, entry, sender)
 
         return self._save(tx)
+
+    @staticmethod
+    def _taken_from_web(s: Session, seq: NumberingSequence, year: int, number: int) -> bool:
+        """Broj ima reklamacija uneta preko veba, a oznaka „-A“ je još slobodna."""
+        q = select(Complaint.id).where(Complaint.sequence_id == seq.id)
+        if seq.yearly_reset:
+            q = q.where(Complaint.number_year == year)
+        holder = s.scalar(q.where(Complaint.number == number))
+        if holder is None or s.scalar(q.where(Complaint.number == -number)) is not None:
+            return False
+        made = s.scalar(select(AuditLog.details).where(
+            AuditLog.object_type == "complaint", AuditLog.object_id == str(holder),
+            AuditLog.action == "reklamacija.kreirana").limit(1))
+        return bool(made and made.get("veb"))
 
     def create_b2b(self, ctx: AuthContext, d: B2BInput) -> SaveResult:
         tid = self._tid(ctx)

@@ -307,7 +307,8 @@ class ServerAccessService(ServiceBase):
             user_id, tenant_id, seller = sess.user_id, sess.tenant_id, sess.seller_name
         ctx = AuthService(self.store, self.clock).context(user_id, tenant_id)
         # računar (ADR-045): nove reklamacije prodavnice unosi samo računar određen za nju
-        extra = ({"prodavac": seller} if seller else {}) | ({"uredjaj": d.id.hex} if d is not None else {})
+        extra = ({"prodavac": seller} if seller else {}) | ({"uredjaj": d.id.hex} if d is not None else {}) | (
+            {"veb": True} if phone else {})
         return replace(ctx, extra=extra) if extra else ctx
 
     def set_seller(self, token: str, name: str) -> None:
