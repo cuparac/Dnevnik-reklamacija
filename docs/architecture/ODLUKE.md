@@ -1023,3 +1023,23 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   redovno nadograđivati. Neispravan fajl daje poruku, ne grešku.
 - **Privatnost:** pregled ne pravi privremenu kopiju na disku. Prilog se učitava tek kada je kartica otvorena.
 - **Memorija:** fotografija se učitava umanjena na 4000 px, a slika preko 60 miliona piksela se odbija pre učitavanja (32-bitni Windows).
+
+## ADR-056 Smanjivanje velikih PNG fotografija – P (27.12.2026, odobrio vlasnik)
+
+- Dopuna ADR-033: program na računaru je PNG čuvao kakav jeste, pa je fotografija u tom formatu mogla da zauzme više od 10 MB.
+- **Pravilo:** PNG veći od 700 KB, sa najmanje 0,8 bajtova po pikselu i bez providnosti, čuva se kao JPEG po istom podešavanju firme
+  (`fotografije_px`, kvalitet 85), sa nastavkom .jpg. Original se ne čuva, kao ni kod JPEG-a.
+- **Granica 0,8 je izmerena:** 24 snimka ekrana imaju najviše 0,40, a 14 slika pozadine iz macOS-a sačuvanih kao PNG najmanje 1,05.
+  Slika između ostaje kakva jeste, jer je zamućen tekst gori od većeg fajla.
+- Bez nove zavisnosti (wx.Image). Slika preko 60 miliona piksela se ne dira. Postojeći prilozi se ne menjaju.
+
+## ADR-057 Logo popunjava mesto u zaglavlju – P (27.12.2026, zahtev vlasnika)
+
+- **Zahtev:** kada je logo manji, na dokumentu ostaje prazan prostor; program sam da ga uklopi u okvir.
+- **Uzrok:** prazne ivice u samoj slici računale su se kao logo, a širok logo je bio ograničen na oko 40 mm širine.
+- **Rešenje** (`infrastructure/documents/logo.py`): providne i bele ivice se iseku; obojena podloga je deo logotipa i ostaje. Visina je
+  kao u šablonu (podrazumevano 18 mm), širina do 60 mm, sredina po visini. Odnos stranica se ne menja.
+- Obrada je pri pravljenju PDF-a, a u bazi ostaje original. Zato važi i za postojeće logotipe, na svim dokumentima i izveštajima.
+- Ispod 150 tačaka po inču program upozori da logo može biti mutan; ne odbija ga.
+- **Pillow** se koristi neposredno, ali nije nova zavisnost: već dolazi uz ReportLab, u istoj zaključanoj verziji, na svim platformama.
+- Server treba nadograditi samo zbog dokumenata koji se prave u pregledaču i Android aplikaciji. Stari server i dalje radi.

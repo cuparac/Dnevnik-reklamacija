@@ -10,7 +10,7 @@ Brojevi u crvenom krugu na slikama odgovaraju brojevima u tekstu. Podaci na slik
 
 Meni **Organizacija**:
 - **Pravno lice:** naziv, PIB, matični broj, adresa, **logo** (Izmeni… → „Izaberi logo (PNG/JPEG)…“ –
-  pojavljuje se na dokumentima), pismo dokumenata (latinica/ćirilica), **Šablon dokumenata…**
+  pojavljuje se na dokumentima; prazne ivice se same iseku, a najbolje je da slika bude široka bar 600 piksela), pismo dokumenata (latinica/ćirilica), **Šablon dokumenata…**
   (izgled dokumenata).
 - **Prodavnice:** naziv, šifra, adresa – podaci se sami upisuju u svaku B2C reklamaciju.
 - **Numeracija** (u prozoru prodavnice, odnosno pravnog lica): početni broj, prefiks, format,

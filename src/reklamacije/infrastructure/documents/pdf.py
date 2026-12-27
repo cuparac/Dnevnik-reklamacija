@@ -15,7 +15,6 @@ from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -31,6 +30,7 @@ from reklamacije.core.documents.model import (
 )
 
 from .fonts import find_unicode_font
+from .logo import logo_size, prepare_logo
 
 NAVY = colors.HexColor("#1F3A5F")
 MUTED = colors.HexColor("#475569")
@@ -138,11 +138,10 @@ def _header(doc: Document, st: dict[str, ParagraphStyle], width: float) -> list[
     logo_w = 0.0
     if doc.logo and doc.logo_position != "bez":
         try:
-            img = ImageReader(io.BytesIO(doc.logo))
-            iw, ih = img.getSize()
-            h = doc.logo_height_mm * mm
-            logo_w = min(2.2 * h, h * iw / ih)
-            logo = Image(io.BytesIO(doc.logo), width=logo_w, height=logo_w * ih / iw)
+            data, iw, ih = prepare_logo(doc.logo)
+            w_mm, h_mm = logo_size(iw, ih, doc.logo_height_mm)
+            logo_w = w_mm * mm
+            logo = Image(io.BytesIO(data), width=logo_w, height=h_mm * mm)
         except Exception:  # noqa: BLE001 – neispravna slika ne sme da spreči dokument
             logo = None
     rest = width - (logo_w + 4 * mm if logo else 0)
@@ -156,8 +155,9 @@ def _header(doc: Document, st: dict[str, ParagraphStyle], width: float) -> list[
     style = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
              ("LINEBELOW", (0, 0), (-1, 0), 1.2, colors.HexColor(doc.accent)),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]
-    if logo is not None and doc.logo_position == "desno":
-        style.append(("ALIGN", (-1, 0), (-1, 0), "RIGHT"))
+    if logo is not None:
+        col = -1 if doc.logo_position == "desno" else 0
+        style += [("VALIGN", (col, 0), (col, 0), "MIDDLE"), ("ALIGN", (col, 0), (col, 0), "RIGHT" if col else "LEFT")]
     t.setStyle(TableStyle(style))
     out: list[Flowable] = [t]
     if doc.header_note:

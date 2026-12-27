@@ -47,7 +47,7 @@ sačuvate **primer šablona**, izmenite ga u bilo kom uređivaču teksta (Notepa
 | `boja` | boja naslova, linija i zaglavlja tabela, oblik `#RRGGBB` | `#1F3A5F` (tamnoplava) |
 | `velicina_slova` | osnovna veličina slova, 8–12 (ostali tekst se srazmerno menja) | `9.5` |
 | `logo.polozaj` | `levo`, `desno` ili `bez` (logo se ne prikazuje) | `levo` |
-| `logo.visina_mm` | visina logotipa u milimetrima, 10–35 | `18` |
+| `logo.visina_mm` | najveća visina logotipa u milimetrima, 10–35 (širok logo je niži, da stane u širinu) | `18` |
 | `zaglavlje.prikazi_pib_mb` | `true`/`false` – PIB i matični broj u zaglavlju | `true` |
 | `zaglavlje.prikazi_kontakt` | `true`/`false` – telefon, e-mail, sajt u zaglavlju | `true` |
 | `zaglavlje.napomena` | red teksta ispod zaglavlja (do 300 znakova) | prazno |

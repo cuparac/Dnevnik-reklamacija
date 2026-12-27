@@ -2,7 +2,8 @@
 
 Fotografija sa telefona (2–5 MB) smanjuje se tako da duža strana ima najviše ``max_px`` piksela
 (JPEG kvalitet 85) – obično 300–600 KB, dovoljno za čitanje oštećenja, natpisa i serijskog broja.
-Smanjuju se samo JPEG fotografije (PNG – snimci ekrana, PDF i ostalo ostaju kakvi jesu). Položaj iz
+Smanjuju se JPEG fotografije i velike PNG fotografije (postaju JPEG, ADR-056). Snimci ekrana, providne
+slike, PDF i ostalo ostaju kakvi jesu – JPEG bi zamutio tekst. Položaj iz
 EXIF-a (uspravna fotografija) se primenjuje, a EXIF se ne prenosi (bez GPS lokacije i podataka
 o telefonu). Ako smanjena fotografija ne bi bila manja – zadržava se original.
 """
@@ -11,10 +12,15 @@ from __future__ import annotations
 
 import io
 import struct
+from pathlib import PurePath
 
 MIN_PX = 800          # manja vrednost podešavanja se tumači kao 800 (čitljivost)
 QUALITY = 85
 SMALL_ENOUGH = 700 * 1024  # fotografija ovolike veličine i dimenzija u granici se ne dira
+PNG = b"\x89PNG\r\n\x1a\n"
+# PNG bez gubitka: fotografija zauzima više od 1 bajta po pikselu, snimak ekrana manje od pola (izmereno, ADR-056)
+PNG_PHOTO = 0.8
+MAX_PNG_PIXELS = 60_000_000  # veća slika se ne učitava (memorija na 32-bitnom Windows-u)
 
 
 def jpeg_orientation(data: bytes) -> int:
@@ -65,7 +71,41 @@ def shrink_photo(data: bytes, mime: str, max_px: int) -> bytes | None:
     orientation = jpeg_orientation(data)
     if max(w, h) <= max_px and len(data) <= SMALL_ENOUGH and orientation == 1:
         return None
-    img = _upright(img, orientation)
+    result = _encode(_upright(img, orientation), max_px)
+    return result if result and len(result) < len(data) else None
+
+
+def shrink_png_photo(data: bytes, max_px: int) -> bytes | None:
+    """Velika PNG fotografija kao smanjen JPEG, ili ``None`` (snimak ekrana, providna, mala, isključeno, greška)."""
+    if max_px <= 0 or len(data) <= SMALL_ENOUGH or not data.startswith(PNG):
+        return None
+    w, h = struct.unpack(">II", data[16:24])
+    if not 0 < w * h <= MAX_PNG_PIXELS or len(data) / (w * h) < PNG_PHOTO:
+        return None
+    import wx
+
+    img = wx.Image()
+    with wx.LogNull():
+        if not img.LoadFile(io.BytesIO(data), wx.BITMAP_TYPE_PNG) or not img.IsOk():  # pyright: ignore[reportCallIssue,reportArgumentType]
+            return None
+    if img.HasMask() or (img.HasAlpha() and min(img.GetAlphaBuffer()) < 255):
+        return None
+    result = _encode(img, max(max_px, MIN_PX))
+    return result if result and len(result) < len(data) else None
+
+
+def prepare_photo(name: str, data: bytes, mime: str, max_px: int) -> tuple[str, bytes, str]:
+    """Naziv, sadržaj i vrsta priloga za čuvanje – smanjeno ako je fotografija, inače kakvo jeste."""
+    if mime == "image/png":
+        small = shrink_png_photo(data, max_px)
+        return (str(PurePath(name).with_suffix(".jpg")), small, "image/jpeg") if small else (name, data, mime)
+    return name, shrink_photo(data, mime, max_px) or data, mime
+
+
+def _encode(img, max_px: int) -> bytes | None:  # noqa: ANN001 – wx.Image
+    """JPEG čija duža strana ima najviše ``max_px``."""
+    import wx
+
     w, h = img.GetWidth(), img.GetHeight()
     scale = min(1.0, max_px / max(w, h))
     if scale < 1.0:
@@ -74,8 +114,7 @@ def shrink_photo(data: bytes, mime: str, max_px: int) -> bytes | None:
     out = io.BytesIO()
     if not img.SaveFile(out, wx.BITMAP_TYPE_JPEG):  # pyright: ignore[reportCallIssue,reportArgumentType] – wxPython prima i Python tok
         return None
-    result = out.getvalue()
-    return result if len(result) < len(data) else None
+    return out.getvalue()
 
 
 def _upright(img, orientation: int):  # noqa: ANN001, ANN202 – wx.Image

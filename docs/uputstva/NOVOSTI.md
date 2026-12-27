@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 20 – 27.12.2026.
+
+- **Logo na dokumentima popunjava svoje mesto:** prazne ivice oko logotipa se same iseku, a širok logo dobija više mesta. Važi za sve
+  dokumente i izveštaje. Logo koji ste već ubacili ne treba ponovo birati.
+- U prozoru pravnog lica logo se sada i vidi. Ako je slika previše sitna za štampu, program to napiše.
+- **Velike PNG fotografije se smanjuju** pri dodavanju, kao i do sada JPEG, i čuvaju se kao .jpg. Zauzimaju mnogo manje mesta.
+- Snimci ekrana ostaju kakvi jesu, da tekst ostane oštar. Prilozi koji su već u programu se ne menjaju.
+- Nadogradite računare. Server nadogradite ako dokumente pravite i u pregledaču ili aplikaciji, da logo i tamo bude isti.
+
 ## Izmena 19 – 27.12.2026.
 
 - **Slike, PDF, Word i Excel se vide u programu:** otvorite reklamaciju, kartica **Prilozi**. Izabrani prilog se odmah prikazuje pored liste.

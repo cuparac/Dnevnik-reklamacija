@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import uuid
 from dataclasses import fields
 
@@ -14,7 +15,7 @@ from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog
 from reklamacije.core.complaints import activities, lists
 from reklamacije.core.complaints.enums import GoodsCategory, Module
-from reklamacije.core.errors import ValidationError
+from reklamacije.core.errors import DomainError, ValidationError
 from reklamacije.core.numbering.format import format_number
 from reklamacije.core.security.permissions import (
     ACTION_LABELS, CUSTOM_ACTIONS, ROLE_ACTIONS, ROLE_HINTS, Action, Role, Scope,
@@ -22,7 +23,9 @@ from reklamacije.core.security.permissions import (
 from reklamacije.core.services.catalog import PartnerData, ProductRow
 from reklamacije.core.services.org import EntityData, NumberingSettings, StoreData
 from reklamacije.core.services.users import UserRow
+from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import BusinessEntity, Customer, NumberingSequence, Product, Store
+from reklamacije.infrastructure.documents.logo import is_blurry, prepare_logo
 
 ENTITY_LABELS = {"name": "Naziv firme", "full_name": "Puno poslovno ime", "pib": "PIB",
                  "maticni_broj": "Matični broj", "address": "Adresa sedišta", "city": "Mesto",
@@ -54,10 +57,13 @@ class EntityDialog(FormDialog):
         clear = wx.Button(self.body, label=_("Ukloni logo"))
         pick.Bind(wx.EVT_BUTTON, self._pick_logo)
         clear.Bind(wx.EVT_BUTTON, self._clear_logo)
+        self.logo_view = wx.StaticBitmap(self.body)
+        row.Add(self.logo_view, 0, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 10)
         row.Add(self.logo_label, 1, wx.ALIGN_CENTER_VERTICAL)
-        row.Add(pick, 0, wx.LEFT, 8)
-        row.Add(clear, 0, wx.LEFT, 8)
+        row.Add(pick, 0, wx.LEFT | wx.ALIGN_CENTER_VERTICAL, 8)
+        row.Add(clear, 0, wx.LEFT | wx.ALIGN_CENTER_VERTICAL, 8)
         self.extra.Add(row, 0, wx.EXPAND | wx.BOTTOM, 8)
+        self._show_logo(self._stored_logo())
         self._activity_picker()
         self.finish(note=_("Izmena podataka ne menja već evidentirane reklamacije (čuvaju snimak podataka)."))
 
@@ -92,16 +98,65 @@ class EntityDialog(FormDialog):
             self.activity_info.SetLabel(self.activity_info.GetLabel() + "\n" * max(0, 2 - lines))
             self.body.Layout()
 
+    def _stored_logo(self) -> bytes | None:
+        if self.entity is None or not self.entity.logo_ref or not self.state.supports("org", "get_logo"):
+            return None
+        try:
+            return self.state.org.get_logo(self.state.user, self.entity.id)
+        except (DomainError, AttachmentError, OSError):  # bez prikaza; podaci firme se i dalje mogu menjati
+            return None
+
+    def _show_logo(self, data: bytes | None) -> bool:
+        """Logo kako će izgledati na dokumentu (bez praznih ivica). ``False`` ako slika nije čitljiva."""
+        size = self.FromDIP(wx.Size(200, 60))  # odnos kao mesto u zaglavlju (60 × 18 mm)
+        bmp = wx.Bitmap(size)
+        dc = wx.MemoryDC(bmp)
+        dc.SetBackground(wx.WHITE_BRUSH)
+        dc.Clear()
+        ok = True
+        if data:
+            try:
+                png, w, h = prepare_logo(data)
+                scale = min(size.width / w, size.height / h)
+                w, h = max(1, round(w * scale)), max(1, round(h * scale))
+                img = wx.Image()
+                img.LoadFile(io.BytesIO(png), wx.BITMAP_TYPE_PNG)  # pyright: ignore[reportCallIssue,reportArgumentType]
+                img = img.Scale(w, h, wx.IMAGE_QUALITY_HIGH)
+                dc.DrawBitmap(wx.Bitmap(img), (size.width - w) // 2, (size.height - h) // 2, True)
+            except ValueError:
+                ok = False
+        dc.SelectObject(wx.NullBitmap)
+        self.logo_view.SetBitmap(wx.BitmapBundle(bmp))
+        self.logo_view.Show(bool(data) and ok)
+        self.body.Layout()
+        return ok
+
     def _pick_logo(self, _evt: wx.CommandEvent) -> None:
         with wx.FileDialog(self, _("Izaberite logo"), wildcard="Slike (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
                            style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
             if dlg.ShowModal() == wx.ID_OK:
                 with open(dlg.GetPath(), "rb") as fh:
-                    self._logo = fh.read()
-                self.logo_label.SetLabel(_("Logo: izabran novi (biće sačuvan)"))
+                    self._use_logo(fh.read())
+
+    def _use_logo(self, data: bytes) -> None:
+        if not self._show_logo(data):
+            self._show_logo(self._logo if isinstance(self._logo, bytes) else
+                            self._stored_logo() if self._logo is False else None)
+            wx.MessageBox(_("Slika nije čitljiva. Izaberite drugi PNG ili JPEG fajl."), _("Logo"),
+                          wx.OK | wx.ICON_WARNING, self)
+            return
+        self._logo = data
+        _png, w, h = prepare_logo(data)
+        self.logo_label.SetLabel(_("Slika je sitna – logo\nna papiru može biti mutan.")
+                                 if is_blurry(w, h, 18) else _("Logo: izabran novi (biće sačuvan)"))
+        self.body.Layout()
+        need = self.GetBestSize().height  # prvi logo: red je viši nego kada je prozor otvoren
+        if need > self.GetSize().height:
+            self.SetSize(wx.Size(self.GetSize().width, need))
 
     def _clear_logo(self, _evt: wx.CommandEvent) -> None:
         self._logo = None
+        self._show_logo(None)
         self.logo_label.SetLabel(_("Logo: biće uklonjen"))
 
     def submit(self) -> bool:

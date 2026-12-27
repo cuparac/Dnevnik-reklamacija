@@ -7,7 +7,7 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from reklamacije.apps.desktop.photos import jpeg_orientation, shrink_photo  # noqa: E402
+from reklamacije.apps.desktop.photos import jpeg_orientation, prepare_photo, shrink_photo  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -73,3 +73,41 @@ def test_what_is_not_shrunk(app):
     assert shrink_photo(b"\xff\xd8 pokvaren", "image/jpeg", 1600) is None
     out = shrink_photo(_jpeg(4000, 3000), "image/jpeg", 100)          # premalo – tumači se kao 800
     assert out is not None and _load(out).GetWidth() == 800
+
+
+def _png(w: int, h: int, noise: bool = False, alpha: int | None = None) -> bytes:
+    import random
+
+    img = wx.Image(w, h)
+    img.SetRGB(wx.Rect(0, 0, w, h // 3), 255, 0, 0)
+    if noise:
+        img.SetData(random.Random(1).randbytes(w * h * 3))
+    if alpha is not None:
+        img.SetAlpha(bytes([alpha]) * (w * h))
+    buf = io.BytesIO()
+    img.SaveFile(buf, wx.BITMAP_TYPE_PNG)
+    return buf.getvalue()
+
+
+def test_large_png_photo_becomes_smaller_jpeg(app):
+    for alpha in (None, 255):  # providnost koja se ne koristi ne smeta
+        photo = _png(2000, 1500, noise=True, alpha=alpha)
+        name, data, mime = prepare_photo("guma.bok.PNG", photo, "image/png", 1600)
+        assert (name, mime) == ("guma.bok.jpg", "image/jpeg") and len(data) < len(photo) / 2
+        assert (_load(data).GetWidth(), _load(data).GetHeight()) == (1600, 1200)
+
+
+def test_png_that_stays_as_it_is(app):
+    broken = _png(2000, 1500, noise=True)
+    for data in (_png(2700, 1700),                          # snimak ekrana: ravne površine
+                 _png(400, 400, noise=True),                # mala
+                 _png(2000, 1500, noise=True, alpha=100),   # providna
+                 broken[:len(broken) // 3],                 # nepotpun fajl
+                 b"\x89PNG\r\n\x1a\n"):
+        assert prepare_photo("a.png", data, "image/png", 1600) == ("a.png", data, "image/png")
+    assert prepare_photo("a.png", broken, "image/png", 0)[1] is broken  # isključeno u podešavanjima
+
+
+def test_jpeg_keeps_its_name(app):
+    name, data, mime = prepare_photo("racun.jpeg", _jpeg(3000, 2000, noise=True), "image/jpeg", 1600)
+    assert (name, mime) == ("racun.jpeg", "image/jpeg") and _load(data).GetWidth() == 1600

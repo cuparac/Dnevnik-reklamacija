@@ -261,8 +261,8 @@ class _ItemsAndFiles:
 
 
 def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput]:
-    """Izabrani fajlovi; JPEG fotografije se smanjuju po podešavanju firme (ADR-033)."""
-    from reklamacije.apps.desktop.photos import shrink_photo
+    """Izabrani fajlovi; fotografije se smanjuju po podešavanju firme (ADR-033, ADR-056)."""
+    from reklamacije.apps.desktop.photos import prepare_photo
     from reklamacije.core.services.settings import PHOTO_MAX_KEY
 
     max_px = state.settings.get_int(PHOTO_MAX_KEY)
@@ -284,8 +284,8 @@ def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput
         kind = "foto" if mime.startswith("image/") else "dokument"
         data = p.read_bytes()
         with wx.BusyCursor():
-            data = shrink_photo(data, mime, max_px) or data
-        out.append(AttachmentInput(p.name, data, kind, mime))
+            name, data, mime = prepare_photo(p.name, data, mime, max_px)
+        out.append(AttachmentInput(name, data, kind, mime))
     return out
 
 
