@@ -1,6 +1,6 @@
 # Dnevnik reklamacija – korisničko uputstvo
 
-Verzija programa 0.1.0. Program vodi reklamacije u maloprodaji (B2C – potrošači) i
+Verzija programa 0.9.0. Program vodi reklamacije u maloprodaji (B2C – potrošači) i
 veleprodaji (B2B – poslovni partneri). Radi na računaru, bez interneta; ništa se ne šalje
 na internet.
 
@@ -366,7 +366,11 @@ Starija verzija programa **odbija** da otvori bazu koju je već nadogradila novi
 ne bi oštetila podatke) – u tom slučaju koristite noviju verziju.
 
 ### Reset programa za probu (privremeno)
-Podešavanja → **Program** → **Resetuj program (briše sve podatke)…** (samo administrator firme).
+**Rad sa serverom:** Podešavanja → **Program** → **Obriši sve probne reklamacije…** Vidi ga samo administrator firme, uz vezu sa
+serverom, do 1. januara 2027. Brišu se sve reklamacije sa prilozima, a brojevi kreću iznova. Ostalo se ne dira. Server pre toga
+pravi rezervnu kopiju. Prvo nadogradite sve računare.
+
+**Rad bez servera:** Podešavanja → **Program** → **Resetuj program (briše sve podatke)…** (samo administrator firme).
 Upišite reč `RESETUJ` za potvrdu. Briše firmu, korisnike, reklamacije, priloge i podešavanja na
 ovom računaru, pa se program pokreće kao prvi put. **Rezervne kopije se ne brišu**, a pre brisanja se
 pravi kopija „pre reseta“ – podatke iz nje možete vratiti (Rezervne kopije → Vrati iz izabrane…) bez
@@ -430,8 +434,8 @@ Dnevnik rada programa (`Logs`) možete poslati podršci – ne sadrži lične po
 
 - Zakonski rokovi se računaju po pravilima iz Zakona o zaštiti potrošača (Podešavanja →
   Zakonska pravila, samo pregled). Pravila označena „čeka pravnu proveru“ treba da potvrdi
-  pravnik pre oslanjanja na njih. Praznike unosi firma (Podešavanja → Praznici), a u
-  radu sa serverom vlasnik platforme. B2C rok koji ističe u nedelju ili na unet praznik pomera se na prvi naredni
+  pravnik pre oslanjanja na njih. Zakonski neradni praznici za tekuću i sledeću
+  godinu dodaju se sami (Podešavanja → Praznici). B2C rok koji ističe u nedelju ili na unet praznik pomera se na prvi naredni
   radni dan; subota se ne pomera.
 - Program tehnički štiti podatke (šifrovanje, prava pristupa, evidencija aktivnosti), ali
   usklađenost sa Zakonom o zaštiti podataka o ličnosti zavisi i od pravila rada u firmi.

@@ -182,6 +182,7 @@ def cmd_migrate() -> int:
 
     if changed := SettingsService(store).apply_changed_rules():
         print(f"Rokovi su ponovo izračunati po novim pravilima – otvorenih reklamacija: {changed}")
+    _state_holidays(store)
     password = os.environ.get(ENV_APP_PASSWORD)
     if password:
         from sqlalchemy import text
@@ -192,6 +193,14 @@ def cmd_migrate() -> int:
         print("Lozinka uloge dnevnik_app je postavljena.")
     store.dispose()
     return 0
+
+
+def _state_holidays(store) -> None:  # noqa: ANN001
+    """Praznici tekuće i sledeće godine – pri pokretanju i uz dnevni zadatak kopija (ADR-058)."""
+    from reklamacije.core.services.settings import SettingsService
+
+    if n := SettingsService(store).add_state_holidays(datetime.now().astimezone().date()):
+        print(f"Dodati su neradni praznici po zakonu: {n}")
 
 
 def cmd_owner() -> int:
@@ -268,6 +277,16 @@ def cmd_backup(args: argparse.Namespace) -> int:
         print(f"Rezervna kopija je napravljena i proverena: {b.path} ({_mb(b.size)}; u njoj su baza i samo novi "
               f"prilozi, stariji su u ranijim kopijama). Sve kopije: {_mb(backup.backups_size(folder))}.\n"
               "Na spoljni disk povremeno prenesite CEO folder kopija; ključ priloga čuvajte odvojeno od kopija.")
+    if args.auto:
+        from reklamacije.infrastructure.server_db.store import PostgresStore
+
+        store = PostgresStore(_db_url(), rls=False)
+        try:
+            _state_holidays(store)
+        except Exception as exc:  # noqa: BLE001 – kopija je važnija; pokušava se ponovo sutra
+            print(f"Praznici nisu dodati: {type(exc).__name__}")
+        finally:
+            store.dispose()
     if args.auto and backup.check_due(folder):  # jednom nedeljno – ceo niz kopija
         code = _report_check(backup.check_all(folder))
     return code
@@ -478,7 +497,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"{exc} (promenljiva {ENV_OWNER_FROM}; npr. 192.168.1.10, 10.0.0.0/24)")
         return 1
     try:
-        app = create_app(system, data, upload_dir=upload_dir, owner_from=owner_from)
+        from reklamacije.infrastructure.server_db import backup
+
+        app = create_app(system, data, upload_dir=upload_dir, owner_from=owner_from,
+                         make_backup=(lambda: backup.create(url, Path(backups)).path.name) if backups else None)
     except AttachmentKeyError as exc:
         print(exc)
         return 1

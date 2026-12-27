@@ -102,6 +102,11 @@ class ServerConnection:
         self._call("POST", f"/prodavnice/{store_id}/racunar",
                    {"uredjaj_id": str(device_id) if device_id else None, "sledeci_broj": next_number})
 
+    def clear_trial_data(self, word: str, password: str) -> tuple[int, str]:
+        """Briše sve reklamacije firme na serveru (ADR-058); vraća broj obrisanih i ime rezervne kopije."""
+        r = self._call("POST", "/firma/reset-probe", {"potvrda": word, "lozinka": password}, timeout=MIGRATION_TIMEOUT)
+        return int(r["obrisano"]), str(r["kopija"])
+
     def devices(self) -> list[dict[str, Any]]:
         return self._call("GET", "/uredjaji")
 

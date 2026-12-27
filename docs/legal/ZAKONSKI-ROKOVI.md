@@ -85,8 +85,8 @@ aplikaciji dok ih administrator, posle pravne provere, ne potvrdi ili izmeni.
 ## 4. B2B
 Zakon o zaštiti potrošača se ne primenjuje na odnose između privrednih subjekata. Za B2B se
 koriste samo ugovoreni rokovi po partneru ili ugovoru (kalendarski ili radni dani). Za radne
-dane potreban je kalendar praznika – **tabela praznika postoji, ali nije popunjena automatski**
-(Zakon o državnim i drugim praznicima nije istražen u ovoj fazi); korisnik je popunjava.
+dane potreban je kalendar praznika – **zakonski neradni praznici dodaju se sami od verzije 0.9.0** (ADR-058)
+po Zakonu o državnim i drugim praznicima, čl. 1–3a.
 
 ## 5. Pregled propisa 20.12.2026
 * Usvojeni tekst upoređen je član po član sa tekstom 35/2026 na paragraf.rs: suštinskih razlika nema. PIS i dalje nije

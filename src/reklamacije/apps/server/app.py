@@ -18,6 +18,7 @@ import secrets
 import tempfile
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -267,6 +268,11 @@ class PraznikOdgovor(BaseModel):
     naziv: str
 
 
+class ResetZahtev(BaseModel):
+    potvrda: str = Field(max_length=20)
+    lozinka: str = Field(max_length=200)
+
+
 class RacunarProdavnice(BaseModel):
     uredjaj_id: uuid.UUID | None = None
     sledeci_broj: int | None = Field(default=None, ge=1, le=999_999_999)
@@ -295,10 +301,12 @@ def owner_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netw
 
 def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
                upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION,
-               owner_from: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()) -> FastAPI:
+               owner_from: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (),
+               make_backup: Callable[[], str] | None = None) -> FastAPI:
     """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
     ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5); ``owner_from`` –
-    adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti."""
+    adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti; ``make_backup`` – pravi kopiju baze i vraća njeno ime
+    (bez nje nema brisanja probnih podataka, ADR-058)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)
@@ -505,6 +513,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     if data is not None:
         from reklamacije.infrastructure.remote import codec
         from reklamacije.infrastructure.remote.services import SERVICES, bind
+        from reklamacije.infrastructure.server_db import trial_reset
         from reklamacije.infrastructure.server_db.store import request_context
 
         from reklamacije.infrastructure.server_db.attachments import EncryptedAttachmentStore
@@ -571,7 +580,36 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             """Verzija, radnje i liste za izbor – program po njima prikazuje ekrane (ADR-040)."""
             from reklamacije.infrastructure.remote.info import payload
 
-            return payload()
+            return payload() | {"reset_probe": make_backup is not None and trial_reset.available(clock())}
+
+        @app.post(f"{API}/firma/reset-probe")
+        def reset_probe(z: ResetZahtev, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+            """Briše sve reklamacije firme pre zvaničnog rada (ADR-058): administrator bez ograničenja, uz lozinku i
+            upisanu reč, posle uspešne rezervne kopije."""
+            from reklamacije.core.services.auth import AuthService
+            from reklamacije.core.services.maintenance import RESET_CONFIRMATION
+            from reklamacije.infrastructure.database.models import User
+            from reklamacije.infrastructure.server_db.backup import BackupError
+
+            if ctx.tenant_id is None or not ctx.is_full_admin:
+                raise PermissionDenied("Probne podatke može da obriše samo administrator firme.")
+            if make_backup is None or not trial_reset.available(clock()):
+                raise ValidationError("Brisanje probnih podataka više nije dostupno.")
+            if z.potvrda.strip() != RESET_CONFIRMATION:
+                raise ValidationError(f"Za brisanje upišite reč {RESET_CONFIRMATION} (velikim slovima).")
+            with system.session() as s:
+                me = s.get(User, ctx.user_id)
+            try:
+                AuthService(system, clock).login(me.username if me else "", z.lozinka)
+            except AuthenticationError as exc:
+                raise ValidationError("Lozinka nije ispravna. Ništa nije obrisano.") from exc
+            try:
+                copy = make_backup()
+            except BackupError as exc:
+                log.error("Reset: rezervna kopija nije uspela: %s", exc)
+                raise ValidationError("Rezervna kopija na serveru nije uspela, pa ništa nije obrisano.") from exc
+            n = trial_reset.clear_complaints(system, ctx.tenant_id, ctx.user_id, clock())
+            return {"obrisano": n, "kopija": copy}
 
         @app.get(f"{API}/ja/kontekst")
         def kontekst(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:

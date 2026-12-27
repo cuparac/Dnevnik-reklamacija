@@ -22,6 +22,7 @@ from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, place_dialo
 from reklamacije.core.devices import DeviceKind, display_name, kind_of
 from reklamacije.core.errors import AuthenticationError, DeviceRevoked, DomainError, UpdateRequired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext, Role
+from reklamacije.core.services.maintenance import RESET_CONFIRMATION
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
@@ -445,6 +446,52 @@ def first_sync(parent: wx.Window | None, state: AppState, cfg: ServerConfig | No
             raise error
 
         run_action(parent, fail)  # ista poruka kao i ranije
+
+
+def wait_for[T](parent: wx.Window, title: str, message: str, work: Callable[[], T]) -> T | None:
+    """Duža radnja na serveru uz prozor koji pokazuje da program radi; greška se prikazuje kao u ``run_action``."""
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["ishod"] = work()
+        except Exception as exc:  # noqa: BLE001 – prikazuje se posle, u glavnoj niti
+            box["greska"] = exc
+
+    dlg = wx.ProgressDialog(title, message, 100, parent, wx.PD_APP_MODAL | wx.PD_AUTO_HIDE)
+    worker = threading.Thread(target=run, name="radnja-na-serveru", daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            dlg.Pulse()
+            worker.join(0.1)
+    finally:
+        dlg.Destroy()
+
+    def outcome() -> T | None:
+        if "greska" in box:
+            raise box["greska"]
+        return box.get("ishod")
+
+    return run_action(parent, outcome)
+
+
+class TrialResetDialog(FormDialog):
+    """Potvrda brisanja probnih reklamacija (ADR-058): upisana reč i lozinka administratora."""
+
+    def __init__(self, parent: wx.Window) -> None:
+        super().__init__(parent, _("Brisanje probnih reklamacija"), cols=1)
+        self.form.text("word", _(f"Za potvrdu upišite {RESET_CONFIRMATION}"), required=True)
+        self.form.text("password", _("Vaša lozinka"), required=True, password=True)
+        self.finish(ok_label="Obriši sve reklamacije", note=_(
+            "Brišu se SVE reklamacije firme na serveru: B2C i B2B, u svim prodavnicama, sa prilozima.\n"
+            "Pre brisanja nadogradite sve računare i proverite da su poslali sve što je uneto.\n"
+            "Računar sa programom starijim od verzije 0.9.0 prikazivaće stare podatke dok se ne nadogradi."))
+
+    def submit(self) -> bool:
+        if self.form.get("word") != RESET_CONFIRMATION:
+            raise ValidationError(_(f"Za potvrdu upišite reč {RESET_CONFIRMATION} (velikim slovima)."))
+        return True
 
 
 def first_sync_progress(p: SyncProgress | None) -> tuple[str, int | None]:

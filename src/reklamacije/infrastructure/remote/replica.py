@@ -41,6 +41,8 @@ log = logging.getLogger("reklamacije.server")
 
 UNSENT = "server_neposlate"  # reklamacije upisane u kopiju pre slanja na server (ADR-045)
 CURSOR = "server_kursor"
+COPY_MARK = "server_oznaka_kopije"  # oznaka podataka na serveru; druga oznaka = kopija kreće iznova (ADR-058)
+OLD_FILES = "server_stari_prilozi"  # posle pražnjenja kopije: prilozi koji više ne pripadaju nijednom zapisu
 LAST_SYNC = "server_poslednja_sinhronizacija"
 RIGHTS = "server_prava"            # otisak uloge i opsega – promena prava = nova kopija
 CONTEXT = "server_kontekst"        # prava korisnika za rad bez veze (kodirano)
@@ -61,6 +63,7 @@ OFFLINE_EXPIRED = (f"Ovaj računar nije bio povezan sa serverom duže od {OFFLIN
 class SyncResult:
     changes: int
     attachments: int
+    replaced: str = ""  # nova oznaka, ako su podaci na serveru zamenjeni (``reset-…`` ili ``vracena-…``)
 
 
 @dataclass(frozen=True)
@@ -282,6 +285,33 @@ class Replica:
         if trigger is not None:
             s.connection().exec_driver_sql(trigger.sql)
 
+    def clear(self, mark: str) -> None:
+        """Prazni podatke firme u kopiji, u jednoj transakciji (ekran u međuvremenu radi); prijava i prava ostaju.
+        Neposlate reklamacije su posebno sačuvane (outbox), pa ih ``ServerMode`` posle sinhronizacije vraća."""
+        with self.store.session() as s, s.begin():
+            s.execute(text("PRAGMA defer_foreign_keys = ON"))
+            triggers = s.execute(text("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' "
+                                      "AND tbl_name = 'complaint_status_history' AND name LIKE '%_no_delete'")).all()
+            for t in triggers:
+                s.execute(text(f'DROP TRIGGER "{t.name}"'))
+            for model in reversed(MODELS.values()):
+                s.execute(delete(model))
+            for t in triggers:
+                s.connection().exec_driver_sql(t.sql)
+            self._set_unsent(s, set())
+            for key, value in ((CURSOR, "0"), (COPY_MARK, mark), (OLD_FILES, "1")):
+                s.merge(AppMeta(key=key, value=value))
+
+    def _drop_old_files(self) -> None:
+        if self.meta(OLD_FILES) != "1":
+            return
+        assert self.store.attachments is not None
+        with self.store.session() as s:
+            keep = set(s.scalars(select(ComplaintDocument.blob_id)))
+            keep |= {uuid.UUID(x) for x in s.scalars(select(BusinessEntity.logo_ref)) if x}
+        self.store.attachments.delete_orphans(keep, min_age=timedelta(0))
+        self.set_meta(**{OLD_FILES: ""})
+
     def own_stores(self, device_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int | None]]:
         """Prodavnice ovog računara → sledeći broj i godina."""
         with self.store.session() as s:
@@ -322,8 +352,17 @@ class Replica:
         total = 0
         start = self.cursor
         newest: int | None = None
+        replaced = ""
         while True:
             page = connection.changes(self.cursor, page_size)
+            mark = page.get("kopija")  # stariji server ga ne šalje
+            if isinstance(mark, str) and mark != (self.meta(COPY_MARK) or ""):
+                if self.cursor:
+                    log.info("Podaci na serveru su zamenjeni – lokalna kopija se puni iznova")
+                    self.clear(mark)
+                    start, newest, replaced = 0, None, mark
+                    continue
+                self.set_meta(**{COPY_MARK: mark})
             total += self.apply(page)
             if newest is None and isinstance(page.get("poslednji"), int):  # stariji server ga ne šalje
                 newest = page["poslednji"]
@@ -332,10 +371,11 @@ class Replica:
                 progress(SyncProgress("izmene", int(page["do"]) - start if span else 0, span))
             if not page.get("jos"):
                 break
+        self._drop_old_files()
         files = self.fetch_attachments(connection, ctx, progress)
         now = datetime.now(UTC).isoformat()
         self.set_meta(**{LAST_SYNC: now, LAST_CONTACT: now})
-        return SyncResult(total, files)
+        return SyncResult(total, files, replaced)
 
     def fetch_attachments(self, connection: Any, ctx: AuthContext, progress: ProgressFn | None = None,
                           now: datetime | None = None) -> int:

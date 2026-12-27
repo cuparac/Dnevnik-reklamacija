@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import wx
@@ -139,6 +139,7 @@ def open_data(ctx: AppContext) -> bool:
     try:
         if changed := SettingsService(ctx.store).apply_changed_rules():
             log.info("Rokovi ponovo izračunati po novim pravilima: %s", changed)
+        SettingsService(ctx.store).add_state_holidays(date.today())
     except SQLAlchemyError:  # oznaka ostaje, pa se pokušava pri sledećem pokretanju; stari rokovi su raniji
         log.exception("Rokovi nisu ponovo izračunati")
     return True

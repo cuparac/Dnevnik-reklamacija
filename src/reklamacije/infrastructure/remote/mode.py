@@ -306,13 +306,22 @@ class ServerMode:
         if not self._sync_lock.acquire(timeout=30):
             return False
         try:
-            self.replica.sync(self.connection, self.ctx)
+            self._after_replacing(self.replica.sync(self.connection, self.ctx))
             self._learn()
             return True
         except (ConnectionLost, RuntimeError):
             return False
         finally:
             self._sync_lock.release()
+
+    def _after_replacing(self, result: SyncResult) -> None:
+        """Podaci na serveru su zamenjeni (ADR-058): posle reseta brojevi kreću iznova, a posle vraćanja kopije brojevi
+        koje kupci već imaju ostaju zauzeti. Neposlate reklamacije se vraćaju u kopiju."""
+        if not result.replaced or self.outbox is None:
+            return
+        if result.replaced.startswith("reset"):
+            self.outbox.forget_sent()
+        self.restore_unsent()
 
     def _learn(self) -> None:
         if self.outbox is not None and self.device_id is not None:
@@ -467,6 +476,7 @@ class ServerMode:
             problems, self._retry_problems = self._retry_problems, False
             self.flush(problems=problems)
             result = self.replica.sync(self.connection, self.ctx, progress=report)
+            self._after_replacing(result)
             self._learn()
             self.copy_pending = False
             self.sync_failed = False

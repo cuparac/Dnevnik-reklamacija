@@ -19,6 +19,7 @@ class ServerInfo:
     revision: int = 0
     actions: frozenset[str] | None = None
     lists: lists.Lists = lists.OLD_SERVER
+    trial_reset: bool = False  # može li administrator da obriše probne reklamacije (ADR-058)
 
     def supports(self, service: str, method: str) -> bool:
         return self.actions is None or f"{service}.{method}" in self.actions
@@ -53,4 +54,4 @@ def parse(data: Any) -> ServerInfo:
     return ServerInfo(version=str(data.get("verzija") or "")[:40],
                       revision=revision if isinstance(revision, int) else 0,
                       actions=frozenset(map(str, actions)) if isinstance(actions, list) else None,
-                      lists=lists.from_json(data.get("liste")))
+                      lists=lists.from_json(data.get("liste")), trial_reset=data.get("reset_probe") is True)

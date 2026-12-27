@@ -85,7 +85,9 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
   kratko objašnjenje (npr. „Primljena → U obradi“). Izaberite period i, po potrebi, jednog korisnika, pa **Prikaži**.
   Dvoklik na red sa brojem otvara reklamaciju. Prikazuje se najviše 1000 zapisa – za više suzite period. Uz server se
   evidencija vidi samo dok je računar povezan. Prijave i odjave se ovde ne prikazuju.
-- **Praznici:** unosite ih vi (za računanje rokova u radnim danima).
+- **Praznici:** zakonski neradni dani za tekuću i sledeću godinu dodaju se sami. U radu bez servera možete dodati i druge neradne dane.
+- **Program → Obriši sve probne reklamacije…** (samo administrator, uz vezu sa serverom, do 1. januara 2027): briše sve reklamacije firme i
+  vraća brojeve na početak. Server pre toga pravi rezervnu kopiju. Prvo nadogradite sve računare.
 - **Zakonska pravila:** samo pregled.
 
 ## 4. Rad sa serverom

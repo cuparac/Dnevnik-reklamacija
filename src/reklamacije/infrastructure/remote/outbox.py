@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Boolean, Integer, String, Text, Uuid, event, func, select
+from sqlalchemy import Boolean, Integer, String, Text, Uuid, delete, event, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from reklamacije.core.numbering.format import format_number
@@ -263,6 +263,11 @@ class Outbox:
     def discard(self, entry_id: uuid.UUID) -> None:
         with self._session() as s, s.begin():
             s.delete(self._get(s, entry_id))
+
+    def forget_sent(self) -> None:
+        """Posle brisanja probnih podataka na serveru brojevi kreću iznova (ADR-058). Neposlate ostaju."""
+        with self._session() as s, s.begin():
+            s.execute(delete(_Entry).where(_Entry.state == SENT))
 
     def withdraw(self, entry_id: uuid.UUID) -> None:
         """Administrator uklanja reklamaciju sa računara: sadržaj se briše, broj ostaje potrošen."""

@@ -88,6 +88,9 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
     # poslednja izmena firme (RLS) – program iz nje računa napredak sinhronizacije
     newest = s.execute(text("SELECT coalesce(max(seq), 0) FROM sync_changes")).scalar() or 0
     return {"do": rows[-1][0] if rows else since, "jos": more, "izmene": out, "poslednji": int(newest),
+            # druga oznaka = podaci na serveru su zamenjeni (reset ili vraćena kopija), pa kopija kreće iznova (ADR-058)
+            "kopija": s.scalar(text("SELECT value FROM app_meta WHERE key = :k"),
+                               {"k": f"{ctx.tenant_id.hex}:oznaka_kopije"}) or "",
             # uz svaki deo: zapisi u delu mogu upućivati na korisnike (npr. istorija statusa)
             "zajednicko": _shared(s, ctx.tenant_id)}
 

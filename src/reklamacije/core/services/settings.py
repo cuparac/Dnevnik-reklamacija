@@ -132,6 +132,28 @@ class SettingsService(ServiceBase):
             n += 1
         return n
 
+    def add_state_holidays(self, today: date) -> int:
+        """Zakonski neradni praznici tekuće i sledeće godine (ADR-058), jednom po godini: dan koji neko posle ukloni ne
+        vraća se. Samo tamo gde su podaci izvorni, kao ``apply_changed_rules``. Vraća broj dodatih."""
+        from reklamacije.core.deadlines.holidays import state_holidays
+
+        n = 0
+        with self.store.session() as s, s.begin():
+            for year in (today.year, today.year + 1):
+                if s.get(AppMeta, f"praznici_{year}") is not None:
+                    continue
+                for day, name in state_holidays(year).items():
+                    if s.get(Holiday, day) is None:
+                        s.add(Holiday(day=day, name=name[:100]))
+                        n += 1
+                s.add(AppMeta(key=f"praznici_{year}", value="1"))
+            if n:
+                s.flush()
+                audit.record(s, self.clock(), user_id=None, tenant_id=None, action="praznik.dodat",
+                             object_type="holiday", object_id=None, details={"broj": n})
+                self._recompute_open(s, None)
+        return n
+
     def apply_changed_rules(self) -> int:
         """Posle nadogradnje koja je promenila zakonska pravila (migracija ostavlja oznaku) preračunava rokove
         otvorenih reklamacija svih firmi. Poziva se samo tamo gde su podaci izvorni – u lokalnom radu i na serveru,

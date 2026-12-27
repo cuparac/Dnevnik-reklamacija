@@ -1043,3 +1043,23 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - Ispod 150 tačaka po inču program upozori da logo može biti mutan; ne odbija ga.
 - **Pillow** se koristi neposredno, ali nije nova zavisnost: već dolazi uz ReportLab, u istoj zaključanoj verziji, na svim platformama.
 - Server treba nadograditi samo zbog dokumenata koji se prave u pregledaču i Android aplikaciji. Stari server i dalje radi.
+
+## ADR-058 Početak zvaničnog rada: brisanje probnih reklamacija, praznici, zamena podataka na serveru – P (27.12.2026, zahtev vlasnika)
+
+- **Zahtev:** zvanični rad od 1.1.2027. Reklamacije na serveru su probne. Reset ostaje, radi i uz server, a vidi ga samo administrator.
+- **Reset na serveru** (`POST /firma/reset-probe`, `server_db/trial_reset.py`): briše reklamacije firme sa zavisnim zapisima i prilozima i
+  potrošače, a brojače vraća na početni broj. Ostaju firma, prodavnice, korisnici, šifarnici, uređaji i podešavanja.
+- **Zaštita:** administrator bez ograničenja opsega, upisana reč i lozinka (pogrešna se broji kao pri prijavi), pa uspešna rezervna kopija.
+  Bez kopije nema brisanja. Upisuje se u evidenciju, koja se ne briše. Okidači istorije isključeni su samo u toj transakciji.
+- **Od 1.1.2027. po srpskom vremenu server odbija brisanje** (`LIVE_FROM`), a program ne prikazuje dugme. Pomeranje datuma je nova izmena.
+  Lokalni reset (ADR-027) ostaje do verzije 1.0.
+- **Računari:** server uz izmene šalje oznaku podataka (`oznaka_kopije`). Kada se promeni, program od izmene 21 isprazni lokalnu kopiju i
+  napuni je iznova. Neposlate reklamacije ostaju. Stariji program prikazuje stare podatke dok se ne nadogradi, a isti broj u istoj godini
+  može da mu zaustavi sinhronizaciju. Zato se prvo nadograđuju svi računari.
+- **Vraćanje kopije servera** – ispravka: računar je pamtio veći broj poslednje izmene nego što ga vraćena baza ima, pa ne bi dobio sledeće
+  izmene. Sada se posle vraćanja menja oznaka, a brojevi izmena se nastavljaju. Brojevi reklamacija koje je računar prodavnice već izdao
+  ostaju zauzeti.
+- **Praznici** – dopuna ADR-019 i ADR-029: po Zakonu o državnim i drugim praznicima („Sl. glasnik RS“, br. 43/2001, 101/2007 i 92/2011),
+  čl. 1–3a, za tekuću i sledeću godinu, jednom po godini (`core/deadlines/holidays.py`). Uklonjen dan se ne vraća. Uz server ih dodaje
+  server, pri pokretanju i uz dnevni zadatak kopija. Ako se zakon promeni, potrebna je nadogradnja.
+- Bez migracije i novih zavisnosti. Verzija je 0.9.0, `__revision__` 21, a najstariji dozvoljen program ostaje 0.1.0.

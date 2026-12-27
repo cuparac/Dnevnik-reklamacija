@@ -1,5 +1,16 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 21 – 27.12.2026. (verzija 0.9.0)
+
+- **Brisanje probnih reklamacija:** Podešavanja → Program → **Obriši sve probne reklamacije…** Vidi ga samo administrator firme, dok je
+  računar povezan sa serverom. Brišu se sve reklamacije sa prilozima i podacima potrošača, a brojevi kreću iznova. Firma, prodavnice,
+  korisnici, artikli, partneri i uređaji ostaju. Server pre toga pravi rezervnu kopiju. Traže se upisana reč i vaša lozinka.
+  **Od 1. januara 2027. dugme nestaje**, da se prave reklamacije ne bi mogle obrisati.
+- **Praznici se dodaju sami:** zakonski neradni dani za tekuću i sledeću godinu. Rok za potrošača koji ističe na praznik pomera se na prvi
+  naredni radni dan, pa se rokovi otvorenih reklamacija mogu promeniti.
+- **Posle vraćanja rezervne kopije servera** računari sami preuzimaju podatke iz te kopije.
+- Prvo nadogradite server, pa sve računare, i tek onda obrišite probne reklamacije.
+
 ## Izmena 20 – 27.12.2026.
 
 - **Logo na dokumentima popunjava svoje mesto:** prazne ivice oko logotipa se same iseku, a širok logo dobija više mesta. Važi za sve

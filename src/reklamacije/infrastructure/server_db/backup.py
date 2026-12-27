@@ -360,8 +360,10 @@ def restore(url: str, path: Path) -> None:
     target, env = _libpq(url)
     args = [_tool("pg_restore"), "--clean", "--if-exists", "--no-owner", "--single-transaction",
             "--exit-on-error", "--dbname", target]
+    seq = _sync_position(url)
     if path.suffix == OLD_SUFFIX:
         _run([*args, str(path)], env)
+        _new_copies(url, seq)
         return
     index = _index(path)
     dump = _extract_dump(path)
@@ -369,11 +371,47 @@ def restore(url: str, path: Path) -> None:
         _run([*args, str(dump)], env)
     finally:
         dump.unlink(missing_ok=True)
+    _new_copies(url, seq)
     try:
         _import_blobs(url, path, index["prilozi"])
     except (BackupError, OSError, KeyError, struct.error, zipfile.BadZipFile) as exc:
         raise BackupError(f"Baza je vraćena, ali sadržaj priloga nije ({exc}). Ponovite vraćanje iste "
                           "kopije ili vratite kopiju stanja pre vraćanja.") from exc
+
+
+def _sync_position(url: str) -> int:
+    """Poslednji dodeljen broj izmene pre vraćanja (0 – prazna baza)."""
+    from sqlalchemy import text
+
+    engine = _engine(url)
+    try:
+        with engine.connect() as c:
+            if c.execute(text("SELECT to_regclass('sync_changes')")).scalar() is None:
+                return 0
+            return int(c.execute(text("SELECT pg_sequence_last_value(pg_get_serial_sequence('sync_changes', 'seq')::regclass)"))
+                       .scalar() or 0)
+    finally:
+        engine.dispose()
+
+
+def _new_copies(url: str, seq: int) -> None:
+    """Računari su možda dalje od vraćene baze (ADR-058): bez ovoga ne bi dobili izmene posle vraćanja. Program od izmene
+    21 po novoj oznaci pravi kopiju iznova, a brojevi izmena se nastavljaju, da ih ni stariji program ne preskoči."""
+    from sqlalchemy import text
+
+    from reklamacije.infrastructure.server_db.trial_reset import mark_new_copy
+
+    engine = _engine(url)
+    try:
+        with engine.begin() as c:
+            if c.execute(text("SELECT to_regclass('sync_changes')")).scalar() is None:
+                return
+            c.execute(text("SELECT setval(pg_get_serial_sequence('sync_changes', 'seq')::regclass, "
+                           "greatest(:n, (SELECT coalesce(max(seq), 0) FROM sync_changes), 1))"), {"n": seq})
+            for (tenant_id,) in c.execute(text("SELECT id FROM tenants")).all():
+                mark_new_copy(c, tenant_id, "vracena")
+    finally:
+        engine.dispose()
 
 
 def _import_blobs(url: str, path: Path, listed: dict[str, dict[str, Any]]) -> int:

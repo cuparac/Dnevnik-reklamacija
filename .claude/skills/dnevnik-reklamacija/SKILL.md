@@ -154,7 +154,7 @@ ništa ne rade.
   zvanični (pravno-informacioni-sistem.rs, nadležno ministarstvo). Nejasnoće se dokumentuju i
   šalju na pravnu proveru – **nikad ne izmišljaj pravilo**. Testovi sa unapred proverenim
   očekivanim rezultatima. U aplikaciji su pravila samo za pregled; menjaju se isključivo
-  nadogradnjom (migracijom). Praznike unosi firma (ADR-019).
+  nadogradnjom (migracijom). Zakonski praznici se dodaju sami, ostale neradne dane unosi firma (ADR-019, ADR-058).
 - Dokumenti: PDF sa Unicode fontom (latinica i ćirilica), podaci pravnog lica i prodavnice.
   Datum `DD.MM.YYYY`, valuta RSD, jezik srpski latinica (priprema za ćirilicu).
 - Izvoz kompletnih podataka firme (verzionisan, dokumentovan format, sa prilozima i vezama) i

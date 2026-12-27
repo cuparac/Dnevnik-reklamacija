@@ -126,7 +126,7 @@ class SettingsView(wx.Panel):
     def _holidays(self) -> wx.Panel:
         p = wx.Panel(self.nb)
         s = wx.BoxSizer(wx.VERTICAL)
-        self.holiday_list = SimpleList(p, [(_("Datum"), 120), (_("Naziv"), 320)])
+        self.holiday_list = SimpleList(p, [(_("Datum"), 120), (_("Naziv"), 560)])
         s.Add(self.holiday_list, 1, wx.EXPAND | wx.ALL, 12)
         row = wx.BoxSizer(wx.HORIZONTAL)
         self.add_holiday_btn = button(p, _("Dodaj…"), self._add_holiday)
@@ -134,10 +134,11 @@ class SettingsView(wx.Panel):
         row.Add(self.add_holiday_btn, 0, wx.RIGHT, 6)
         row.Add(self.remove_holiday_btn)
         s.Add(row, 0, wx.LEFT | wx.BOTTOM, 12)
-        who = (_("Na serveru praznike vodi vlasnik platforme, zajedno za sve firme.") if self.server
-               else _("Praznike unosi firma."))
-        s.Add(theme.muted(p, who + _(" Zakonski rokovi za potrošače računaju se u kalendarskim danima;\n"
-                                     "praznici utiču na rokove u radnim danima (npr. ugovoreni B2B rokovi).")),
+        who = (_("Na serveru su praznici zajednički za sve firme.") if self.server
+               else _("Ostale neradne dane dodaje firma."))
+        s.Add(theme.muted(p, _("Zakonski neradni praznici za tekuću i sledeću godinu dodaju se sami. ") + who + "\n" +
+                          _("Rok za potrošača koji ističe na praznik ili u nedelju pomera se na prvi naredni radni dan. Praznici\n"
+                            "utiču i na rokove u radnim danima (npr. ugovoreni B2B rokovi).")),
               0, wx.LEFT | wx.BOTTOM, 12)
         p.SetSizer(s)
         return p
@@ -475,7 +476,6 @@ class SettingsView(wx.Panel):
     # ---------------------------------------------------------------- program: nadogradnja i reset (ADR-027)
     def _program(self) -> wx.Panel:
         from reklamacije import __version__
-        from reklamacije.core.services.maintenance import TEST_RESET_ENABLED
         from reklamacije.infrastructure import update
 
         p = wx.Panel(self.nb)
@@ -514,17 +514,25 @@ class SettingsView(wx.Panel):
             "pokrene. Podaci (baza, prilozi, kopije) se ne diraju. Bez interneta: preuzeti ZIP → „Nadogradi iz ZIP fajla“.")),
             0, wx.LEFT | wx.RIGHT, 16)
 
-        self.reset_btn: wx.Button | None = None
-        if TEST_RESET_ENABLED and not self.server:
-            s.AddSpacer(8)
-            s.Add(theme.heading(p, _("Reset za probu"), 13), 0, wx.LEFT | wx.TOP, 16)
-            self.reset_btn = button(p, _("Resetuj program (briše sve podatke)…"), self._reset_program)
-            s.Add(self.reset_btn, 0, wx.ALL, 16)
-            s.Add(theme.muted(p, _(
-                "Privremeno, samo za probu programa: briše firmu, korisnike, reklamacije, priloge i podešavanja;\n"
-                "program se ponovo pokreće kao prvi put. Pre brisanja se pravi rezervna kopija „pre reseta“ –\n"
-                "rezervne kopije se ne brišu i podaci se iz njih mogu vratiti.")), 0, wx.LEFT | wx.RIGHT, 16)
+        # reset vidi samo administrator (refresh_all); uz server – samo dok ga server dozvoljava (ADR-058)
+        self.reset_box = wx.BoxSizer(wx.VERTICAL)
+        self.reset_box.Add(theme.heading(p, _("Reset za probu"), 13), 0, wx.LEFT | wx.TOP, 16)
+        if self.server:
+            label, action = _("Obriši sve probne reklamacije…"), self._reset_server
+            note = _("Privremeno, do početka zvaničnog rada: briše sve reklamacije firme na serveru, sa slikama, dokumentima i\n"
+                     "podacima potrošača, a brojevi kreću iznova. Firma, prodavnice, korisnici, artikli, partneri, uređaji i\n"
+                     "podešavanja ostaju. Server pre brisanja pravi rezervnu kopiju.")
+        else:
+            label, action = _("Resetuj program (briše sve podatke)…"), self._reset_program
+            note = _("Privremeno, samo za probu programa: briše firmu, korisnike, reklamacije, priloge i podešavanja;\n"
+                     "program se ponovo pokreće kao prvi put. Pre brisanja se pravi rezervna kopija „pre reseta“ –\n"
+                     "rezervne kopije se ne brišu i podaci se iz njih mogu vratiti.")
+        self.reset_box.Add(button(p, label, action), 0, wx.ALL, 16)
+        self.reset_box.Add(theme.muted(p, note), 0, wx.LEFT | wx.RIGHT, 16)
+        s.Add(self.reset_box, 0, wx.TOP, 8)
+        self.reset_box.ShowItems(False)
         p.SetSizer(s)
+        self.reset_page = p
         return p
 
     def _load_usage(self) -> None:
@@ -592,6 +600,37 @@ class SettingsView(wx.Panel):
         paths = self.state.store.paths
         update_ui.check_online(self, paths.config, paths.data / "privremeno", self._prepare_update, self._close_then)
 
+    def _reset_allowed(self) -> bool:
+        from reklamacije.core.services.maintenance import TEST_RESET_ENABLED
+
+        mode, ctx = self.state.server, self.state.ctx
+        if mode is None:
+            return TEST_RESET_ENABLED and self.admin
+        return ctx is not None and ctx.is_full_admin and mode.online and mode.info.trial_reset
+
+    def _reset_server(self, _evt: wx.CommandEvent) -> None:
+        """Brisanje probnih reklamacija na serveru, pa nova lokalna kopija (ADR-058)."""
+        from reklamacije.apps.desktop.server_ui import TrialResetDialog, wait_for
+
+        mode = self.state.server
+        if mode is None:
+            return
+        if mode.unsent():
+            show_error(self, _("Na ovom računaru ima reklamacija koje još nisu poslate na server. Prvo ih pošaljite."))
+            return
+        with TrialResetDialog(self) as dlg:
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            word, password = dlg.form.get("word"), dlg.form.value("password")
+        done = wait_for(self, _("Brisanje probnih reklamacija"), _("Server pravi rezervnu kopiju i briše reklamacije…"),
+                        lambda: mode.connection.clear_trial_data(word, password))
+        if done is None:
+            return
+        wait_for(self, _("Sinhronizacija"), _("Osvežavanje podataka na ovom računaru…"), mode.sync)
+        self.refresh_all()
+        show_info(self, _(f"Obrisano reklamacija: {done[0]}.\nRezervna kopija na serveru: {done[1]}\n\n"
+                          "Ostali računari osvežavaju se sami, pri sledećoj sinhronizaciji."))
+
     def _reset_program(self, _evt: wx.CommandEvent) -> None:
         from reklamacije.core.services.maintenance import RESET_CONFIRMATION
         from reklamacije.infrastructure import update
@@ -639,8 +678,8 @@ class SettingsView(wx.Panel):
         self.remove_holiday_btn.Enable(admin and not self.server)
         self.audit_btn.Enable(admin)
         self.update_btn.Enable(admin)
-        if self.reset_btn is not None:
-            self.reset_btn.Enable(admin)
+        self.reset_box.ShowItems(self._reset_allowed())
+        self.reset_page.Layout()
         if not self.server:
             for b in self.backup_buttons[3:]:
                 b.Enable(admin)

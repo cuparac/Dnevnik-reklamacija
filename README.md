@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/verzija-0.1.0_(probni_rad)-1F3A5F" alt="Verzija 0.1.0, probni rad">
+  <img src="https://img.shields.io/badge/verzija-0.9.0-1F3A5F" alt="Verzija 0.9.0">
   <img src="https://img.shields.io/badge/Windows-x86_%7C_x64_%7C_ARM64-2563EB" alt="Windows x86, x64 i ARM64">
   <img src="https://img.shields.io/badge/macOS-Apple_%7C_Intel-475569" alt="macOS, Apple i Intel">
   <img src="https://img.shields.io/badge/pregledač-računar_%7C_telefon-0F766E" alt="Rad u pregledaču, na računaru i telefonu">
@@ -32,7 +32,7 @@
 ![Kontrolna tabla sa brojem reklamacija po statusu, filterima i rokovima](docs/readme/kontrolna-tabla.png)
 
 > [!NOTE]
-> Program je u probnom radu i zvanično izdanje još nije objavljeno. Zakonski rokovi i dokumenti čekaju
+> Verzija 0.9.0 je pripremljena za početak rada, a zvanično izdanje još nije objavljeno. Zakonski rokovi i dokumenti čekaju
 > [pravnu proveru](docs/legal/ZAKONSKI-ROKOVI.md). Podaci na slikama su izmišljeni.
 
 ## Mogućnosti
@@ -176,7 +176,7 @@ Za server i povezivanje više računara pratite [vodič za instalaciju](docs/ins
 
 | | |
 |---|---|
-| **Verzija 0.9** | Posle probnog rada na Windows-u: štampa, rad prodavnice bez interneta, vraćanje rezervne kopije servera |
+| **Pre početka rada** | Proba na Windows-u: štampa, rad prodavnice bez interneta, vraćanje rezervne kopije servera |
 | **Telefon** | Rad u pregledaču, na telefonu i računaru, je napravljen; aplikacija za Android je u probi ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
 | **Verzija 1.0** | Instalacija za Windows i potpisan program, uz portable pakete |
 

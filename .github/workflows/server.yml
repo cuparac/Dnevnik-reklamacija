@@ -27,7 +27,7 @@ jobs:
         run: >-
           uv run --no-sync pytest -q tests/server
           --ignore tests/server/test_desktop_server_mode.py --ignore tests/server/test_server_migration.py
-          --ignore tests/server/test_offline_entry.py --ignore tests/server/test_old_clients.py
+          --ignore tests/server/test_offline_entry.py --ignore tests/server/test_old_clients.py --ignore tests/server/test_trial_reset.py
       - name: Paket za Docker Compose
         run: uv run --no-sync python installers/server/build_server.py --linux
       - name: Instalacija po uputstvu (bez pitanja)

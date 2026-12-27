@@ -121,6 +121,17 @@ if hasattr(mode.connection, "create_phone_code"):  # izmena 14
     from reklamacije.core.devices import DeviceKind
 
     step("kod za veb", lambda: mode.connection.create_phone_code(DeviceKind.VEB))
+if hasattr(mode.connection, "clear_trial_data"):  # izmena 21; ovde se samo proverava da pogrešna reč ne briše ništa
+    from reklamacije.core.errors import ValidationError
+
+    def refused():
+        try:
+            mode.connection.clear_trial_data("ne", PASSWORD)
+        except ValidationError:
+            return
+        raise AssertionError("brisanje nije odbijeno")
+
+    step("brisanje probnih reklamacija traži potvrdu", refused)
 step("sinhronizacija administratora", mode.sync)
 mode.online = False
 step("pregled bez veze", lambda: p["complaints"].get(ctx, cid))
