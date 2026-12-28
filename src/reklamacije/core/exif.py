@@ -77,7 +77,7 @@ def upright_exif(tiff: bytes) -> bytes:
                     todo.append(value)
             struct.pack_into(endian + "I", t, after, 0)
             end = max(end, after + 4)
-    except (KeyError, struct.error):
+    except (KeyError, struct.error, OverflowError):  # OverflowError: položaj veći od 2 GB na 32-bitnom Windows-u
         return b""
     return bytes(t[:end]) if end <= 65000 else b""
 
