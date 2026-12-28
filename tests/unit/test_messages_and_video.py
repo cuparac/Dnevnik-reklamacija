@@ -30,7 +30,7 @@ def complaint(**kw):
 def test_message_follows_the_complaint():
     first = m.suggestions(complaint(decision="prihvacena", proposed_resolution="Zamena  robe do 15.01"))[0]
     assert (first.kind, first.warning) == (m.ACCEPTED, "")
-    assert first.text == "Poštovani, reklamacija P1-7/2027 je prihvaćena. Predlog: Zamena robe do 15.01. Prodavnica Centar 011 123"
+    assert first.text == "Poštovani, reklamacija P1-7/2027 je prihvaćena. Predlog: Zamena robe do 15.01. Firma"
     assert m.suggestions(complaint(decision="delimicno_prihvacena"))[0].warning == ""  # odluka upisana kroz status
     away = {"inspection_place": "Servis Elektro", "inspection_sent_on": date(2027, 1, 5)}
     rejected = m.suggestions(complaint(decision="odbijena", decision_reason="Mehaničko oštećenje", **away))[0]
@@ -39,6 +39,7 @@ def test_message_follows_the_complaint():
     service = m.suggestions(complaint(**away))[0]
     assert service.kind == m.SERVICE and "P1-7/2027: roba je poslata na pregled: Servis Elektro." in service.text
     fresh = m.suggestions(complaint())
+    assert all(x.text.endswith(" Firma") and "Prodavnica" not in x.text and "011" not in x.text for x in fresh)
     assert len(fresh) == 5 and all(x.warning for x in fresh)  # ništa još nije upisano
 
 
@@ -84,7 +85,8 @@ def test_dispute_body_follows_the_city():
     assert {adr.default_body(at("Leskovac", id=uuid.UUID(int=n))) for n in range(2)} == set(adr.bodies_for(at("Leskovac")))
     c = at("Vranje", decision="odbijena", decision_reason="Oštećenje je nastalo udarcem")
     text = m.suggestions(c, 3, adr.default_body(c))[0].text
-    assert "vansudski: Tamara Dojčinović, Partizanski put 7, Vranje, ili drugo telo" in text
+    assert "Telo za vansudsko rešavanje: Tamara Dojčinović, Partizanski put 7, Vranje, ili drugo sa liste" in text
+    assert {x.kind for x in m.suggestions(c, 3) if "vansudsko rešavanje" in x.text} == m.DISPUTE_KINDS
     longest = max(adr.BODIES, key=lambda b: len(b.text))
     assert m.sms_parts(m.without_diacritics(m.suggestions(c, 3, longest)[0].text)) == 3
 

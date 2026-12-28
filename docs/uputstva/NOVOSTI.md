@@ -1,5 +1,12 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 26 – 29.12.2026. (verzija 0.9.0)
+
+- **Telo za vansudsko rešavanje u poruci kupcu:** piše jasnije („Spor možete rešiti vansudski. Telo za vansudsko rešavanje: …“). Izbor tela
+  je dostupan samo za poruke o odbijanju i delimičnom prihvatanju, jer se samo u njima navodi.
+- Na kraju poruke program upiše naziv firme, a prodavnica i broj telefona se više ne navode.
+- Za poruke u pregledaču nadogradite server, a za poruke u programu računare.
+
 ## Izmena 25 – 28.12.2026. (verzija 0.9.0)
 
 - **Verzija programa u spisku računara** (Podešavanja → Server → Računari) sada se osvežava čim se nadograđeni računar poveže. Ranije je

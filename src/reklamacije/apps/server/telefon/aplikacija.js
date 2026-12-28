@@ -486,6 +486,7 @@ function ekranPoruke(r) {
         upisi();
       } catch (g) { poruka(g.message); }
     } }) : null;
+    const redTela = telo ? polje("Telo za vansudsko rešavanje", telo) : null;
     const kvacice = h("input", { type: "checkbox", name: "bez", checked: true, onchange: () => upisi() });
     const poljeTeksta = h("textarea", { name: "tekst", required: true, maxlength: d.najvise, rows: 11, oninput: () => osveziVezu() });
     const upozorenje = h("p", { klasa: "greska", role: "status" });
@@ -503,6 +504,7 @@ function ekranPoruke(r) {
       poljeTeksta.value = kvacice.checked ? bezKvacica(p.tekst) : p.tekst;
       upozorenje.textContent = p.upozorenje;
       upozorenje.hidden = !p.upozorenje;
+      if (redTela) redTela.hidden = !p.spor;  // telo se navodi samo kod odbijanja i delimičnog prihvatanja
       osveziVezu();
     };
     const kopiraj = h("button", { type: "button", klasa: "sporedno", onclick: async () => {
@@ -510,7 +512,7 @@ function ekranPoruke(r) {
     } }, "Kopiraj tekst");
     upisi();
     const nazad = () => ekranReklamacije(r.id);
-    postavi(obrazac([polje("Poruka", vrsta), upozorenje, telo ? polje("Telo za vansudsko rešavanje", telo) : "", polje("Tekst (može da se menja)", poljeTeksta), duzina,
+    postavi(obrazac([polje("Poruka", vrsta), upozorenje, redTela, polje("Tekst (može da se menja)", poljeTeksta), duzina,
       h("label", { klasa: "kvacica" }, kvacice, "Bez kvačica (manje SMS poruka)"),
       h("p", { klasa: "bledo" }, telefon ? `Telefon kupca: ${d.telefon}` : "Kupac nema upisan telefon."),
       telefon && matchMedia("(pointer: coarse)").matches ? veza : "", kopiraj,

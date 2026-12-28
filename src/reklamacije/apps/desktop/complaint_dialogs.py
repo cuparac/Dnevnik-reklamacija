@@ -662,7 +662,7 @@ class MessageDialog(FormDialog):
         self.text = f.text("text", _("Tekst (može da se menja)"), multiline=True, width=420)
         self.text.SetMinSize(wx.Size(420, 190))
         self.plain = f.check("plain", _("Bez kvačica (manje SMS poruka)"), True)
-        self.info = wx.StaticText(self.body, label="\n")
+        self.info = wx.StaticText(self.body, label="\n\n")
         self.extra.Add(self.info, 0, wx.EXPAND | wx.BOTTOM, 8)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(button(self.body, _("Kopiraj tekst"), lambda _e: self._copy(self.text.GetValue(), _("Tekst je kopiran.")), primary=True),
@@ -688,6 +688,7 @@ class MessageDialog(FormDialog):
 
     def _fill(self) -> None:
         if self.body_choice is not None:
+            self.body_choice.Enable(self.form.value("kind") in messages.DISPUTE_KINDS)
             self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, self.form.value("adr"))}
         text = self.messages[self.form.value("kind")].text
         self.text.ChangeValue(messages.without_diacritics(text) if self.plain.GetValue() else text)
@@ -695,7 +696,9 @@ class MessageDialog(FormDialog):
 
     def _count(self) -> None:
         text = self.text.GetValue()
-        self.info.SetLabel(_(messages.length_note(text)) + "\n" + _(self.messages[self.form.value("kind")].warning))
+        self.info.SetLabel(_(messages.length_note(text)) + "\n" + _(self.messages[self.form.value("kind")].warning) + (
+            "" if self.body_choice is None or self.body_choice.IsEnabled() else
+            "\n" + _("Telo za vansudsko rešavanje se navodi samo kod odbijanja i delimičnog prihvatanja.")))
 
     def _copy(self, text: str, done: str) -> None:
         if not text:

@@ -14,6 +14,7 @@ from reklamacije.core.complaints.status import Status
 from reklamacije.core.deadlines.calculator import DeadlineKind
 
 ACCEPTED, PARTIAL, REJECTED, REJECTED_SERVICE, SERVICE = "prihvacena", "delimicno", "odbijena", "odbijena_servis", "servis"
+DISPUTE_KINDS = frozenset({PARTIAL, REJECTED, REJECTED_SERVICE})  # samo tu zakon traži vansudsko rešavanje
 GOOD_PARTS = 3  # toliko SMS-ova obično stane sve što zakon traži; telefon ih kupcu prikaže kao jednu poruku
 MAX_TEXT = 1500  # staje u zapis istorije zajedno sa uvodom
 _GSM = set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§"
@@ -80,8 +81,7 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None) ->
     izjašnjenja (`days` iz `reply_days`) sa posledicama i zastojem roka, a kod odbijanja i vansudsko rešavanje spora (`body`: telo u
     mestu kupca) sa adresom zvanične liste.
     """
-    store, entity = c.store_snapshot or {}, c.entity_snapshot or {}
-    sign = " ".join(x for x in (store.get("name") or entity.get("name") or "", store.get("phone") or "") if x)
+    firm = " ".join(((c.entity_snapshot or {}).get("name") or "").split())  # samo firma, bez prodavnice i telefona (vlasnik)
     away = c.inspection_sent_on is not None and c.inspection_returned_on is None
     reason, proposal = _sentence(c.decision_reason), _sentence(c.proposed_resolution)
     b2c = c.module == "B2C"
@@ -91,8 +91,8 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None) ->
     because, offer = reason and f"Obrazloženje: {reason}", proposal and f"Predlog: {proposal}"
     service = f"Roba je poslata na pregled: {_sentence(c.inspection_place)}" if away else "Roba se šalje u servis."
     link = LIST_URL.removeprefix("https://")
-    where = f"{body.text}, ili drugo telo sa liste: {link}" if body else f"tela na listi: {link}"
-    dispute = f"Ako niste saglasni, spor možete rešiti vansudski: {where}" if b2c else ""
+    where = f"Telo za vansudsko rešavanje: {body.text}, ili drugo sa liste: {link}" if body else f"Tela za vansudsko rešavanje: {link}"
+    dispute = f"Spor možete rešiti vansudski. {where}" if b2c else ""
     reply = (f"Dužni ste da se izjasnite u roku od {days} dana od prijema odgovora, inače se smatra da niste saglasni. "
              "Rok za rešavanje zastaje do vašeg izjašnjenja.") if b2c and days else ""
     decision = Decision.DELIMICNO.value if c.decision == Status.DELIMICNO_PRIHVACENA else c.decision  # upisana kroz status
@@ -109,7 +109,7 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None) ->
             warning = "Nije upisano obrazloženje. Zakon ga traži kada se reklamacija ne prihvata."
         elif kind in (SERVICE, REJECTED_SERVICE) and not away:
             warning = "U reklamaciji nije upisano da je roba poslata na pregled."
-        return CustomerMessage(kind, title, " ".join(p for p in (*parts, sign) if p), warning)
+        return CustomerMessage(kind, title, " ".join(p for p in (*parts, firm) if p), warning)
 
     pending = "Odgovor na reklamaciju dobićete posebno." if b2c and not decision else "Javićemo vam ishod."
     out = [

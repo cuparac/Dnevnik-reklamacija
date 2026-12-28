@@ -1133,6 +1133,8 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - Upozorava kada nedostaje obavezan predlog ili obrazloženje. Poruka može da ima više SMS-ova; preko tri predlaže skraćivanje, ne seče tekst.
 - Datum dostavljanja odgovora se i dalje ne upisuje iz poruke: da li SMS važi kao odgovor čeka advokata (pitanje B11).
 
+- Izmena 26 (29.12.2026, zahtev vlasnika): na kraju poruke je samo naziv firme, bez prodavnice i telefona. Izbor tela važi samo za `DISPUTE_KINDS`.
+
 ## ADR-065: Tela za vansudsko rešavanje prema mestu (28.12.2026, izmena 25)
 
 - Zahtev vlasnika. Menja deo ADR-044 („imena tela se ne upisuju“): lista od 36 tela je u `core/complaints/adr.py`, prepisana sa
