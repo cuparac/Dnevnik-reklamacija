@@ -45,7 +45,9 @@
 | **Primaoci mejla** iz programa (zaposleni firme) | mejl adresa – samo za slanje; **ne čuva se** (evidencija beleži samo da je mejl poslat i vrstu poruke) | – | – |
 | **Administrator** koji podesi mejl | mejl adresa naloga za slanje (u podešavanju računara); lozinka u sistemskom skladištu ključeva | računar | ne |
 
-Program **ne prikuplja** JMBG, broj lične karte, podatke o plaćanju ni lokaciju. Program ne
+Program **ne prikuplja** JMBG, broj lične karte ni podatke o plaćanju, i sam ne traži lokaciju. Ali u
+**fotografijama i video snimcima** ostaju mesto, vreme i uređaj, ako ih je telefon upisao (ADR-062). To pomaže kao dokaz, ali
+mesto snimanja može da bude i adresa kupca – za pravnu proveru. Program ne
 ograničava sadržaj slobodnog teksta i priloga, pa u njih korisnik može da unese bilo šta.
 
 ## 3. Svrha

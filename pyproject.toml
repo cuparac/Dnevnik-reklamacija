@@ -37,6 +37,8 @@ server = [
     "uvicorn==0.56.0",
     "psycopg[binary]==3.3.10",
     "cryptography==51.0.1",
+    "pillow==13.0.0",   # logo i HEIC → JPG (ADR-063)
+    "pi-heif==1.4.0",   # samo čitanje HEIC slika; nema je za Windows x86/ARM, pa radi samo na serveru
 ]
 # Testovi servera: PostgreSQL u okruženju projekta (pgembed), TestClient (httpx) i HTTPS klijent (truststore).
 server-dev = [

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -249,6 +250,8 @@ def required_b2b(d: "B2BInput") -> None:
 
 
 class ComplaintService(ServiceBase):
+    prepare: Callable[[AttachmentInput], AttachmentInput] | None = None  # server: HEIC → JPEG (ADR-063)
+
     # ------------------------------------------------------------------ pomoćne
     def _tid(self, ctx: AuthContext) -> uuid.UUID:
         if ctx.tenant_id is None:
@@ -282,6 +285,8 @@ class ComplaintService(ServiceBase):
                 raise ValidationError(f"Prilog „{a.filename}“ je prazan.")
             if len(a.data) > MAX_ATTACHMENT:
                 raise ValidationError(f"Prilog „{a.filename}“ je veći od 50 MB.")
+            if self.prepare is not None:
+                a = self.prepare(a)
             try:
                 blob_id, digest, size = self.blobs.put(a.data)
             except AttachmentError as exc:

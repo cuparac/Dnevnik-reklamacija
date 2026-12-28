@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 24 – 28.12.2026. (verzija 0.9.0)
+
+- **Podaci o snimanju ostaju u fotografijama i video snimcima:** mesto, datum, vreme i uređaj se više ne brišu pri smanjivanju. Važi za
+  nove priloge dodate u programu i u pregledaču, i samo za podatke koje je telefon upisao i poslao. Ako mesto nedostaje, na telefonu uključite
+  lokaciju za kameru.
+- **HEIC slike (iPhone i noviji telefoni) postaju JPG:** server ih pretvori čim se dodaju, iz programa ili pregledača, pa se vide na svakom
+  računaru i telefonu. Podaci o snimanju ostaju. Ranije dodate HEIC slike se ne menjaju. U radu bez servera HEIC ostaje kakav jeste.
+- Nadogradite server, pa računare. Ako server još nije na izmeni 23, možete odmah na 24.
+
 ## Izmena 23 – 28.12.2026. (verzija 0.9.0)
 
 - **Poruka kupcu (SMS):** u otvorenoj reklamaciji kliknite **Poruka kupcu…** Program sastavi tekst: prihvaćena, delimično prihvaćena, nije

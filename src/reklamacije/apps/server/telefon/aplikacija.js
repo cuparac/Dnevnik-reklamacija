@@ -595,7 +595,53 @@ function ekranZahteva(r) {
 }
 
 // ------------------------------------------------------------------ slike i dokumenta
-/** Smanjena JPEG slika bez podataka o lokaciji i telefonu (crta se ponovo); isto podešavanje firme kao u programu. */
+/** Mesto, vreme, telefon i ostali podaci o snimanju (EXIF) iz JPEG, HEIC, PNG ili WEBP slike, za već uspravljenu sliku: položaj postaje 1,
+ * a umanjeni prikaz se izostavlja. null – slika ih nema ili nisu čitljivi. Isto rade photos.py i snimanje.dart. */
+function podaciOSnimanju(b) {
+  const jeste = (i, tekst) => [...tekst].every((z, n) => b[i + n] === z.charCodeAt(0));
+  const zaglavlje = (i) => jeste(i, "II*\0") || jeste(i, "MM\0*");
+  let start = -1;
+  for (let i = 0; i + 14 < b.length && start < 0; i++) {
+    if (b[i] !== 0x45 && b[i] !== 0x65) continue; // E ili e
+    if (jeste(i, "Exif\0\0") && zaglavlje(i + 6)) start = i + 6;
+    else if (jeste(i, "eXIf") && zaglavlje(i + 4)) start = i + 4;
+    else if (jeste(i, "EXIF") && zaglavlje(i + 8)) start = i + 8;
+  }
+  if (start < 0) return null;
+  try {
+    const t = b.slice(start, start + 65536), v = new DataView(t.buffer), malo = t[0] === 0x49;
+    const velicine = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8], prvi = v.getUint32(4, malo), redom = [prvi], vidjeni = new Set();
+    let kraj = 8;
+    while (redom.length) {
+      const ifd = redom.pop();
+      if (vidjeni.has(ifd)) continue;
+      vidjeni.add(ifd);
+      const posle = ifd + 2 + v.getUint16(ifd, malo) * 12;
+      for (let e = ifd + 2; e < posle; e += 12) {
+        const oznaka = v.getUint16(e, malo), vrsta = v.getUint16(e + 2, malo), vrednost = v.getUint32(e + 8, malo);
+        const duzina = v.getUint32(e + 4, malo) * (velicine[vrsta] || 0);
+        if (duzina > 4 && vrednost + duzina <= t.length) kraj = Math.max(kraj, vrednost + duzina);
+        if (oznaka === 0x0112 && vrsta === 3 && ifd === prvi) v.setUint16(e + 8, 1, malo);
+        else if ([0x8769, 0x8825, 0xA005].includes(oznaka) && vrednost < t.length) redom.push(vrednost);
+      }
+      v.setUint32(posle, 0, malo);
+      kraj = Math.max(kraj, posle + 4);
+    }
+    return kraj <= 65000 ? t.slice(0, kraj) : null;
+  } catch { return null; }
+}
+
+async function uBase64(fajl, naziv) {
+  const url = await new Promise((uredu, greska) => {
+    const citac = new FileReader();
+    citac.onload = () => uredu(citac.result);
+    citac.onerror = () => greska(new Greska(`„${naziv}“ ne može da se pročita.`));
+    citac.readAsDataURL(fajl);
+  });
+  return url.slice(url.indexOf(",") + 1);
+}
+
+/** Smanjena JPEG slika sa podacima o snimanju iz originala (ADR-062); isto podešavanje firme kao u programu. */
 async function pripremiSliku(fajl, px) {
   let slika;
   try { slika = await createImageBitmap(fajl, { imageOrientation: "from-image" }); } catch {
@@ -611,7 +657,14 @@ async function pripremiSliku(fajl, px) {
   c.fillRect(0, 0, platno.width, platno.height);
   c.drawImage(slika, 0, 0, platno.width, platno.height);
   slika.close();
-  const podaci = platno.toDataURL("image/jpeg", 0.85).split(",")[1];
+  let jpeg = await new Promise((uredu) => platno.toBlob(uredu, "image/jpeg", 0.85));
+  if (!jpeg) throw new Greska(`„${fajl.name}“ ne može da se smanji. Zatvorite druge programe pa pokušajte ponovo.`);
+  const snimanje = podaciOSnimanju(new Uint8Array(await fajl.arrayBuffer()));
+  if (snimanje) {
+    const n = snimanje.length + 8;
+    jpeg = new Blob([jpeg.slice(0, 2), Uint8Array.of(0xFF, 0xE1, n >> 8, n & 255, 0x45, 0x78, 0x69, 0x66, 0, 0), snimanje, jpeg.slice(2)]);
+  }
+  const podaci = await uBase64(jpeg, fajl.name);
   // u memoriji ostaje samo mali prikaz – deset punih slika bi opteretilo stariji telefon
   const mali = h("canvas", { klasa: "slicica", role: "img", "aria-label": "Izabrana slika" }), m = Math.min(1, 240 / Math.max(platno.width, platno.height));
   mali.width = Math.max(1, platno.width * m); mali.height = Math.max(1, platno.height * m);
@@ -636,13 +689,7 @@ async function pripremiPrilog(f, d) {
   if (!d.fajlovi.includes(n)) throw new Greska(`„${f.name}“ nije podržan. Dodajte PDF, Word, Excel, tekst ili sliku.`);
   if (f.size > d.fajl_najvise) throw new Greska(`„${f.name}“ je veći od ${Math.round(d.fajl_najvise / 1048576)} MB. Dodajte ga u programu na računaru.`);
   if (!f.size) throw new Greska(`„${f.name}“ je prazan.`);
-  const url = await new Promise((uredu, greska) => {
-    const citac = new FileReader();
-    citac.onload = () => uredu(citac.result);
-    citac.onerror = () => greska(new Greska(`„${f.name}“ ne može da se pročita.`));
-    citac.readAsDataURL(f);
-  });
-  return { slika: false, naziv: f.name, podaci: url.slice(url.indexOf(",") + 1) };
+  return { slika: false, naziv: f.name, podaci: await uBase64(f, f.name) };
 }
 
 /** „Slikaj“ i „Snimi“ (samo telefon), „Izaberi slike“ i „Dodaj dokument“. */

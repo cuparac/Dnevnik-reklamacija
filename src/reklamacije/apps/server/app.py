@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from reklamacije.apps.server import video
+from reklamacije.apps.server import heic, video
 from reklamacije.apps.server.client_ip import client_ip
 from reklamacije.core.complaints.video import PART
 from reklamacije.core.devices import DeviceKind, display_name
@@ -39,7 +39,7 @@ from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.complaints import MAX_ATTACHMENT
 from reklamacije.core.services.platform import PlatformService
-from reklamacije.core.services.settings import SettingsService
+from reklamacije.core.services.settings import PHOTO_MAX_KEY, SettingsService
 from reklamacije.core.services.users import UserService
 from reklamacije.core.services.server_access import DeviceInfo, ServerAccessService
 from reklamacije.core.services.server_migration import ServerMigrationService
@@ -529,6 +529,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         store = system.attachments
         services = {name: cls(data, clock) for name, cls in SERVICES.items()}
         services["audit"].chain_store = system
+        services["complaints"].prepare = lambda a: heic.to_jpeg(a, services["settings"].get_int(PHOTO_MAX_KEY)) if heic.is_heic(a.data) else a
 
         @app.post(f"{API}/servis/{{servis}}/{{metoda}}")
         def poziv_servisa(servis: str, metoda: str, z: PozivServisa,

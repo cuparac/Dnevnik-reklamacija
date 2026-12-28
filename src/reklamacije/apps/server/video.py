@@ -74,18 +74,18 @@ def ffmpeg() -> str | None:
 
 
 def command(tool: str, source: Path, target: Path, height: int, kind: str) -> list[str]:
-    """Najviše 1920×1080 (ili 1280×720), uspravan snimak ostaje uspravan, manji se ne uvećava; bez lokacije i drugih
-    podataka o snimanju. Vrsta fajla je zadata, da se sadržaj ne bi tumačio kao spisak drugih fajlova."""
+    """Najviše 1920×1080 (ili 1280×720), uspravan snimak ostaje uspravan, manji se ne uvećava. Mesto, vreme, uređaj i
+    ostali podaci o snimanju se prenose (ADR-062). Vrsta fajla je zadata, da se sadržaj ne bi tumačio kao spisak drugih fajlova."""
     long = height * 16 // 9
     fit = f"trunc(iw*min(1,min({long}/max(iw,ih),{height}/min(iw,ih)))/2)*2"
     rate = BITRATE[height]
     threads = max(1, (os.cpu_count() or 2) - 1)  # jedno jezgro ostaje za rad programa
     return [tool, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file",
             "-f", "matroska" if kind == "video/webm" else "mov", "-i", str(source),
-            "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+            "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "0", "-map_chapters", "-1",
             "-vf", f"scale=w='{fit}':h='{fit.replace('iw*', 'ih*', 1)}',format=yuv420p", "-fpsmax", "30",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "25", "-maxrate", f"{rate}k", "-bufsize", f"{2 * rate}k",
-            "-threads", str(threads), "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart",
+            "-threads", str(threads), "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart+use_metadata_tags",
             "-f", "mp4", str(target)]
 
 

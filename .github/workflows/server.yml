@@ -76,8 +76,10 @@ jobs:
           test "$(salji 20000000 'snimci/0123456789abcdef/deo?od=0')" = 413
           test "$(salji 30000000 reklamacije/00000000-0000-0000-0000-000000000000/slike)" = 413
           test "$(salji 2000000 prijava)" = 413
-          # pravi ffmpeg iz slike servera, sa istom komandom kao u radu: 4K uspravan snimak → 1080 i 720, bez lokacije
+          # pravi ffmpeg iz slike servera, sa istom komandom kao u radu: 4K uspravan snimak → 1080 i 720, podaci o snimanju ostaju
           sudo docker compose exec -T server python - < "$GITHUB_WORKSPACE/tests/server/proba_ffmpeg.py"
+          # HEIC → JPG u slici servera (ADR-063)
+          sudo docker compose exec -T server python -c "import sys; from reklamacije.apps.server.heic import to_jpeg; from reklamacije.core.services.complaints import AttachmentInput as A; a = to_jpeg(A('a.heic', sys.stdin.buffer.read()), 1600); assert a.filename == 'a.jpg' and b'Telefon 1' in a.data, a.filename" < "$GITHUB_WORKSPACE/android/test/slike/a.heic"
           test "$(tel /)" = 302
           for put in /api/v1/zdravlje /api/v1/prijava /telefon/../api/v1/zdravlje /telefon/%2e%2e/api/v1/zdravlje; do
             [ "$(curl -ksS --path-as-is -o /dev/null -w '%{http_code}' "https://localhost$put")" = 404 ] || { echo "otvoreno: $put"; exit 1; }

@@ -226,6 +226,12 @@ def test_older_program_does_not_load_big_video(env, monkeypatch):
     assert env.svc["complaints"].open_attachment(None, doc.id) == ("v.mp4", video.FOR_OLD_PROGRAM)
 
 
+def test_recording_details_are_kept():
+    """Mesto, vreme i uređaj ostaju u smanjenom snimku (ADR-062)."""
+    args = video.command("ffmpeg", Path("a"), Path("b"), 1080, "video/mp4")
+    assert args[args.index("-map_metadata") + 1] == "0" and "use_metadata_tags" in args[args.index("-movflags") + 1]
+
+
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="nema ffmpeg-a – proverava posao „server“ na GitHub-u")
 def test_real_ffmpeg():
     script = Path(__file__).with_name("proba_ffmpeg.py")

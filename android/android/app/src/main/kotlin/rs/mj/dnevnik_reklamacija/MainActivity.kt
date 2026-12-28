@@ -52,7 +52,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    /** Smanjena i ispravno okrenuta slika kao JPEG, bez mesta snimanja i ostalih podataka; privremeni fajl se briše. */
+    /** Smanjena i ispravno okrenuta slika kao JPEG; podatke o snimanju dodaje snimanje.dart. Privremeni fajl se briše. */
     private fun slika(fajl: File, px: Int, zadrzi: Boolean): ByteArray? {
         try {
             if (!zadrzi) return null

@@ -3,9 +3,8 @@
 Fotografija sa telefona (2–5 MB) smanjuje se tako da duža strana ima najviše ``max_px`` piksela
 (JPEG kvalitet 85) – obično 300–600 KB, dovoljno za čitanje oštećenja, natpisa i serijskog broja.
 Smanjuju se JPEG fotografije i velike PNG fotografije (postaju JPEG, ADR-056). Snimci ekrana, providne
-slike, PDF i ostalo ostaju kakvi jesu – JPEG bi zamutio tekst. Položaj iz
-EXIF-a (uspravna fotografija) se primenjuje, a EXIF se ne prenosi (bez GPS lokacije i podataka
-o telefonu). Ako smanjena fotografija ne bi bila manja – zadržava se original.
+slike, PDF i ostalo ostaju kakvi jesu – JPEG bi zamutio tekst. Položaj iz EXIF-a (uspravna fotografija) se
+primenjuje, a ostali podaci o snimanju (mesto, vreme, telefon) prenose se u smanjenu fotografiju (ADR-062). Ako smanjena fotografija ne bi bila manja – zadržava se original.
 """
 
 from __future__ import annotations
@@ -14,46 +13,14 @@ import io
 import struct
 from pathlib import PurePath
 
+from reklamacije.core.exif import PNG, jpeg_orientation, read_tiff, tiff_orientation, with_exif
+
 MIN_PX = 800          # manja vrednost podešavanja se tumači kao 800 (čitljivost)
 QUALITY = 85
 SMALL_ENOUGH = 700 * 1024  # fotografija ovolike veličine i dimenzija u granici se ne dira
-PNG = b"\x89PNG\r\n\x1a\n"
 # PNG bez gubitka: fotografija zauzima više od 1 bajta po pikselu, snimak ekrana manje od pola (izmereno, ADR-056)
 PNG_PHOTO = 0.8
 MAX_PNG_PIXELS = 60_000_000  # veća slika se ne učitava (memorija na 32-bitnom Windows-u)
-
-
-def jpeg_orientation(data: bytes) -> int:
-    """EXIF položaj (1–8) iz JPEG-a; 1 ako ga nema ili nije čitljiv."""
-    if data[:2] != b"\xff\xd8":
-        return 1
-    i = 2
-    while i + 4 <= len(data) and data[i] == 0xFF:
-        marker = data[i + 1]
-        if marker in (0xD9, 0xDA):  # kraj slike / početak podataka slike – EXIF je pre toga
-            break
-        size = struct.unpack(">H", data[i + 2:i + 4])[0]
-        seg = data[i + 4:i + 2 + size]
-        if marker == 0xE1 and seg[:6] == b"Exif\x00\x00":
-            return _tiff_orientation(seg[6:])
-        i += 2 + size
-    return 1
-
-
-def _tiff_orientation(t: bytes) -> int:
-    try:
-        endian = {b"II": "<", b"MM": ">"}[t[:2]]
-        (ifd,) = struct.unpack(endian + "I", t[4:8])
-        (count,) = struct.unpack(endian + "H", t[ifd:ifd + 2])
-        for n in range(count):
-            e = ifd + 2 + n * 12
-            tag, typ = struct.unpack(endian + "HH", t[e:e + 4])
-            if tag == 0x0112 and typ == 3:
-                (value,) = struct.unpack(endian + "H", t[e + 8:e + 10])
-                return value if 1 <= value <= 8 else 1
-    except (KeyError, struct.error):
-        pass
-    return 1
 
 
 def shrink_photo(data: bytes, mime: str, max_px: int) -> bytes | None:
@@ -71,7 +38,7 @@ def shrink_photo(data: bytes, mime: str, max_px: int) -> bytes | None:
     orientation = jpeg_orientation(data)
     if max(w, h) <= max_px and len(data) <= SMALL_ENOUGH and orientation == 1:
         return None
-    result = _encode(_upright(img, orientation), max_px)
+    result = with_exif(_encode(_upright(img, orientation), max_px), read_tiff(data))
     return result if result and len(result) < len(data) else None
 
 
@@ -90,7 +57,8 @@ def shrink_png_photo(data: bytes, max_px: int) -> bytes | None:
             return None
     if img.HasMask() or (img.HasAlpha() and min(img.GetAlphaBuffer()) < 255):
         return None
-    result = _encode(img, max(max_px, MIN_PX))
+    tiff = read_tiff(data)
+    result = with_exif(_encode(_upright(img, tiff_orientation(tiff)), max(max_px, MIN_PX)), tiff)
     return result if result and len(result) < len(data) else None
 
 

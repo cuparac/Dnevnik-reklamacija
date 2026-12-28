@@ -564,7 +564,7 @@ godišnje sa fotografijama: ~13 GB priloga, ~190 GB kopija na serveru za godinu.
 - **A – smanjivanje fotografija pri dodavanju** (`apps/desktop/photos.py`, wx.Image – bez nove
   zavisnosti): JPEG čija je duža strana veća od podešavanja (podrazumevano 1600 px; 0 = isključeno, manje
   od 800 se tumači kao 800) ili koji je veći od 700 KB, ponovo se kodira (kvalitet 85). EXIF položaj se
-  primenjuje (wx ga sam ne primenjuje – provereno), EXIF se ne prenosi (bez GPS-a). PNG/PDF/ostalo i
+  primenjuje (wx ga sam ne primenjuje – provereno); ostali EXIF se od izmene 24 prenosi (ADR-062). PNG/PDF/ostalo i
   rezultat koji nije manji – original. Podešavanje firme `fotografije_px`. Odluka o dokaznoj vrednosti:
   original se ne čuva kad je smanjivanje uključeno – firma bira (0 = original).
 - **B – kopije servera**: `pg_dump --exclude-table-data=blob_chunks`; sadržaj priloga u
@@ -952,7 +952,7 @@ Vlasnik: „Odobravam, varijanta A“. Detalji, obim i odbačene mogućnosti: `d
   upisuje sa istim brojem i oznakom „-A“, uz napomenu. U bazi je redni broj tada negativan, pa jedinstvenost ostaje, nema
   migracije, a stariji programi rade. U svim drugim slučajevima važi „Dodeli novi broj…“.
 - **Ponovljeno slanje:** oznaku reklamacije daje pregledač, pa prekid veze ne pravi dve. `create_from_web` nije dostupan programima.
-- **Slike:** pregledač ih ponovo iscrtava (podešavanje firme za veličinu, JPEG), pa EXIF i lokacija ne odlaze. Server proverava
+- **Slike:** pregledač ih ponovo iscrtava (podešavanje firme za veličinu, JPEG); EXIF se od izmene 24 prenosi (ADR-062). Server proverava
   sadržaj, najviše 10 slika i 25 MB po zahtevu; veliki zahtev čita samo za prijavljenog korisnika. Ostalo ostaje na 1 MB.
 - **PDF:** u pregledaču se otvaraju samo dokumenti koje je napravio program i slike. Izdavanje se beleži kao u programu.
 - Započet unos je samo u memoriji stranice i briše se odjavom ili zaključavanjem. Server radi po vremenu Srbije (`TZ`), da datum
@@ -998,7 +998,7 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   izveštaji, ostale radnje i štampa ostaju u pregledaču i programu. Bez rada bez interneta.
 - **Na telefonu se čuvaju** samo adresa servera, token uređaja i token prijave, u sefu. Lozinka i reklamacije se ne čuvaju; privremeni
   fajlovi slika i PDF-a se brišu odmah. Kopija na Google nalog je isključena, snimanje ekrana takođe.
-- **Slike** telefon smanji i ponovo zapiše, pa se mesto snimanja ne šalje. Zato je najniža verzija Android 9.
+- **Slike** telefon smanji i ponovo zapiše, a podatke o snimanju prenosi iz originala (ADR-062). Najniža verzija je Android 9.
 - **Zaključavanje:** posle 2 minuta u pozadini i pri svakom pokretanju – otisak prsta ili PIN telefona. Zato na serveru za uređaje
   vrste „aplikacija“ ne važi istek posle 15 minuta mirovanja, nego samo rok prijave od 12 sati. Telefon bez zaključavanja ekrana ne
   čuva prijavu. Za veb se ništa ne menja.
@@ -1092,8 +1092,9 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - **Upozorenje na prostor:** ispod 10 GB slobodno na disku servera administrator firme dobija poruku (program i pregledač), a ostali ne. Meri
   se disk na kome je folder `podaci`; baza u Docker-u je obično na istom disku.
 - **Obrada** u pozadini, jedan po jedan snimak, sa nižim prioritetom: H.264 i AAC u MP4, najviše 4 Mbit/s (1080p) ili 2 Mbit/s (720p) i 30
-  slika u sekundi. Manji snimak se ne uvećava, a lokacija i drugi podaci o snimanju se brišu. Rezultat može imati najviše 2 GB (kolona
+  slika u sekundi. Manji snimak se ne uvećava. Rezultat može imati najviše 2 GB (kolona
   `size`), što je oko 70 minuta u 1080p.
+- **Podaci o snimanju** ostaju u smanjenom snimku od izmene 24 (ADR-062); izmena 23 ih je brisala.
 - Snimak postaje prilog tek kada je obrađen, pa stariji programi i baza ne znaju za međustanje. Bez migracije: stanje je u fajlu pored snimka
   i preživi ponovno pokretanje. Ako kompresija ne uspe, čuva se original. Server na Windows-u nema `ffmpeg` i uvek čuva original.
 - **Original** je do kraja obrade nešifrovan u folderu `podaci/snimci` (samo za korisnika servera), jer `ffmpeg` mora da ga čita; posle se
@@ -1104,3 +1105,22 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - Računari snimke ne preuzimaju unapred, da ne pune disk i vezu; otvaraju se dok ima veze sa serverom. Program do izmene 22 preuzima svaki
   prilog odjednom, pa umesto snimka većeg od 50 MB dobija kratak tekst.
 - U lokalnom režimu (bez servera) nema kompresije i ostaje 50 MB.
+
+## ADR-062: Podaci o snimanju ostaju u fotografijama i snimcima (28.12.2026, izmena 24)
+
+- Odluka vlasnika: mesto, vreme, uređaj i ostali podaci o snimanju se ne gube pri smanjivanju. Zamenjuje brisanje iz ADR-033, ADR-051, ADR-054 i ADR-061.
+- **Fotografije:** EXIF iz originala (JPEG, PNG, a u pregledaču i Android aplikaciji i HEIC i WEBP) upisuje se u smanjen JPEG. Slika je tada već uspravna,
+  pa se položaj upisuje kao 1, a umanjeni prikaz iz originala izostavlja. Bez nove zavisnosti: isti postupak je u `photos.py`, `aplikacija.js` i
+  `snimanje.dart`. Nečitljiv ili veći od 65.000 bajtova – fotografija se čuva bez njega. XMP, IPTC i profil boja se ne prenose.
+- **Snimci:** `ffmpeg` prenosi zajedničke podatke fajla (`-map_metadata 0`, `use_metadata_tags`). Zasebni merni zapisi nekih telefona se ne prenose.
+- Čuva se samo ono što telefon pošalje: neki telefoni sami uklone mesto kada se fajl bira iz galerije ili kroz pregledač.
+- Mesto snimanja može biti lični podatak (npr. adresa kupca) i vidi ga svako ko dobije fajl – navedeno u `ZASTITA-PODATAKA-O-LICNOSTI.md` za pravnu proveru.
+
+## ADR-063: HEIC slike postaju JPEG na serveru (28.12.2026, izmena 24)
+
+- Vlasnik je odobrio `pi-heif` 1.4.0 (samo čitanje) u grupi `server`; Pillow 13.0.0 je već bio tu uz ReportLab, sada je naveden. `pi-heif` nema paket za
+  Windows x86 i Windows ARM, pa pretvaranje ne može da bude u programu. `pillow-heif` nije izabran: veći je i ima deo za pravljenje HEIC-a koji nam ne treba.
+- `apps/server/heic.py` radi za svaki prilog koji stigne na server (`ComplaintService.prepare`): stariji i noviji programi, unos bez veze posle slanja,
+  pregledač i Android. HEIC se prepoznaje po sadržaju. Veličina prati podešavanje firme `fotografije_px`, a podaci o snimanju ostaju (ADR-062).
+- Čuva se samo JPEG. Ako pretvaranje ne uspe ili slika ima više od 100 megapiksela, čuva se original. Pretvara se jedna po jedna, zbog memorije.
+- Ranije sačuvane HEIC slike se ne menjaju. Lokalni režim bez servera čuva HEIC kakav jeste.

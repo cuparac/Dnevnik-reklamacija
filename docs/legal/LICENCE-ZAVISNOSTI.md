@@ -24,6 +24,8 @@
 | Starlette, Uvicorn, click, h11 | BSD-3-Clause | Da |
 | psycopg 3 + psycopg-binary (ugrađeni libpq – PostgreSQL License, OpenSSL – Apache-2.0) | LGPL-3.0 | Da, kao nepromenjena biblioteka; ako se server isporučuje firmi, uz njega idu tekst LGPL-a i izvor/obaveštenje (biblioteka mora moći da se zameni) |
 | cryptography 51.0.1 (ugrađeni OpenSSL – Apache-2.0) – šifrovanje priloga, ADR-029 | Apache-2.0 ili BSD-3-Clause | Da (samo server) |
+| Pillow 13.0.0 – logo i slike (uz ReportLab, i na serveru) | MIT-CMU (HPND) | Da |
+| pi-heif 1.4.0 – čitanje HEIC slika na serveru (ADR-063); ugrađeni libheif i libde265 | BSD-3-Clause; libheif i libde265 – LGPL-3.0 | Da, kao nepromenjena biblioteka, uz tekst LGPL-a i izvor. Patentna prava za HEVC nisu proverena – za pravnu proveru pre komercijalne distribucije |
 | cffi | MIT | Da (samo server) |
 | pycparser | BSD-3-Clause | Da (samo server) |
 | PostgreSQL (baza servera) | PostgreSQL License (permisivna) | Da |

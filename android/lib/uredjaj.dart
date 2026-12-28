@@ -3,6 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'snimanje.dart';
+
 /// Šta aplikaciji treba od telefona. Izdvojeno da bi se ekrani testirali bez telefona.
 abstract class Uredjaj {
   Future<String?> citaj(String kljuc);
@@ -60,9 +62,10 @@ class PraviUredjaj implements Uredjaj {
     final izabrane = kamera ? [?await _slike.pickImage(source: ImageSource.camera)] : await _slike.pickMultiImage();
     final out = <Uint8List>[];
     for (final s in izabrane) {
-      // telefon sliku smanji, okrene i ponovo zapiše: tako nestaju mesto snimanja i podaci o telefonu, a fajl se briše
+      // telefon sliku smanji, okrene i ponovo zapiše, a fajl obriše; mesto, vreme i telefon se prenose iz originala
+      final original = await s.readAsBytes();
       final b = await _kanal.invokeMethod<Uint8List>('slika', {'putanja': s.path, 'px': px, 'zadrzi': out.length < najvise});
-      if (b != null) out.add(b);
+      if (b != null) out.add(saPodacimaOSnimanju(b, original));
     }
     return out;
   }

@@ -80,6 +80,7 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 - **Opšte:** upozorenje pre roka, zaključavanje posle neaktivnosti, najmanja dužina lozinke,
   smanjivanje fotografija, rezolucija video snimaka (Full HD ili HD), automatske kopije, izgled programa.
+- **Podaci o snimanju:** mesto, vreme i uređaj ostaju u fotografijama i snimcima, ako ih je telefon upisao. Ko dobije fajl, može da ih vidi.
 - **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“ i **evidencija aktivnosti** – ko je šta uradio:
   vreme, korisnik (kod naloga prodavnice i prodavac, npr. „Prodavnica Centar (Marko)“), aktivnost, broj reklamacije i
   kratko objašnjenje (npr. „Primljena → U obradi“). Izaberite period i, po potrebi, jednog korisnika, pa **Prikaži**.

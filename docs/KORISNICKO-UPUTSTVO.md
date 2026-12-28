@@ -192,8 +192,8 @@ i program to jasno kaže.
 - **Prilozi** – dodavanje, otvaranje, „Sačuvaj kao…“, uklanjanje (uz razlog; ostaje u evidenciji).
   **Fotografije (JPEG) se pri dodavanju smanjuju** tako da duža strana ima najviše 1600 piksela
   (fotografija sa telefona od 3 MB postaje oko 300–600 KB; oštećenje, natpis i serijski broj se i dalje
-  čitaju). Uspravna fotografija ostaje uspravna; podaci o telefonu i GPS lokaciji se ne čuvaju. PNG,
-  PDF i ostali fajlovi se ne menjaju. Administrator menja ili isključuje smanjivanje: Podešavanja →
+  čitaju). Uspravna fotografija ostaje uspravna; mesto, vreme snimanja i podaci o telefonu ostaju u fotografiji. PNG,
+  PDF i ostali fajlovi se ne menjaju. HEIC slike sa telefona server pretvara u JPG. Administrator menja ili isključuje smanjivanje: Podešavanja →
   Opšte → „Smanjivanje fotografija“ (0 = bez smanjivanja; tada se čuva original).
 - **Poslato na pregled…** – roba je poslata u servis ili magacin: kuda, datum slanja i napomena. Dok je
   roba na pregledu, isto dugme se zove **Vraćeno sa pregleda…** (datum povratka). Oba upisa se vide na
