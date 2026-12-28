@@ -352,10 +352,12 @@ class ServerAccessService(ServiceBase):
         with self.store.session() as s:
             return s.scalar(select(ServerDevice.name).where(ServerDevice.id == device_id)) or ""
 
-    def authenticate(self, token: str, idle: timedelta | None = None, phone: bool = False) -> AuthContext:
+    def authenticate(self, token: str, idle: timedelta | None = None, phone: bool = False,
+                     version: str = "") -> AuthContext:
         """Token iz zaglavlja zahteva → prava korisnika (ponovo se proveravaju na svaki zahtev). ``idle`` – prijava
         bez ijednog zahteva duže od toga više ne važi (telefon, ADR-048). ``phone`` – prijava sa telefona važi samo za
-        adrese telefona, a prijava sa računara samo za ostale (ADR-050)."""
+        adrese telefona, a prijava sa računara samo za ostale (ADR-050). ``version`` – sadašnja verzija programa
+        na računaru, jer se posle odobravanja nadograđuje."""
         now = self.clock()
         bad = SessionExpired("Prijava je istekla ili je opozvana. Prijavite se ponovo.")
         with self.store.session() as s, s.begin():
@@ -375,6 +377,8 @@ class ServerAccessService(ServiceBase):
                 raise bad
             if d is not None:
                 d.last_seen_at = now
+                if version and d.app_version != version:
+                    d.app_version = version[:40]
             sess.last_used_at = now
             user_id, tenant_id, seller = sess.user_id, sess.tenant_id, sess.seller_name
         ctx = AuthService(self.store, self.clock).context(user_id, tenant_id)

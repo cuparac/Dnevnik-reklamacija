@@ -161,7 +161,7 @@ def test_response_tells_duty_to_reply_and_dispute_resolution(world):
     assert "vansudsk" not in accepted
     for d, kw in ((Decision.ODBIJENA, {}), (Decision.DELIMICNO, {"proposed_resolution": "Popust do 20.12.2026."})):
         t = respond(world, b2c(world), d, decision_reason="Mehaničko oštećenje.", **kw)
-        assert "Vansudsko rešavanje spora" in t and "https://vansudsko.mtt.gov.rs/adrbodies" in t
+        assert "Vansudsko rešavanje spora" in t and "https://vansudsko.must.gov.rs/adrbodies" in t
     firm = respond(world, b2b(world), Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.")
     assert "ansudsk" not in firm and "Dužni ste" not in firm and "('Vaš zahtev', '')" in firm  # prazno se ne štampa
 

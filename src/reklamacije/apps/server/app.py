@@ -14,6 +14,7 @@ import inspect
 import ipaddress
 import logging
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -55,6 +56,7 @@ STATUS = {ValidationError: 400, AuthenticationError: 401, PermissionDenied: 403,
 # ne radi sa starijim programima; stariji program dobija UpdateRequired i nudi nadogradnju.
 MIN_CLIENT_VERSION = "0.1.0"
 CLIENT_VERSION_HEADER = "X-Dnevnik-Verzija"
+CLIENT_REVISION_HEADER = "X-Dnevnik-Izmena"  # od izmene 25
 LOCAL_HOSTS = ("127.0.0.1", "::1")
 # programi pre ADR-031 ne šalju verziju – svi su 0.1.0
 UNKNOWN_CLIENT_VERSION = "0.1.0"
@@ -64,6 +66,14 @@ def _app_version() -> str:
     from reklamacije import __version__
 
     return __version__
+
+
+def _program_version(request: Request) -> str:
+    """Verzija programa za spisak računara, npr. „0.9.0 (izmena 25)“; prazno ako je program ne šalje."""
+    version, revision = (request.headers.get(h, "") for h in (CLIENT_VERSION_HEADER, CLIENT_REVISION_HEADER))
+    if not re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,4}){1,3}", version):
+        return ""
+    return f"{version} (izmena {revision})" if re.fullmatch(r"[0-9]{1,5}", revision) else version
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:
@@ -376,11 +386,11 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             raise SessionExpired("Niste prijavljeni.")
         return authorization[7:].strip()
 
-    def user(token: Annotated[str, Depends(token_of)]) -> AuthContext:
+    def user(token: Annotated[str, Depends(token_of)], request: Request) -> AuthContext:
         # Napomena za podatke firme (7.3): RLS kontekst se postavlja U telu obrade zahteva
         # (``with request_context(ctx.tenant_id, ctx.user_id)``) – FastAPI zavisnosti i obrada mogu da
         # rade u različitim nitima, pa vrednost postavljena ovde ne bi stigla do upita.
-        return access.authenticate(token)
+        return access.authenticate(token, version=_program_version(request))
 
 
     @app.get(f"{API}/zdravlje")

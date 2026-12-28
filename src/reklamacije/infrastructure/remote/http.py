@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
-from reklamacije import __version__
+from reklamacije import __revision__, __version__
 from reklamacije.core.errors import ValidationError
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -231,6 +231,7 @@ class HttpTransport:
         req = urllib.request.Request(url + path, data=data, method=method)
         req.add_header("Accept", "application/json")
         req.add_header("X-Dnevnik-Verzija", __version__)  # server odbija prestare verzije (ADR-031)
+        req.add_header("X-Dnevnik-Izmena", str(__revision__))  # vidi se u spisku računara firme
         if data is not None:
             req.add_header("Content-Type", "application/octet-stream" if binary else "application/json")
         if token:

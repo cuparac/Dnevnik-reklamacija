@@ -37,7 +37,8 @@ from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
-from reklamacije.core.complaints.messages import MAX_TEXT, suggestions
+from reklamacije.core.complaints import adr
+from reklamacije.core.complaints.messages import GOOD_PARTS, MAX_TEXT, reply_days, suggestions
 from reklamacije.core.complaints.video import PART, is_video, video_type
 from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import ConflictError, DeviceRevoked, DomainError, NotFound, SessionExpired, ValidationError
@@ -660,7 +661,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                     "firme": [{"id": str(e.id), "naziv": e.name, "vrste": lists.categories_for(unpack(e.activities))}
                               for e in creatable_b2b(ctx)], "novi_partner": ctx.can_any(Action.CATALOG),
                     "fajlovi": list(FILES), "fajl_najvise": MAX_FILE, "video": True,
-                    "prijemi": now.receipts, "zahtevi": now.requests,
+                    "mesta": adr.CITIES, "prijemi": now.receipts, "zahtevi": now.requests,
                     "slika_px": settings.get_int(PHOTO_MAX_KEY), "slika_najvise": MAX_PHOTOS,
                     "sada": _local(clock()).strftime("%Y-%m-%dT%H:%M")}
         return run(ctx, load)
@@ -815,10 +816,14 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     # ---- poruka kupcu (ADR-059)
     @api.get("/reklamacije/{cid}/poruke")
-    def poruke(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+    def poruke(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)], telo: str | None = None) -> dict[str, Any]:
+        """``telo``: izabrano telo za vansudsko rešavanje; prazno = samo adresa liste, bez parametra = prema mestu kupca."""
         c = run(ctx, lambda: complaints.get(ctx, cid))["complaint"]
-        return {"telefon": (c.customer_snapshot or {}).get("phone") or "", "najvise": MAX_TEXT,
-                "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning} for m in suggestions(c)]}
+        days = reply_days(settings.legal_rules(), c)
+        body = adr.default_body(c) if telo is None else adr.by_name(telo)
+        bodies = [{"id": b.name, "naziv": f"{b.city}: {b.name}"} for b in adr.choices(c)] if c.module == Module.B2C.value else []
+        return {"tela": bodies, "telo": body.name if body else "", "telefon": (c.customer_snapshot or {}).get("phone") or "", "najvise": MAX_TEXT, "delova": GOOD_PARTS,
+                "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning} for m in suggestions(c, days, body)]}
 
     @api.post("/reklamacije/{cid}/poruka")
     def poruka(cid: uuid.UUID, z: Poruka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:

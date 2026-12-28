@@ -29,7 +29,7 @@ U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas d
 | # | Pitanje | Sada u programu |
 |---|---|---|
 | B1 | Da li **potvrda o prijemu** (uzorak 1) sadrži sve što traži čl. 63 Zakona o zaštiti potrošača? | Uzorak 1 |
-| B2 | Da li je na odgovoru kojim se reklamacija **odbija** (uzorak 3) dovoljno obaveštenje o vansudskom rešavanju spora ili tela moraju da se navedu poimence? | Opšti tekst i adresa zvanične liste tela |
+| B2 | Da li je na odgovoru kojim se reklamacija **odbija** (uzorak 3) dovoljno obaveštenje o vansudskom rešavanju spora ili tela moraju da se navedu poimence? | Tela u mestu kupca (ako ih nema, u mestu prodavnice) i adresa zvanične liste; piše da kupac može da izabere bilo koje |
 | B3, B9 | Mora li kupac da se izjasni u roku od 3 dana i kada je reklamacija odbijena, pa trgovac ništa ne predlaže? Da li je rečenica o tome na uzorcima 3 i 4 dobra? | Izjašnjenje se traži na svakom odgovoru |
 | B4 | Da li su **odgovor sa prihvatanjem** (uzorak 4), **produženje roka** (uzorak 5) i **zahtev za dokumentaciju** (uzorak 2) u skladu sa zakonom? Da li nešto nedostaje? | Uzorci 2, 4 i 5 |
 | B6, L2, L5 | Da li je **obaveštenje o ličnim podacima** na potvrdi (uzorak 1, ispod potpisa) potpuno? Da li je osnov „zakonska obaveza“ tačan i za telefon, e-mail i adresu? | Osnov: zakonska obaveza; čuvanje najmanje dve godine |
@@ -75,6 +75,7 @@ U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas d
 | B5 | Da li je dovoljno da se potvrda i odgovor kupcu pošalju mejlom, kao PDF? | Još ne postoji; planira se |
 | B7 | Da li je ispravno da dokumenta za firme (B2B) ne pominju Zakon o zaštiti potrošača, već samo ugovorene rokove? | Ne pominju ga |
 | B10 | Reklamacija primljena bez interneta odmah dobija broj. Ako se izuzetno pokaže da je broj zauzet, dobija nov. Da li je dovoljno da kupac dobije novu potvrdu? (novo pitanje) | Nova potvrda; stari broj ostaje u napomeni |
+| B11 | Da li SMS sa svim delovima iz čl. 63 (odluka, obrazloženje, predlog, izjašnjenje u roku od 3 dana, zastoj, vansudsko rešavanje) važi kao odgovor „pisanim ili elektronskim putem“? (novo pitanje) | SMS je samo obaveštenje; odgovor se izdaje kao dokument |
 | L6 | Treba li upozoriti zaposlene da u opis ne unose zdravstvene i druge osetljive podatke? | Nema upozorenja |
 | L7 | Program beleži šta je koji zaposleni uradio. Moraju li zaposleni da budu obavešteni i koliko dugo se to čuva? | Čuva se trajno. Prijave i pokušaji prijave sa IP adresom čuvaju se 90 dana, vidi ih samo administrator |
 | L8 | Administrator može da izveze sve podatke firme u fajl koji nije šifrovan. Da li je dovoljno upozorenje? | Bez šifrovanja |

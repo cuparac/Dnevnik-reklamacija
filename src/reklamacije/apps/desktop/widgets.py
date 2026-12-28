@@ -360,6 +360,12 @@ class Form:
         self._add(key, label, ctrl, required)
         return ctrl
 
+    def combo(self, key: str, label: str, items: Sequence[str], value: str = "") -> wx.ComboBox:
+        """Izbor sa spiska ili ručni unos; ``get(key)`` vraća tekst."""
+        ctrl = wx.ComboBox(self.parent, value=value, choices=list(items), style=wx.CB_DROPDOWN)
+        self._add(key, label, ctrl, False)
+        return ctrl
+
     def check(self, key: str, label: str, value: bool = False) -> wx.CheckBox:
         ctrl = wx.CheckBox(self.parent, label="")
         ctrl.SetValue(value)
@@ -402,7 +408,7 @@ class Form:
 
     def get(self, key: str) -> str:
         ctrl = self.fields[key]
-        assert isinstance(ctrl, wx.TextCtrl | DateInput)
+        assert isinstance(ctrl, wx.TextCtrl | wx.ComboBox | DateInput)
         return ctrl.GetValue().strip()
 
     def value(self, key: str) -> Any:

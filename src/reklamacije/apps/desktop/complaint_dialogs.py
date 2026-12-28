@@ -23,7 +23,7 @@ from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, serve
 from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
-from reklamacije.core.complaints import lists, messages
+from reklamacije.core.complaints import adr, lists, messages
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import (
     Decision, DeliveryMethod, GoodsCategory, Module,
@@ -334,10 +334,11 @@ class ComplaintFormDialog(wx.Dialog):
             c.text("phone", _("Telefon (ili e-mail)"), required=True)
             c.text("address", _("Adresa"))
             c.text("email", _("E-mail (ili telefon)"), required=True)
-            c.text("city", _("Mesto"))
+            c.combo("city", _("Mesto (izaberite ili upišite)"), adr.CITIES)
             c.text("postal_code", _("Poštanski broj"))
             s.Add(c.grid, 0, wx.EXPAND | wx.BOTTOM, 6)
-            s.Add(theme.muted(panel, _("Unosite samo podatke potrebne za komunikaciju sa potrošačem.")), 0, wx.BOTTOM, 10)
+            s.Add(theme.muted(panel, _("Unosite samo podatke potrebne za komunikaciju sa potrošačem. Prema mestu se kupcu navodi telo za vansudsko\n"
+                                   "rešavanje spora; ako je mesto prazno, uzima se mesto prodavnice.")), 0, wx.BOTTOM, 10)
         else:
             s.Add(theme.heading(panel, _("Poslovni partner"), 13), 0, wx.BOTTOM, 6)
             row = wx.BoxSizer(wx.HORIZONTAL)
@@ -647,12 +648,19 @@ class MessageDialog(FormDialog):
     def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
         super().__init__(parent, _("Poruka kupcu"), cols=1)
         self.state, self.c = state, c
-        self.messages = {m.kind: m for m in messages.suggestions(c)}
+        self.days = messages.reply_days(state.settings.legal_rules(), c)
+        self.body_choice: wx.Choice | None = None
+        self.messages = {m.kind: m for m in messages.suggestions(c, self.days, adr.default_body(c))}
         f = self.form
         kind = f.choice("kind", _("Poruka"), [(m.kind, _(m.title)) for m in self.messages.values()])
+        if c.module == "B2C":
+            self.body_choice = f.choice("adr", _("Telo za vansudsko rešavanje"),
+                                        [(None, _("Samo adresa liste"))] + [(b, f"{b.city}: {b.name}") for b in adr.choices(c)],
+                                        adr.default_body(c))
+            self.body_choice.Bind(wx.EVT_CHOICE, lambda _e: self._fill())
         f.text("phone", _("Telefon kupca"), (c.customer_snapshot or {}).get("phone") or "", readonly=True, width=420)
         self.text = f.text("text", _("Tekst (može da se menja)"), multiline=True, width=420)
-        self.text.SetMinSize(wx.Size(420, 130))
+        self.text.SetMinSize(wx.Size(420, 190))
         self.plain = f.check("plain", _("Bez kvačica (manje SMS poruka)"), True)
         self.info = wx.StaticText(self.body, label="\n")
         self.extra.Add(self.info, 0, wx.EXPAND | wx.BOTTOM, 8)
@@ -679,14 +687,15 @@ class MessageDialog(FormDialog):
         self._fill()
 
     def _fill(self) -> None:
+        if self.body_choice is not None:
+            self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, self.form.value("adr"))}
         text = self.messages[self.form.value("kind")].text
         self.text.ChangeValue(messages.without_diacritics(text) if self.plain.GetValue() else text)
         self._count()
 
     def _count(self) -> None:
         text = self.text.GetValue()
-        line = _(f"Znakova: {len(text)}   SMS poruka: {messages.sms_parts(text)}")
-        self.info.SetLabel(line + "\n" + _(self.messages[self.form.value("kind")].warning))
+        self.info.SetLabel(_(messages.length_note(text)) + "\n" + _(self.messages[self.form.value("kind")].warning))
 
     def _copy(self, text: str, done: str) -> None:
         if not text:

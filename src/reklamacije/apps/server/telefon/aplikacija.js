@@ -459,6 +459,17 @@ function ekranOdgovora(r) {
 const bezKvacica = (t) => t.replace(/đ/g, "dj").replace(/Đ/g, "Dj").replace(/[„“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+/** Isto kao sms_parts u programu: koliko SMS-ova operater šalje za ovaj tekst. */
+const GSM = new Set("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà");
+const GSM_DUPLI = new Set("^{}\\[~]|€");
+function brojSms(t) {
+  const znaci = [...t];
+  const gsm = znaci.every((z) => GSM.has(z) || GSM_DUPLI.has(z));
+  const n = gsm ? znaci.reduce((s, z) => s + (GSM_DUPLI.has(z) ? 2 : 1), 0) : t.length;
+  const [jedan, vise] = gsm ? [160, 153] : [70, 67];
+  return n === 0 ? 0 : n <= jedan ? 1 : Math.ceil(n / vise);
+}
+
 /** Program sastavi poruku, a šalje je zaposleni sa telefona (ADR-059). */
 function ekranPoruke(r) {
   zaglavlje("Poruka kupcu", r.broj);
@@ -466,13 +477,27 @@ function ekranPoruke(r) {
   ucitaj(() => zovi(`/reklamacije/${r.id}/poruke`), (d) => {
     const nadji = () => d.poruke.find((p) => p.vrsta === vrsta.value);
     const vrsta = izbor("vrsta", d.poruke.map((p) => [p.vrsta, p.naziv]), d.poruke[0].vrsta, { onchange: () => upisi() });
+    const telo = d.tela.length ? izbor("telo", [["", "Samo adresa liste"], ...d.tela.map((t) => [t.id, t.naziv])], d.telo, { onchange: async () => {
+      const trazeno = telo.value;
+      try {
+        const novo = await zovi(`/reklamacije/${r.id}/poruke?telo=${encodeURIComponent(trazeno)}`);
+        if (telo.value !== trazeno) return;  // u međuvremenu je izabrano drugo
+        d.poruke = novo.poruke;
+        upisi();
+      } catch (g) { poruka(g.message); }
+    } }) : null;
     const kvacice = h("input", { type: "checkbox", name: "bez", checked: true, onchange: () => upisi() });
-    const poljeTeksta = h("textarea", { name: "tekst", required: true, maxlength: d.najvise, rows: 7, oninput: () => osveziVezu() });
+    const poljeTeksta = h("textarea", { name: "tekst", required: true, maxlength: d.najvise, rows: 11, oninput: () => osveziVezu() });
     const upozorenje = h("p", { klasa: "greska", role: "status" });
+    const duzina = h("p", { klasa: "bledo", role: "status" });
     const telefon = d.telefon.replace(/[^\d+]/g, "");
     const veza = h("a", { klasa: "glavno", href: "#" }, "Otvori u porukama");
     // iPhone i Android različito odvajaju tekst od broja
-    const osveziVezu = () => { veza.setAttribute("href", `sms:${telefon}${/iphone|ipad|macintosh/i.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(poljeTeksta.value)}`); };
+    const osveziVezu = () => {
+      const n = brojSms(poljeTeksta.value);
+      duzina.textContent = `Znakova: ${poljeTeksta.value.length}, SMS: ${n}${n > d.delova ? ` – duže od ${d.delova}, skratite obrazloženje ili predlog` : n > 1 ? " (kupcu stiže kao jedna poruka)" : ""}`;
+      veza.setAttribute("href", `sms:${telefon}${/iphone|ipad|macintosh/i.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(poljeTeksta.value)}`);
+    };
     const upisi = () => {
       const p = nadji();
       poljeTeksta.value = kvacice.checked ? bezKvacica(p.tekst) : p.tekst;
@@ -485,7 +510,7 @@ function ekranPoruke(r) {
     } }, "Kopiraj tekst");
     upisi();
     const nazad = () => ekranReklamacije(r.id);
-    postavi(obrazac([polje("Poruka", vrsta), upozorenje, polje("Tekst (može da se menja)", poljeTeksta),
+    postavi(obrazac([polje("Poruka", vrsta), upozorenje, telo ? polje("Telo za vansudsko rešavanje", telo) : "", polje("Tekst (može da se menja)", poljeTeksta), duzina,
       h("label", { klasa: "kvacica" }, kvacice, "Bez kvačica (manje SMS poruka)"),
       h("p", { klasa: "bledo" }, telefon ? `Telefon kupca: ${d.telefon}` : "Kupac nema upisan telefon."),
       telefon && matchMedia("(pointer: coarse)").matches ? veza : "", kopiraj,
@@ -944,9 +969,10 @@ function obrazacUnosa(d, b2b) {
         obavezno("Ime i prezime", unos("ime", { required: true, maxlength: 200 })),
         obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 60 })),
         polje("E-mail", unos("email", { inputmode: "email", autocapitalize: "none", maxlength: 200 })),
-        polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto", unos("mesto", { maxlength: 100 })),
+        polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto (izaberite ili upišite)", unos("mesto", { maxlength: 100, list: "mesta" })),
+        h("datalist", { id: "mesta" }, (d.mesta || []).map((m) => h("option", { value: m }))),
         polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 20 }))),
-      h("p", { klasa: "bledo" }, "Unosite samo podatke potrebne za komunikaciju sa potrošačem.")),
+      h("p", { klasa: "bledo" }, "Unosite samo podatke potrebne za komunikaciju sa potrošačem. Prema mestu se kupcu navodi telo za vansudsko rešavanje spora; ako je mesto prazno, uzima se mesto prodavnice.")),
     h("section", { klasa: "kartica" }, h("h2", {}, "Artikli"), artikli,
       h("button", { type: "button", klasa: "sporedno", onclick: dodajArtikal }, "+ Još jedan artikal")),
     h("section", { klasa: "kartica" }, h("h2", {}, "Reklamacija"), b2b ? h("div", { klasa: "dva" },

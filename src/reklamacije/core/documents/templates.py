@@ -11,6 +11,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+from reklamacije.core.complaints.adr import LIST_URL as ADR_LIST_URL
+from reklamacije.core.complaints.adr import bodies_for
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, ReceiptMethod,
 )
@@ -39,7 +41,6 @@ KINDS: dict[str, str] = {
 
 
 # Zvanična lista tela (čl. 172 ZZP 35/2026), vodi je ministarstvo; provereno 20.12.2026.
-ADR_LIST_URL = "https://vansudsko.mtt.gov.rs/adrbodies"
 
 
 NOTICE_FONT = 12.5  # obaveštenje se čita sa zida
@@ -274,6 +275,10 @@ def response(inp: DocInput) -> Document:
             "rešavanje potrošačkih sporova. Trgovac je po zakonu obavezan da učestvuje u tom postupku. Predlog se "
             "podnosi nekom od nadležnih tela sa liste koju objavljuje ministarstvo nadležno za zaštitu potrošača."),
             Fields((("Lista nadležnih tela", Raw(ADR_LIST_URL)),))]
+        near = bodies_for(c)
+        if near:
+            blocks += [Paragraph(f"Tela sa te liste u mestu {near[0].city} (možete izabrati i bilo koje drugo):"),
+                       Fields(tuple((b.name, f"{b.address}, tel. {b.phone}") for b in near))]
     if b2c and inp.reply_rule:
         what = "ovim odgovorom" if c.decision == Decision.ODBIJENA.value else "predlogom"
         blocks.append(Heading("Vaša obaveza da se izjasnite"))

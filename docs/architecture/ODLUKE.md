@@ -1124,3 +1124,22 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   pregledač i Android. HEIC se prepoznaje po sadržaju. Veličina prati podešavanje firme `fotografije_px`, a podaci o snimanju ostaju (ADR-062).
 - Čuva se samo JPEG. Ako pretvaranje ne uspe ili slika ima više od 100 megapiksela, čuva se original. Pretvara se jedna po jedna, zbog memorije.
 - Ranije sačuvane HEIC slike se ne menjaju. Lokalni režim bez servera čuva HEIC kakav jeste.
+
+## ADR-064: Poruka kupcu ima delove odgovora iz čl. 63 (28.12.2026, izmena 25)
+
+- Dopuna ADR-059, na zahtev vlasnika. Za B2C poruka o odluci sadrži odluku i zahtev potrošača, obrazloženje, predlog, obavezu izjašnjenja,
+  posledicu propuštanja i zastoj roka, a kod odbijanja i delimičnog prihvatanja adresu liste tela za vansudsko rešavanje (st. 9, 10 i 13).
+- Broj dana je iz `legal_rules` (`messages.reply_days`), kao na dokumentu. Bez pravila za taj datum rečenica se izostavlja. B2B je bez toga.
+- Upozorava kada nedostaje obavezan predlog ili obrazloženje. Poruka može da ima više SMS-ova; preko tri predlaže skraćivanje, ne seče tekst.
+- Datum dostavljanja odgovora se i dalje ne upisuje iz poruke: da li SMS važi kao odgovor čeka advokata (pitanje B11).
+
+## ADR-065: Tela za vansudsko rešavanje prema mestu (28.12.2026, izmena 25)
+
+- Zahtev vlasnika. Menja deo ADR-044 („imena tela se ne upisuju“): lista od 36 tela je u `core/complaints/adr.py`, prepisana sa
+  `vansudsko.must.gov.rs/adrbodies` (stanje 28.12.2026), bez e-mail adresa. Stara adresa liste (`mtt.gov.rs`) vraća 404 i zamenjena je.
+- Zakon ne vezuje telo za mesto (čl. 172 i 181): potrošač bira bilo koje. Zato uz telo uvek stoji adresa cele liste.
+- Mesto je iz podataka kupca, izabrano ili upisano (`adr.city_of`: pismo, kvačice, poštanski broj, opštine Beograda), pa iz podataka
+  prodavnice. Polje nije obavezno, da se ne traže nepotrebni podaci o ličnosti.
+- Kada ih je u gradu više, dokument navodi sva, a poruka jedno, ravnomerno po reklamacijama; zaposleni može da izabere drugo.
+- Lista se menja, pa se osvežava uz novu verziju programa (`LIST_DATE`). Program je ne preuzima sam sa interneta: to bi bila nova mrežna
+  komunikacija i posebna odluka.

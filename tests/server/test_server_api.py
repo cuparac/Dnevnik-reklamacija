@@ -213,3 +213,20 @@ def test_platform_owner_from_approved_addresses(server_db, clock):
                      ("::1", True), ("fe80::1", False), ("testclient", False)):
         c = TestClient(create_app(server_db.system, server_db.data, clock, owner_from=nets), client=(host, 50000))
         assert (c.post(f"{API}/prijava", json=body).status_code == 200) is ok, host
+
+
+def test_program_version_is_refreshed_after_upgrade(api):
+    """Spisak računara pokazuje sadašnju verziju programa, a ne onu od dana kada je računar odobren."""
+    _owner, _firm, reg = firm_with_admin(api)
+    admin = login(api, "admin", reg["token_uredjaja"])["token"]
+
+    def seen(**headers: str) -> str:
+        r = api.get(f"{API}/uredjaji", headers=bearer(admin) | {k.replace("_", "-"): v for k, v in headers.items()})
+        return next(d["verzija"] for d in r.json())
+
+    first = seen()
+    assert seen(X_Dnevnik_Verzija="0.9.0") == "0.9.0" != first
+    assert seen(X_Dnevnik_Verzija="0.9.0", X_Dnevnik_Izmena="25") == "0.9.0 (izmena 25)"
+    # bez zaglavlja ili sa neispravnim sadržajem ostaje poslednja poznata
+    assert seen() == seen(X_Dnevnik_Verzija="<b>1.0</b>") == "0.9.0 (izmena 25)"
+    assert seen(X_Dnevnik_Verzija="0.9.0", X_Dnevnik_Izmena="x") == "0.9.0"

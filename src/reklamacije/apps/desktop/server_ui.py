@@ -829,7 +829,7 @@ class DevicesPanel(wx.Panel):
 
         page = wx.Panel(self.nb)
         s = wx.BoxSizer(wx.VERTICAL)
-        table = SimpleList(page, [(_("Naziv"), 280), (_("Sistem"), 170), (_("Verzija"), 70), (_("Stanje"), 80),
+        table = SimpleList(page, [(_("Naziv"), 280), (_("Sistem"), 170), (_("Verzija"), 130), (_("Stanje"), 80),
                                   (_("Poslednji put"), 130)])
         self.lists[kind] = table
         s.Add(table, 1, wx.EXPAND | wx.ALL, 8)

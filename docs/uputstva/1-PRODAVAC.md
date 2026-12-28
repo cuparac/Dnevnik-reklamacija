@@ -101,7 +101,9 @@ Istekao rok…) filtriraju tabelu.
    datum povratka.
 3. **Izmeni…** i kartica **Artikli** – ispravka greške u unosu; svaka izmena ostaje zapisana.
 4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije). Slike, PDF, Word i Excel se vide odmah, na kartici **Prilozi**, a video snimak se preuzima sa servera i otvara u drugom programu.
-   **Poruka kupcu…** – program sastavi kratku poruku o odluci ili o servisu. Kopirajte je i pošaljite sa telefona, pa kliknite **Upiši da je
+   **Poruka kupcu…** – program sastavi poruku o odluci ili o servisu, sa svim što zakon traži u odgovoru kupcu. Obično ima
+   dva ili tri SMS-a, a kupcu stiže kao jedna poruka. Kod odbijanja je navedeno telo za vansudsko
+   rešavanje spora u mestu kupca; možete izabrati drugo. Ako program upozori da nedostaje predlog ili obrazloženje, prvo ga upišite. Kopirajte je i pošaljite sa telefona, pa kliknite **Upiši da je
    poslata**. Ako reklamaciju otvorite u pregledaču na telefonu, **Otvori u porukama** upiše i broj i tekst. Odgovor kupcu i dalje izdajte kao dokument.
 5. **Dokumenti / štampa…** – potvrda i ostali dokumenti.
 

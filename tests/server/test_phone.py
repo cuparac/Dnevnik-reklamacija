@@ -590,7 +590,10 @@ def test_customer_message(env):
     p = env.signed_in()
     cid = new_complaint(env.svc, env.store).complaint_id
     d = p.get(f"{T}/reklamacije/{cid}/poruke").json()
-    assert len(d["poruke"]) == 5 and d["poruke"][0]["upozorenje"]
+    assert len(d["poruke"]) == 5 and d["poruke"][0]["upozorenje"] and len(d["tela"]) == 36
+    chosen = p.get(f"{T}/reklamacije/{cid}/poruke", params={"telo": "Tamara Dojčinović"}).json()
+    assert chosen["telo"] == "Tamara Dojčinović" and any("Partizanski put 7, Vranje" in x["tekst"] for x in chosen["poruke"])
+    assert "Leskovac" in p.get(f"{T}/unos").json()["mesta"]
     before = p.get(f"{T}/reklamacije/{cid}").json()
     send = {"verzija": before["verzija"], "tekst": "Roba je u servisu."}
     assert p.post(f"{T}/reklamacije/{cid}/poruka", json={**send, "tekst": " "}).status_code >= 400

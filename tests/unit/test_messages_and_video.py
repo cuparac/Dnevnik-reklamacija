@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
 
+from reklamacije.core.complaints import adr
 from reklamacije.core.complaints import messages as m
 from reklamacije.core.complaints.video import is_video, video_type
 from reklamacije.core.errors import ValidationError
@@ -20,7 +21,8 @@ from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
 def complaint(**kw):
     base = {"store_snapshot": {"name": "Prodavnica Centar", "phone": "011 123"}, "entity_snapshot": {"name": "Firma"},
-            "customer_snapshot": {}, "number_display": "P1-7/2027", "decision": None, "decision_reason": "",
+            "customer_snapshot": {}, "module": "B2B", "consumer_request": None, "consumer_request_note": "",
+            "received_at": datetime(2027, 1, 4, 10), "number_display": "P1-7/2027", "decision": None, "decision_reason": "",
             "proposed_resolution": "", "inspection_place": None, "inspection_sent_on": None, "inspection_returned_on": None}
     return SimpleNamespace(**{**base, **kw})
 
@@ -28,7 +30,7 @@ def complaint(**kw):
 def test_message_follows_the_complaint():
     first = m.suggestions(complaint(decision="prihvacena", proposed_resolution="Zamena  robe do 15.01"))[0]
     assert (first.kind, first.warning) == (m.ACCEPTED, "")
-    assert first.text == "Poštovani, reklamacija P1-7/2027 je prihvaćena. Zamena robe do 15.01. Prodavnica Centar 011 123"
+    assert first.text == "Poštovani, reklamacija P1-7/2027 je prihvaćena. Predlog: Zamena robe do 15.01. Prodavnica Centar 011 123"
     assert m.suggestions(complaint(decision="delimicno_prihvacena"))[0].warning == ""  # odluka upisana kroz status
     away = {"inspection_place": "Servis Elektro", "inspection_sent_on": date(2027, 1, 5)}
     rejected = m.suggestions(complaint(decision="odbijena", decision_reason="Mehaničko oštećenje", **away))[0]
@@ -38,6 +40,53 @@ def test_message_follows_the_complaint():
     assert service.kind == m.SERVICE and "P1-7/2027: roba je poslata na pregled: Servis Elektro." in service.text
     fresh = m.suggestions(complaint())
     assert len(fresh) == 5 and all(x.warning for x in fresh)  # ništa još nije upisano
+
+
+def test_consumer_message_has_what_the_law_requires():
+    """Čl. 63 st. 9, 10 i 13: odluka o zahtevu, obrazloženje, predlog, izjašnjenje, posledice, zastoj, vansudsko rešavanje."""
+    rules = [SimpleNamespace(kind="izjasnjenje", module="B2C", valid_from=date(2026, 8, 2), days=3),
+             SimpleNamespace(kind="odgovor", module="B2C", valid_from=date(2026, 8, 2), days=8)]
+    c = complaint(module="B2C", consumer_request="zamena", decision="prihvacena", proposed_resolution="Zamena robe do 15.01.2027")
+    days = m.reply_days(rules, c)
+    assert days == 3 and m.reply_days(rules, complaint(received_at=datetime(2026, 7, 1))) is None
+    ok = m.suggestions(c, days)[0]
+    for part in ("(zahtev: zamena) je prihvaćena.", "Predlog: Zamena robe do 15.01.2027.", "u roku od 3 dana", "niste saglasni",
+                 "Rok za rešavanje zastaje"):
+        assert part in ok.text
+    assert ok.warning == "" and "vansudski" not in ok.text and m.sms_parts(m.without_diacritics(ok.text)) == 2
+    c = complaint(module="B2C", consumer_request="raskid_ugovora", decision="odbijena",
+                  decision_reason="Oštećenje je nastalo udarcem, a ne greškom u izradi")
+    no = m.suggestions(c, days)[0]
+    assert "Obrazloženje: Oštećenje" in no.text and "vansudski" in no.text and "vansudsko.must.gov.rs/adrbodies" in no.text
+    assert m.sms_parts(m.without_diacritics(no.text)) == 3 and "u roku od 3 dana" in no.text
+    assert "predlog" in m.suggestions(complaint(module="B2C", decision="prihvacena"), days)[0].warning
+    assert "obrazloženje" in m.suggestions(complaint(module="B2C", decision="odbijena"), days)[0].warning
+    firm = m.suggestions(complaint(decision="odbijena", decision_reason="Udarac"), days)[0].text  # za firme ne važi ZZP
+    assert "vansudski" not in firm and "izjasnite" not in firm
+    assert "skratite" in m.length_note("a" * 460) and "skratite" not in m.length_note("a" * 459)
+
+
+def test_dispute_body_follows_the_city():
+    """ADR-065: telo prema mestu kupca, izabranom ili ručno upisanom; bez njega prema mestu prodavnice."""
+    for typed, city in {"Leskovac": "Leskovac", "16000 leskovac": "Leskovac", "Nis": "Niš", "НИШ": "Niš", "Niška Banja": "Niš",
+                        "Novi Beograd": "Beograd", "Beograd-Zemun": "Beograd", "zemun": "Beograd", "Cacak": "Čačak", "Чачак": "Čačak",
+                        "Врање": "Vranje", "Novi Sad": "Novi Sad", "Smed. Palanka": None, "Bačka Palanka": None, "Subotica": None,
+                        "Nišavac": None, "": None}.items():
+        assert adr.city_of(typed) == city, typed
+    assert len(adr.BODIES) == 36 and len({b.name for b in adr.BODIES}) == 36 and all(adr.city_of(c) == c for c in adr.CITIES)
+
+    def at(customer: str, store: str = "Niš", **kw):
+        return complaint(id=kw.pop("id", uuid.uuid4()), module="B2C", customer_snapshot={"city": customer},
+                         store_snapshot={"name": "Prodavnica Centar", "phone": "011 123", "city": store}, **kw)
+    assert {b.city for b in adr.bodies_for(at("Leskovac"))} == {"Leskovac"}
+    assert {b.city for b in adr.bodies_for(at("Subotica"))} == {b.city for b in adr.bodies_for(at(""))} == {"Niš"}
+    assert adr.default_body(at("Subotica", "Subotica")) is None and len(adr.choices(at("Leskovac"))) == 36
+    assert {adr.default_body(at("Leskovac", id=uuid.UUID(int=n))) for n in range(2)} == set(adr.bodies_for(at("Leskovac")))
+    c = at("Vranje", decision="odbijena", decision_reason="Oštećenje je nastalo udarcem")
+    text = m.suggestions(c, 3, adr.default_body(c))[0].text
+    assert "vansudski: Tamara Dojčinović, Partizanski put 7, Vranje, ili drugo telo" in text
+    longest = max(adr.BODIES, key=lambda b: len(b.text))
+    assert m.sms_parts(m.without_diacritics(m.suggestions(c, 3, longest)[0].text)) == 3
 
 
 def test_sms_length():

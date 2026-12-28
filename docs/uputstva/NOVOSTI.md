@@ -1,5 +1,23 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 25 – 28.12.2026. (verzija 0.9.0)
+
+- **Verzija programa u spisku računara** (Podešavanja → Server → Računari) sada se osvežava čim se nadograđeni računar poveže. Ranije je
+  ostajala ona od dana kada je računar odobren. Uz verziju piše i izmena, za računare od izmene 25.
+- **Poruka kupcu (SMS) ima sve što zakon traži u odgovoru** (čl. 63 Zakona o zaštiti potrošača): odluku o zahtevu kupca, obrazloženje ili
+  predlog, obavezu da se izjasni u roku od 3 dana i šta sledi ako to ne uradi, zastoj roka, a kod odbijanja i vansudsko rešavanje spora.
+  Program upozorava kada predlog ili obrazloženje nisu upisani. Poruke za firme (B2B) to ne sadrže.
+- **Telo za vansudsko rešavanje prema gradu:** kod odbijanja i delimičnog prihvatanja poruka navodi telo u mestu kupca, a odgovor kao dokument
+  sva tela u tom mestu. U novoj reklamaciji **Mesto** se bira sa spiska ili upisuje ručno; program prepoznaje i „Nis“, „НИШ“ i „Novi Beograd“.
+  Ako je mesto prazno ili u njemu nema tela, uzima se mesto prodavnice. U prozoru poruke telo možete da promenite. Kupac po zakonu može da
+  izabere bilo koje telo, pa uvek stoji i adresa cele liste. U programu je 36 tela sa liste ministarstva, stanje 28.12.2026.
+- **Ispravljena adresa zvanične liste tela:** ministarstvo ju je premestilo, a stara više ne radi. Ponovo odštampajte **Obaveštenje za
+  prodavnicu…** (Izveštaji), jer na ranije odštampanom stoji stara adresa.
+- Poruka zato obično ima dva ili tri SMS-a, a kupcu stiže kao jedna. Broj SMS-ova se vidi i u pregledaču, a za više od tri piše da je
+  skratite. I dalje izdajte odgovor kao dokument.
+- Poruke u programu se menjaju kada se nadogradi računar, a u pregledaču kada se nadogradi server.
+- Za tačnu verziju dovoljno je nadograditi server. Broj izmene se vidi kada se nadograde i računari.
+
 ## Izmena 24 – 28.12.2026. (verzija 0.9.0)
 
 - **Podaci o snimanju ostaju u fotografijama i video snimcima:** mesto, datum, vreme i uređaj se više ne brišu pri smanjivanju. Važi za
