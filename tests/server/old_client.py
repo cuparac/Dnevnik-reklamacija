@@ -3,6 +3,7 @@ izmene – zato koristi samo ono što postoji od izmene 3. Ispisuje jedan red po
 
 import os
 import sys
+import time
 import traceback
 import uuid
 from collections.abc import Callable
@@ -94,6 +95,22 @@ step("sinhronizacija prodavca", mode.sync)
 mode, p, ctx = step("prijava administratora", lambda: sign_in("admin"))
 step("odgovor kupcu", lambda: p["complaints"].record_response(
     ctx, cid, sent_on=date.today(), delivered_on=None, decision=Decision.PRIHVACENA, proposed_resolution="Zamena."))
+if hasattr(p["complaints"], "record_message") and "record_message" in dir(SERVICES["complaints"]):  # izmena 23
+    step("poruka kupcu", lambda: p["complaints"].record_message(ctx, cid, "Reklamacija je prihvacena."))
+if hasattr(mode.connection, "send_video"):  # izmena 23
+    def send_video():
+        source, target = Path(TMP) / "snimak.mp4", Path(TMP) / "preuzet.mp4"
+        source.write_bytes(b"\0\0\0\x18ftypisom" + b"0" * 9_000_000)
+        mode.connection.send_video(cid, source, lambda *_: None)
+        for _ in range(100):
+            if not mode.connection.pending_videos(cid):
+                break
+            time.sleep(0.1)
+        doc = next(d for d in p["complaints"].get(ctx, cid)["documents"] if d.kind == "video")
+        mode.connection.fetch_video(doc.id, doc.size, target, lambda *_: None)
+        assert target.stat().st_size == doc.size
+
+    step("slanje i preuzimanje snimka", send_video)
 step("štampa odgovora", lambda: print_document(p, ctx, cid, "odgovor"))
 step("korisnici i organizacija", lambda: (p["users"].list_users(ctx), p["org"].list_stores(ctx, entity)))
 today = date.today()

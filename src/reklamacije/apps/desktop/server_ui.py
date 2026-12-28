@@ -16,13 +16,14 @@ import wx
 from sqlalchemy.exc import SQLAlchemyError
 
 from reklamacije.apps.desktop.i18n import _
-from reklamacije.apps.desktop.presenters import fmt_datetime
+from reklamacije.apps.desktop.presenters import fmt_datetime, fmt_size
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, SimpleList, place_dialog, run_action, show_error
 from reklamacije.core.devices import DeviceKind, display_name, kind_of
 from reklamacije.core.errors import AuthenticationError, DeviceRevoked, DomainError, UpdateRequired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext, Role
 from reklamacije.core.services.maintenance import RESET_CONFIRMATION
+from reklamacije.infrastructure.diagnostics import server_disk_warning
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig
@@ -615,7 +616,10 @@ class ServerPanel(wx.Panel):
         server = self.cfg.url if current == self.cfg.url else _(f"{current} (glavna adresa: {self.cfg.url})")
         others = len(self.cfg.alternates)
         extra = _(f"\nRezervnih adresa: {others}") if others else ""
-        self.info.SetLabel(_(f"Server: {server}{extra}\nOvaj računar: {self.cfg.device_name}\n")
+        old = _("\nServer je starije izdanje od ovog programa – nadogradite server.") if mode.info.older_server else ""
+        free = mode.info.free_space
+        disk = "" if free is None else _(f"\nSlobodno na disku servera: {fmt_size(free)}") + (_(" – MALO PROSTORA!") if server_disk_warning(free) else "")
+        self.info.SetLabel(_(f"Server: {server}{extra}{old}{disk}\nOvaj računar: {self.cfg.device_name}\n")
                            + status_text(self.state))
         self.Layout()
 
@@ -742,45 +746,59 @@ class DeviceCodeDialog(wx.Dialog):
 
 
 class ServerAddressesDialog(FormDialog):
-    """Rezervne adrese servera na ovom računaru (ADR-035), npr. javna adresa za rad van firme."""
+    """Glavna adresa (ADR-060) i rezervne adrese servera na ovom računaru (ADR-035), npr. javna adresa za rad van firme."""
 
     def __init__(self, parent: wx.Window, state: AppState, cfg: ServerConfig) -> None:
         super().__init__(parent, _("Adrese servera"), cols=1)
         self.state, self.cfg = state, cfg
         f = self.form
-        port = split_url(cfg.url)[1] or DEFAULT_PORT
-        f.text("primary", _("Glavna adresa"), cfg.url, readonly=True, width=360)
+        host, port = split_url(cfg.url)
+        port = port or "443"
+        f.text("primary", _("Glavna adresa"), host, required=True, width=360, hint="192.168.1.50")
+        f.text("primary_port", _("Port glavne adrese"), port, required=True, width=80)
         f.text("alternates", _("Rezervne adrese (jedna po redu)"), remote_config.alternates_text(cfg, port),
                multiline=True, width=360, hint="moj-server.duckdns.org")
         f.text("port", _("Port rezervnih adresa"), port, width=80, hint=DEFAULT_PORT)
         self.finish(_("Sačuvaj"), note=_(
+            "Kada server dobije novu IP adresu, upišite je kao glavnu. Dosadašnja ostaje kao rezervna. Izmena važi samo\n"
+            "za ovaj računar, pa je ponovite na svakom.\n"
             "Program koristi adresu koja je poslednja radila; ako server na njoj ne odgovara, proba ostale.\n"
             "Upišite samo IP adresu ili ime (npr. moj-server.duckdns.org) – port je u posebnom polju; adresa\n"
             "sa svojim portom (ime:9000) koristi taj port. Svaka adresa mora biti u sertifikatu servera\n"
             "(dnevnik-server sertifikat --ime …)."))
 
     def submit(self) -> bool:
-        alternates = remote_config.parse_alternates(self.cfg.url, self.form.get("alternates"), self.form.get("port"))
+        primary = server_url(self.form.get("primary"), self.form.get("primary_port"))
+        alternates = remote_config.parse_alternates(primary, self.form.get("alternates"), self.form.get("port"))
+        mode = self.state.server
+        if mode is None:
+            return False
+        known = (self.cfg.url, *self.cfg.alternates)
         problems = []
-        for url in [u for u in alternates if u not in self.cfg.alternates]:
+        for url in [u for u in (primary, *alternates) if u not in known]:
             try:
-                ServerConnection(HttpTransport(url, ca_pem=self.cfg.ca_pem, timeout=8)).health(timeout=8)
+                conn = ServerConnection(HttpTransport(url, ca_pem=self.cfg.ca_pem, timeout=8))
+                conn.health(timeout=8)
+                if url == primary and mode.connection.token is not None:  # da li je to zaista server ove firme
+                    conn.token = mode.connection.token
+                    conn.server_info()
+            except DeviceRevoked as exc:
+                raise ValidationError(_(f"Server na adresi {url} ne poznaje ovaj računar. Adresa nije promenjena.")) from exc
+            except (DomainError, RuntimeError):
+                problems.append(_(f"{url} – server odgovara, ali ne prihvata vašu prijavu; proverite da li je to server vaše firme"))
             except UntrustedCertificate:
                 problems.append(_(f"{url} – adresa nije u sertifikatu servera; dodajte je na serveru "
                                   "(dnevnik-server sertifikat --ime …), inače neće raditi"))
             except ConnectionLost:
-                problems.append(_(f"{url} – sada ne odgovara (to je očekivano za javnu adresu iz firme)"))
+                problems.append(_(f"{url} – sada ne odgovara" + (" (to je očekivano za javnu adresu iz firme)" if url != primary else "")))
         if problems and wx.MessageBox(
                 _("Provera novih adresa:\n\n") + "\n".join(problems) + _("\n\nSačuvati ipak?"),
                 _("Adrese servera"), wx.YES_NO | wx.ICON_QUESTION, self) != wx.YES:
             return False
-        self.cfg.alternates = alternates
-        if self.cfg.last_url not in (self.cfg.url, *alternates):
-            self.cfg.last_url = None
-        mode = self.state.server
-        if mode is not None:
-            mode.connection.transport.set_alternates(alternates)
-            remote_config.save(AppPaths(mode.replica.paths.root.parent.parent), self.cfg)  # <podaci>/ServerKopija/<k>
+        moved = primary != self.cfg.url
+        remote_config.change_addresses(AppPaths(mode.replica.paths.root.parent.parent), mode.replica.keystore,  # <podaci>/ServerKopija/<k>
+                                       self.cfg, primary, alternates)
+        mode.connection.transport.set_addresses(primary, self.cfg.alternates, primary if moved else None)
         return True
 
 

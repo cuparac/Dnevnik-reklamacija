@@ -70,6 +70,14 @@ jobs:
           for i in $(seq 1 30); do [ "$(tel /api/v1/telefon/stanje || true)" = 200 ] && break; sleep 2; done
           grep -q '"odobren":false' /tmp/tel || { sudo docker compose logs telefon; exit 1; }
           test "$(tel /telefon/)" = 200
+          # ADR-061: deo snimka od 8 MB prolazi kroz Caddy (nije 413), veći ne; kod slika ostaje 25 MB, a drugde 1 MB
+          salji() { head -c "$1" /dev/zero > /tmp/snimak; curl -ksS -o /dev/null -w '%{http_code}' -X POST -H 'X-Dnevnik-Telefon: 1' --data-binary @/tmp/snimak "https://localhost/api/v1/telefon/$2"; }
+          test "$(salji 8388608 'snimci/0123456789abcdef/deo?od=0')" = 401
+          test "$(salji 20000000 'snimci/0123456789abcdef/deo?od=0')" = 413
+          test "$(salji 30000000 reklamacije/00000000-0000-0000-0000-000000000000/slike)" = 413
+          test "$(salji 2000000 prijava)" = 413
+          # pravi ffmpeg iz slike servera, sa istom komandom kao u radu: 4K uspravan snimak → 1080 i 720, bez lokacije
+          sudo docker compose exec -T server python - < "$GITHUB_WORKSPACE/tests/server/proba_ffmpeg.py"
           test "$(tel /)" = 302
           for put in /api/v1/zdravlje /api/v1/prijava /telefon/../api/v1/zdravlje /telefon/%2e%2e/api/v1/zdravlje; do
             [ "$(curl -ksS --path-as-is -o /dev/null -w '%{http_code}' "https://localhost$put")" = 404 ] || { echo "otvoreno: $put"; exit 1; }

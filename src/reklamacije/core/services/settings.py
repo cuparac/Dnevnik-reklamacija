@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
 from reklamacije.core.complaints.status import FINAL
+from reklamacije.core.complaints.video import HEIGHTS
 from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, deadlines
 from reklamacije.core.services.base import ServiceBase, meta_key
+from reklamacije.core.wire import ADDED
 from reklamacije.infrastructure.database.models import (
     AppMeta, Complaint, Holiday, LegalRule, Notification, NotificationRead,
 )
@@ -29,6 +31,7 @@ class SettingDef:
     default: int
     minimum: int
     maximum: int
+    choices: tuple[int, ...] = field(default=(), metadata=ADDED)  # samo ove vrednosti (izbor iz liste)
 
 
 SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
@@ -38,7 +41,9 @@ SETTINGS: dict[str, SettingDef] = {d.key: d for d in (
     SettingDef("auto_kopija_broj", "Broj automatskih rezervnih kopija koje se čuvaju", 10, 1, 100),
     SettingDef("lozinka_min_znakova", "Najmanja dužina lozinke (1 = bilo koja lozinka)", 1, 1, 30),
     SettingDef("fotografije_px", "Smanjivanje fotografija – duža strana (piksela, 0 = bez smanjivanja)", 1600, 0, 8000),
+    SettingDef("snimci_visina", "Video snimci – rezolucija posle kompresije na serveru", 1080, 720, 1080, tuple(HEIGHTS)),
 )}
+VIDEO_HEIGHT_KEY = "snimci_visina"  # ADR-061
 PHOTO_MAX_KEY = "fotografije_px"  # ADR-033
 PASSWORD_MIN_KEY = "lozinka_min_znakova"
 SESSION_TIMEOUT_KEY = "zakljucavanje_minuta"
@@ -87,6 +92,8 @@ class SettingsService(ServiceBase):
             value = int(raw) if raw is not None else d.default
         except ValueError:
             value = d.default
+        if d.choices and value not in d.choices:
+            return d.default
         return min(max(value, d.minimum), d.maximum)
 
     def set_int(self, ctx: AuthContext, key: str, value: int) -> None:
@@ -94,6 +101,8 @@ class SettingsService(ServiceBase):
         d = SETTINGS[key]
         if not d.minimum <= value <= d.maximum:
             raise ValidationError(f"{d.label}: dozvoljeno je od {d.minimum} do {d.maximum}.")
+        if d.choices and value not in d.choices:
+            raise ValidationError(f"{d.label}: izaberite jednu od ponuđenih vrednosti.")
         with self.store.session() as s, s.begin():
             mk = meta_key(s, key, tid)
             row = s.get(AppMeta, mk)

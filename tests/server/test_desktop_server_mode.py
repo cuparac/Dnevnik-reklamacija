@@ -5,6 +5,7 @@ ovom računaru, urllib u programu), lokalna kopija, prekid veze → samo pregled
 
 from __future__ import annotations
 
+import os
 import socket
 import threading
 import time
@@ -661,3 +662,56 @@ def test_new_deadline_rules_reach_computers(live, server_db, tmp_path):
     assert SettingsService(server_db.system).apply_changed_rules() == 1
     a.mode.sync()
     assert due() == {"2026-12-14", "2026-12-21"}
+
+
+def test_program_survives_short_interruption(live, tmp_path, monkeypatch):
+    """ADR-061: snimak se šalje i preuzima u delovima, a izgubljen odgovor ne kvari sadržaj."""
+    from reklamacije.apps.server import video
+
+    CHUNK = 1024 * 1024
+    MP4 = b"\0\0\0\x18ftypisom" + os.urandom(3 * CHUNK)
+    monkeypatch.setattr(video, "ffmpeg", lambda: None)
+    monkeypatch.setattr(video, "PART", CHUNK)
+    monkeypatch.setattr("reklamacije.apps.server.app.PART", CHUNK)
+    monkeypatch.setattr("reklamacije.infrastructure.remote.connection.time.sleep", lambda _s: None)
+    pc = first_admin(live, tmp_path)
+    entity = pc.org.create_business_entity(pc.ctx, EntityData(name="Firma A d.o.o.", pib="100000001"))
+    cid = b2c(pc, pc.org.create_store(pc.ctx, entity, StoreData(name="Centar", code="P1"))).complaint_id
+    source = tmp_path / "snimak.mp4"
+    source.write_bytes(MP4)
+    transport, calls = pc.conn.transport, [0]
+    real = {n: getattr(transport, n) for n in ("request", "download")}
+
+    def shaky(name):  # noqa: ANN001, ANN202 – svaki treći zahtev stigne do servera, a odgovor se izgubi
+        def call(*args, **kw):  # noqa: ANN002, ANN003, ANN202
+            calls[0] += 1
+            result = real[name](*args, **kw)
+            if calls[0] % 3 == 0 and ("/deo" in args[0] or "/deo" in str(args[1]) or "/kraj" in str(args[1])):
+                raise ConnectionLost("prekid")
+            return result
+        return call
+
+    for n in real:
+        monkeypatch.setattr(transport, n, shaky(n))
+    seen: list[int] = []
+    pc.conn.send_video(cid, source, lambda done, _total: seen.append(done))
+    live.app.state.videos.wait_idle()
+    doc = pc.complaints.get(pc.ctx, cid)["documents"][-1]
+    pc.conn.fetch_video(doc.id, doc.size, tmp_path / "preuzet.mp4", lambda *_: None)
+    assert (tmp_path / "preuzet.mp4").read_bytes() == MP4 and seen[-1] == len(MP4) and calls[0] > 9
+
+    class Stop(Exception):
+        pass
+
+    def cancel(done: int, _total: int) -> None:
+        if done:
+            raise Stop
+
+    with pytest.raises(Stop):
+        pc.conn.send_video(cid, source, cancel)
+    assert not list(live.app.state.videos.folder.iterdir())  # odustajanje briše i na serveru
+    with pytest.raises(Stop):
+        pc.conn.fetch_video(doc.id, doc.size, tmp_path / "pola.mp4", cancel)
+    assert not (tmp_path / "pola.mp4").exists()
+    pc.mode.sync()
+    assert (local := pc.replica.store.attachments) and doc.blob_id not in local.ids()  # snimak se ne preuzima unapred

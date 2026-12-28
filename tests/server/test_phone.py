@@ -583,3 +583,19 @@ def test_address_behind_caddy(env, monkeypatch):
     assert last_ip("10.0.0.1, 198.51.100.2") == "198.51.100.2"  # poslednju dopisuje Caddy, prvu šalje posetilac
     assert last_ip("::ffff:198.51.100.3") == "198.51.100.3"
     assert last_ip("nije adresa") == "203.0.113.7"
+
+
+def test_customer_message(env):
+    """ADR-059: server sastavi poruku, a u istoriju ide tek kada zaposleni potvrdi da ju je poslao."""
+    p = env.signed_in()
+    cid = new_complaint(env.svc, env.store).complaint_id
+    d = p.get(f"{T}/reklamacije/{cid}/poruke").json()
+    assert len(d["poruke"]) == 5 and d["poruke"][0]["upozorenje"]
+    before = p.get(f"{T}/reklamacije/{cid}").json()
+    send = {"verzija": before["verzija"], "tekst": "Roba je u servisu."}
+    assert p.post(f"{T}/reklamacije/{cid}/poruka", json={**send, "tekst": " "}).status_code >= 400
+    assert p.post(f"{T}/reklamacije/{cid}/poruka", json=send).status_code == 200
+    after = p.get(f"{T}/reklamacije/{cid}").json()
+    assert after["istorija"][0]["napomena"] == "Poruka poslata kupcu: Roba je u servisu."
+    assert after["status"] == before["status"] and after["odgovor"] == before["odgovor"]  # nije zakonski odgovor
+    assert p.post(f"{T}/reklamacije/{cid}/poruka", json=send).status_code == 409  # zastareo prikaz

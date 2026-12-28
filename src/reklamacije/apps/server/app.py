@@ -24,17 +24,20 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from reklamacije.apps.server import video
 from reklamacije.apps.server.client_ip import client_ip
+from reklamacije.core.complaints.video import PART
 from reklamacije.core.devices import DeviceKind, display_name
 from reklamacije.core.errors import (
     AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
 )
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
+from reklamacije.core.services.complaints import MAX_ATTACHMENT
 from reklamacije.core.services.platform import PlatformService
 from reklamacije.core.services.settings import SettingsService
 from reklamacije.core.services.users import UserService
@@ -302,11 +305,11 @@ def owner_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netw
 def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
                upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION,
                owner_from: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (),
-               make_backup: Callable[[], str] | None = None) -> FastAPI:
+               make_backup: Callable[[], str] | None = None, video_dir: Path | None = None) -> FastAPI:
     """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
     ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5); ``owner_from`` –
     adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti; ``make_backup`` – pravi kopiju baze i vraća njeno ime
-    (bez nje nema brisanja probnih podataka, ADR-058)."""
+    (bez nje nema brisanja probnih podataka, ADR-058); ``video_dir`` – snimci koji stižu i čekaju obradu (ADR-061)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)
@@ -513,6 +516,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     if data is not None:
         from reklamacije.infrastructure.remote import codec
         from reklamacije.infrastructure.remote.services import SERVICES, bind
+        from reklamacije.apps.server import phone
         from reklamacije.infrastructure.server_db import trial_reset
         from reklamacije.infrastructure.server_db.store import request_context
 
@@ -522,6 +526,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             raise RuntimeError("Server radi samo sa šifrovanim prilozima (ključ priloga, ADR-029).")
         system.attachments.verify_or_register_key()
         data.attachments = system.attachments  # prilozi uvek preko sistemske veze
+        store = system.attachments
         services = {name: cls(data, clock) for name, cls in SERVICES.items()}
         services["audit"].chain_store = system
 
@@ -542,6 +547,12 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
                 inspect.signature(fn).bind(*(([ctx] if takes_ctx else []) + list(args)), **kwargs)
             except TypeError as exc:
                 raise ValidationError("Neispravan zahtev.") from exc
+            if (servis, metoda) == ("complaints", "open_attachment") and len(args) == 1 and isinstance(args[0], uuid.UUID):
+                # program do izmene 22 preuzima svaki prilog odjednom – veliki snimak bi mu zauzeo memoriju
+                with request_context(ctx.tenant_id, ctx.user_id):
+                    name, _blob, size = fn.__self__.attachment_info(ctx, args[0])
+                if size > MAX_ATTACHMENT:
+                    return {"rezultat": codec.encode((name, video.FOR_OLD_PROGRAM))}
             # RLS: firma i korisnik za SVE upite ove radnje (postavlja se ovde, u niti obrade)
             with request_context(ctx.tenant_id, ctx.user_id):
                 result = fn(ctx, *args, **kwargs) if takes_ctx else fn(*args, **kwargs)
@@ -576,11 +587,12 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             return {"ok": True}
 
         @app.get(f"{API}/mogucnosti")
-        def mogucnosti(_ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+        def mogucnosti(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
             """Verzija, radnje i liste za izbor – program po njima prikazuje ekrane (ADR-040)."""
             from reklamacije.infrastructure.remote.info import payload
 
-            return payload() | {"reset_probe": make_backup is not None and trial_reset.available(clock())}
+            return payload() | {"reset_probe": make_backup is not None and trial_reset.available(clock()),
+                                "slobodno_na_disku": videos.free_space(ctx)}
 
         @app.post(f"{API}/firma/reset-probe")
         def reset_probe(z: ResetZahtev, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
@@ -624,8 +636,22 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             with request_context(ctx.tenant_id, ctx.user_id), data.session() as s:
                 return changes(s, services["complaints"], ctx, od, najvise)
 
-        from reklamacije.apps.server import phone
+        videos = video.VideoJobs(video_dir, clock, services["complaints"], services["settings"], store)
+        app.state.videos = videos
+        phone.register(app, API, access, services, clock, videos)
+        desktop = APIRouter(prefix=API)
+        video.add_routes(desktop, videos, user, phone=False)
 
-        phone.register(app, API, access, services, clock)
+        @desktop.get("/prilozi/{doc_id}/deo")
+        def deo_priloga(doc_id: uuid.UUID, od: int, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
+            """Snimak se na računar preuzima u delovima (ADR-061)."""
+            with request_context(ctx.tenant_id, ctx.user_id):
+                _name, blob_id, size = services["complaints"].attachment_info(ctx, doc_id)
+            if not 0 <= od < size:
+                raise ValidationError("Neispravan zahtev.")
+            return Response(b"".join(store.read(blob_id, od, PART)), media_type="application/octet-stream",
+                            headers={"X-Dnevnik-Velicina": str(size)})
+
+        app.include_router(desktop)
 
     return app

@@ -1,5 +1,23 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 23 – 28.12.2026. (verzija 0.9.0)
+
+- **Poruka kupcu (SMS):** u otvorenoj reklamaciji kliknite **Poruka kupcu…** Program sastavi tekst: prihvaćena, delimično prihvaćena, nije
+  prihvaćena, nije prihvaćena pa roba ide u servis, ili roba je u servisu. Tekst možete da izmenite. Poruku šaljete vi: na računaru kopirajte
+  tekst, a u pregledaču na telefonu dugme **Otvori u porukama** upiše i broj i tekst. **Upiši da je poslata** je beleži u istoriju.
+- Poruka je samo obaveštenje. Odgovor na reklamaciju se i dalje izdaje kao dokument.
+- **Video snimak kao prilog:** sa telefona (**Snimi video** ili **Izaberi slike i snimke**) i sa računara (**Dodaj prilog…**). Dužina nije
+  ograničena, sve dok na serveru ima mesta. Server snimak smanji, pa se među prilozima pojavi tek kada je gotov. U pregledaču se pušta
+  odmah, a u programu se preuzima i otvara u drugom programu.
+- **Rezolucija snimaka:** administrator bira Full HD (1080p) ili HD (720p) u Podešavanja → Opšte. Minut zauzima najviše oko 31 MB u Full HD,
+  odnosno 16 MB u HD. Izbor važi za nove snimke.
+- **Malo prostora na serveru:** kada na disku servera ostane manje od 10 GB, administrator dobija poruku u programu i u pregledaču. Ispod 3 GB
+  server ne prima nove snimke, a reklamacije se i dalje čuvaju. Slobodan prostor piše na kartici Podešavanja → Server.
+- **Glavna adresa servera može da se promeni:** Podešavanja → Server → **Adrese servera…** (administrator, na svakom računaru). Stara adresa
+  ostaje kao rezervna.
+- **Praznici:** ako je na serveru starije izdanje, program to sada napiše umesto prazne liste. Isto piše i na kartici Server.
+- Nadogradite server, pa računare. Nadogradnja servera ovog puta traje duže, jer preuzima i alat za smanjivanje snimaka. Android aplikacija još nema poruku kupcu i slanje video snimka.
+
 ## Izmena 22 – 27.12.2026. (verzija 0.9.0)
 
 - **Brojevi posle brisanja probnih reklamacija:** kreću iznova i kada je program u prodavnici bio otvoren tokom brisanja. Ranije je prva

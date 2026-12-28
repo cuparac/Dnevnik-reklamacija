@@ -28,6 +28,20 @@ class DiskStatus:
         return self.free_bytes / 1024**3
 
 
+SERVER_LOW = 10 * 1024 ** 3     # administrator dobija upozorenje (ADR-061)
+SERVER_RESERVE = 3 * 1024 ** 3  # ispod ovoga server ne prima snimke, da reklamacije uvek mogu da se čuvaju
+
+
+def server_disk_warning(free: int | None) -> str:
+    """Upozorenje administratoru za slobodan prostor na serveru; prazno – mesta ima ili nije poznato."""
+    if free is None or free >= SERVER_LOW:
+        return ""
+    left = f"Na disku servera je ostalo još {free / 1024 ** 3:.1f} GB. ".replace(".", ",", 1)
+    if free < SERVER_RESERVE:
+        return left + "Server više ne prima video snimke. Oslobodite prostor što pre: kada se disk napuni, reklamacije neće moći da se čuvaju."
+    return left + "Oslobodite prostor ili dodajte veći disk. Kada ostane manje od 3 GB, server prestaje da prima video snimke."
+
+
 def disk_status(path: Path) -> DiskStatus:
     usage = shutil.disk_usage(path)
     return DiskStatus(free_bytes=usage.free, total_bytes=usage.total)

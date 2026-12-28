@@ -25,10 +25,12 @@ import struct
 import subprocess
 import uuid
 import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from sqlalchemy.engine import make_url
 
@@ -229,23 +231,32 @@ def _holders(folder: Path) -> dict[str, Path]:
     return out
 
 
-def _pack(chunks: list[tuple[int, bytes]]) -> bytes:
-    parts = [_MAGIC]
-    for index, data in chunks:
-        parts.append(struct.pack(">II", index, len(data)))
-        parts.append(data)
-    return b"".join(parts)
+# Prilog se piše i čita blok po blok (1 MB): snimak od više stotina MB ne sme ceo u memoriju servera (ADR-061).
+def _pack(chunks: Iterable[tuple[int, bytes]], out: IO[bytes]) -> dict[str, Any]:
+    digest, size = hashlib.sha256(), 0
+    blocks = chain.from_iterable((struct.pack(">II", i, len(data)), data) for i, data in chunks)
+    for part in chain([_MAGIC], blocks):
+        out.write(part)
+        digest.update(part)
+        size += len(part)
+    return {"sha256": digest.hexdigest(), "size": size}
 
 
-def _unpack(raw: bytes) -> list[tuple[int, bytes]]:
-    if not raw.startswith(_MAGIC):
+def _unpack(src: IO[bytes], digest: Any) -> Iterator[tuple[int, bytes]]:
+    """Blokovi priloga; u ``digest`` ulazi sve pročitano, a proverava ga pozivalac posle poslednjeg bloka."""
+    def read(n: int) -> bytes:
+        data = src.read(n)
+        digest.update(data)
+        return data
+
+    if read(len(_MAGIC)) != _MAGIC:
         raise BackupError("Prilog u kopiji nije ispravan.")
-    out, i = [], len(_MAGIC)
-    while i < len(raw):
-        index, size = struct.unpack(">II", raw[i:i + 8])
-        out.append((index, raw[i + 8:i + 8 + size]))
-        i += 8 + size
-    return out
+    while head := read(8):
+        index, size = struct.unpack(">II", head)
+        data = read(size)
+        if len(data) != size:
+            raise BackupError("Prilog u kopiji nije ispravan.")
+        yield index, data
 
 
 # ---------------------------------------------------------------------- pravljenje
@@ -281,11 +292,11 @@ def create(url: str, folder: Path, *, automatic: bool = False, now: datetime | N
                         if bid in held and bid in known:
                             listed[bid] = known[bid]
                             continue
-                        rows = c.execute(text("SELECT chunk_index, data FROM blob_chunks WHERE blob_id = :i "
-                                              "ORDER BY chunk_index"), {"i": bid}).all()
-                        raw = _pack([(int(i), bytes(d)) for i, d in rows])
-                        z.writestr(BLOB_PREFIX + bid, raw)
-                        listed[bid] = {"sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw)}
+                        numbers = c.scalars(text("SELECT chunk_index FROM blob_chunks WHERE blob_id = :i "
+                                                 "ORDER BY chunk_index"), {"i": bid}).all()
+                        one = text("SELECT data FROM blob_chunks WHERE blob_id = :i AND chunk_index = :n")
+                        with z.open(BLOB_PREFIX + bid, "w", force_zip64=True) as out:
+                            listed[bid] = _pack(((int(n), bytes(c.scalar(one, {"i": bid, "n": n}) or b"")) for n in numbers), out)
                 z.writestr(INDEX_ENTRY, json.dumps({"format": FORMAT, "napravljena": now.isoformat(),
                                                     "baza": {"sha256": _sha(dump)}, "prilozi": listed},
                                                    sort_keys=True))
@@ -430,12 +441,13 @@ def _import_blobs(url: str, path: Path, listed: dict[str, dict[str, Any]]) -> in
                 holder = holders[bid]
                 if holder not in opened:
                     opened[holder] = zipfile.ZipFile(holder)
-                raw = opened[holder].read(BLOB_PREFIX + bid)
-                if hashlib.sha256(raw).hexdigest() != listed[bid]["sha256"]:
+                digest = hashlib.sha256()
+                with opened[holder].open(BLOB_PREFIX + bid) as src:
+                    for i, d in _unpack(src, digest):
+                        c.execute(text("INSERT INTO blob_chunks (blob_id, chunk_index, data) VALUES (:b, :i, :d)"),
+                                  {"b": bid, "i": i, "d": d})
+                if digest.hexdigest() != listed[bid]["sha256"]:  # cela transakcija se poništava
                     raise BackupError(f"prilog {bid} je oštećen (kontrolni zbir)")
-                rows = [{"b": bid, "i": i, "d": d} for i, d in _unpack(raw)]
-                if rows:
-                    c.execute(text("INSERT INTO blob_chunks (blob_id, chunk_index, data) VALUES (:b, :i, :d)"), rows)
                 n += 1
     finally:
         for z in opened.values():
@@ -530,7 +542,8 @@ def _merge_into(target: Path, source: Path, blob_ids: list[str]) -> None:
                 with old.open(info) as r, new.open(info.filename, "w", force_zip64=True) as w:
                     shutil.copyfileobj(r, w, 1024 * 1024)
             for bid in blob_ids:
-                new.writestr(BLOB_PREFIX + bid, src.read(BLOB_PREFIX + bid))
+                with src.open(BLOB_PREFIX + bid) as r, new.open(BLOB_PREFIX + bid, "w", force_zip64=True) as w:
+                    shutil.copyfileobj(r, w, 1024 * 1024)
         _fsync_replace(tmp, target)
         _write_sha(target)
     except BaseException:

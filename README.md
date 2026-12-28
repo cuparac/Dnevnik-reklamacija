@@ -76,7 +76,9 @@ jednokratnim kodom.
 | Stanje | probni rad | probni rad | prva probna verzija |
 | Unos reklamacija | B2C i B2B | B2C i B2B | samo B2C |
 | Slike, statusi i odgovori | da | da | da |
-| Pregled priloga | slike, PDF, Word, Excel | slike i PDF, ostalo se preuzima | slike i PDF |
+| Pregled priloga | slike, PDF, Word, Excel; video u drugom programu | slike, PDF i video, ostalo se preuzima | slike i PDF |
+| Slanje video snimka | da | da | ne |
+| Poruka kupcu (SMS) | sastavlja je, kopira se | sastavlja je i otvara u porukama telefona | ne |
 | Izveštaji | da | da | ne |
 | Administracija | da | ne | ne |
 | Bez veze sa serverom | pregled, a u prodavnici i unos B2C | ne | ne |

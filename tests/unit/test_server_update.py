@@ -309,6 +309,7 @@ def test_internet_access_is_limited_to_phone_addresses():
     assert caddy.count("reverse_proxy") == 1 and "insecure" not in caddy and "tls_trust_pool" in caddy
     # veći zahtev (slike) samo na adresama reklamacija, a sve ostalo do 1 MB
     assert "@slike path /api/v1/telefon/reklamacije /api/v1/telefon/reklamacije/*\n" in caddy
-    assert caddy.count("max_size 25MB") == 1 and caddy.count("max_size 1MB") == 1 and caddy.count("import ka_serveru") == 2
+    assert "@snimci path_regexp ^/api/v1/telefon/snimci/[0-9a-f]+/deo$\n" in caddy  # ADR-061: delovi snimka
+    assert [caddy.count(f"max_size {x}\n") for x in ("9MiB", "25MB", "1MB")] == [1, 1, 1] and caddy.count("import ka_serveru") == 3
     # zapisi: samo greške, bez podataka o posetiocu
     assert "level ERROR" in caddy and "request delete" in caddy and "lb_try_duration 30s" in caddy

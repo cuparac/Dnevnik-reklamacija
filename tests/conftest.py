@@ -190,6 +190,7 @@ def _remote_services(store, clock, local: dict, signed_in) -> dict:
     preko uređaja ima svoje testove u tests/server."""
     import hashlib
     import secrets
+    import threading
 
     from fastapi.testclient import TestClient  # pyright: ignore[reportMissingImports]
 
@@ -202,17 +203,19 @@ def _remote_services(store, clock, local: dict, signed_in) -> dict:
     data = PostgresStore(app_url(store.engine.url.render_as_string(hide_password=False)), rls=True)
     client = TestClient(create_app(store, data, clock), client=("127.0.0.1", 50000), raise_server_exceptions=False)
     tokens: dict[tuple, str] = {}
+    lock = threading.Lock()
 
     def token_for(ctx) -> str:
         key = (ctx.user_id, ctx.tenant_id, ctx.seller)  # prodavac (ADR-038) važi za prijavu
-        if key not in tokens:
-            tokens[key] = secrets.token_urlsafe(32)
-            with store.session() as s, s.begin():
-                s.add(ApiSession(token_hash=hashlib.sha256(tokens[key].encode()).hexdigest(),
-                                 user_id=ctx.user_id, tenant_id=ctx.tenant_id, device_id=None,
-                                 created_at=clock(), expires_at=datetime(2100, 1, 1, tzinfo=UTC),
-                                 seller_name=ctx.seller))
-        return tokens[key]
+        with lock:  # druga nit ne sme da dobije prijavu koja još nije upisana u bazu
+            if key not in tokens:
+                tokens[key] = secrets.token_urlsafe(32)
+                with store.session() as s, s.begin():
+                    s.add(ApiSession(token_hash=hashlib.sha256(tokens[key].encode()).hexdigest(),
+                                     user_id=ctx.user_id, tenant_id=ctx.tenant_id, device_id=None,
+                                     created_at=clock(), expires_at=datetime(2100, 1, 1, tzinfo=UTC),
+                                     seller_name=ctx.seller))
+            return tokens[key]
 
     def transport(path, body, token):
         r = client.post(path, json=body, headers={"Authorization": f"Bearer {token}"})

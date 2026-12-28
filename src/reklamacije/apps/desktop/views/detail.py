@@ -14,11 +14,11 @@ import wx
 
 from reklamacije.apps.desktop import complaint_dialogs as cd
 from reklamacije.apps.desktop import theme
-from reklamacije.apps.desktop.attachment_view import NOT_SHOWN, AttachmentView, previewable, show_larger
+from reklamacije.apps.desktop.attachment_view import NOT_SHOWN, VIDEO_NOTE, AttachmentView, previewable, show_larger
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
     DEADLINE_LABELS, fmt_date, fmt_datetime, fmt_timestamp, fmt_deadline,
-    fmt_money, fmt_quantity, status_label,
+    fmt_money, fmt_quantity, fmt_size, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import SimpleList, button, place_dialog, run_action, show_info
@@ -27,6 +27,8 @@ from reklamacije.core.complaints.enums import Decision, DeliveryMethod, Module
 from reklamacije.core.complaints.labels import DECISION_LABELS, DELIVERY_LABELS, label
 from reklamacije.core.complaints.serials import display_serials
 from reklamacije.core.complaints.status import FINAL
+from reklamacije.apps.desktop.video_ui import SENT, VideoFile, fetch_video, send_video, server_takes_videos
+from reklamacije.core.complaints.video import is_video
 from reklamacije.core.errors import DomainError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ItemInput
@@ -89,6 +91,7 @@ class ComplaintDetailDialog(wx.Dialog):
             "inspection": button(root, _("Pregled robe…"), lambda _e: self._dialog(cd.InspectionDialog)),
             "edit": button(root, _("Izmeni…"), lambda _e: self._dialog(cd.EditDetailsDialog)),
             "attach": button(root, _("Dodaj prilog…"), self._add_attachment),
+            "message": button(root, _("Poruka kupcu…"), lambda _e: self._dialog(cd.MessageDialog)),
             "documents": button(root, _("Dokumenti / štampa…"), lambda _e: self._documents()),
         }
         for b in self.btn.values():
@@ -128,6 +131,9 @@ class ComplaintDetailDialog(wx.Dialog):
         both.Add(self.docs, 5, wx.EXPAND | wx.RIGHT, 8)
         both.Add(self.preview, 5, wx.EXPAND)
         a_s.Add(both, 1, wx.EXPAND)
+        self.pending = theme.muted(att, "")
+        self.pending.Hide()
+        a_s.Add(self.pending, 0, wx.EXPAND | wx.TOP, 6)
         row = wx.WrapSizer(wx.HORIZONTAL, wx.REMOVE_LEADING_SPACES)
         row.Add(button(att, _("Prikaži veće"), lambda _e: self._larger()), 0, wx.RIGHT, 6)
         row.Add(button(att, _("Otvori u drugom programu"), self._open_doc), 0, wx.RIGHT, 6)
@@ -208,7 +214,7 @@ class ComplaintDetailDialog(wx.Dialog):
                                     h.note or ""]) for h in d["history"]])
         kinds = dict(cd.ATTACHMENT_KINDS)
         self.shown = None
-        self.docs.set_rows([(doc, [doc.filename, str(kinds.get(doc.kind, doc.kind)), f"{doc.size / 1024:.0f} KB",
+        self.docs.set_rows([(doc, [doc.filename, str(kinds.get(doc.kind, doc.kind)), fmt_size(doc.size),
                                    fmt_timestamp(doc.created_at)]) for doc in d["documents"]])
         self._select_doc()
 
@@ -299,7 +305,10 @@ class ComplaintDetailDialog(wx.Dialog):
     def _add_attachment(self, _evt: wx.CommandEvent) -> None:
         files = cd.pick_attachments(self, self.state)
         for a in files:
-            if run_action(self, lambda a=a: self.state.complaints.add_attachment(self.state.user, self.c.id, a)):
+            if isinstance(a, VideoFile):
+                if send_video(self, self.state, self.c.id, a):
+                    show_info(self, _(SENT))
+            elif run_action(self, lambda a=a: self.state.complaints.add_attachment(self.state.user, self.c.id, a)):
                 self.changed = True
         if files:
             self.reload()
@@ -330,6 +339,7 @@ class ComplaintDetailDialog(wx.Dialog):
         """Na kartici Prilozi uvek je izabran i prikazan jedan prilog: poslednji gledan ili prvi."""
         if not self or self.nb.GetCurrentPage() is not self.att:  # drugde se prilozi ne učitavaju
             return
+        self._show_pending()
         if not self.docs.data:
             self._opened = None
             self.preview.clear(_("Nema priloga."))
@@ -339,13 +349,28 @@ class ComplaintDetailDialog(wx.Dialog):
             self.docs.Select(i)
             self._show_doc()
 
+    def _show_pending(self) -> None:
+        """Snimci koje server još smanjuje ili nije uspeo da sačuva (ADR-061)."""
+        text = ""
+        if server_takes_videos(self.state) and self.state.server is not None and self.state.server.online:
+            try:
+                jobs = self.state.server.connection.pending_videos(self.c.id)
+                text = "\n".join(f"{j['naziv']}: " + (str(j["greska"]) or _("server smanjuje snimak, pojaviće se u listi kada bude gotov."))
+                                 for j in jobs)
+            except (DomainError, ConnectionLost, RuntimeError) as exc:
+                log.info("Snimci u obradi nisu pročitani: %s", type(exc).__name__)
+        if text != self.pending.GetLabel():
+            self.pending.SetLabel(text)
+            self.pending.Show(bool(text))
+            self.att.Layout()
+
     def _show_doc(self) -> None:
         doc = self.docs.selected() if self else None
         if doc is None or self.shown == doc.id:
             return
         self.shown = doc.id
         if not previewable(doc.filename):
-            self.preview.clear(_(NOT_SHOWN))
+            self.preview.clear(_(VIDEO_NOTE if is_video(doc.filename) else NOT_SHOWN))
             return
         try:
             with wx.BusyCursor():
@@ -361,33 +386,40 @@ class ComplaintDetailDialog(wx.Dialog):
         if doc is None:
             return
         if not previewable(doc.filename):
-            show_info(self, _(NOT_SHOWN))
+            show_info(self, _(VIDEO_NOTE if is_video(doc.filename) else NOT_SHOWN))
             return
         got = self._read_doc()
         if got is not None:
             show_larger(self, *got)
 
     def _open_doc(self, _evt: wx.CommandEvent) -> None:
-        got = self._read_doc()
-        if got is None:
+        doc = self._selected_doc()
+        if doc is None:
             return
-        name, data = got
         # Privremena kopija u folderu podataka programa (ne u javnom folderu); briše se pri izlasku.
         self.temp_dir.mkdir(parents=True, exist_ok=True)
-        safe = "".join(ch for ch in Path(name).name if ch.isalnum() or ch in "._- ") or "prilog"
+        safe = "".join(ch for ch in Path(doc.filename).name if ch.isalnum() or ch in "._- ") or "prilog"
         target = self.temp_dir / f"{uuid.uuid4().hex[:8]}-{safe}"
-        target.write_bytes(data)
-        open_with_system(target)
+        if self._write_doc(doc, target):
+            open_with_system(target)
+
+    def _write_doc(self, doc: Any, target: Path) -> bool:
+        """Snimak sa servera ide pravo na disk, u delovima (ADR-061); ostalo kao i do sada."""
+        if is_video(doc.filename) and server_takes_videos(self.state):
+            return fetch_video(self, self.state, doc, target)
+        got = run_action(self, lambda: self._load_doc(doc))
+        return got is not None and run_action(self, lambda: target.write_bytes(got[1])) is not None
 
     def _save_doc(self, _evt: wx.CommandEvent) -> None:
-        got = self._read_doc()
-        if got is None:
+        doc = self._selected_doc()
+        if doc is None:
             return
-        name, data = got
-        with wx.FileDialog(self, _("Sačuvaj prilog"), defaultFile=Path(name).name,
+        with wx.FileDialog(self, _("Sačuvaj prilog"), defaultFile=Path(doc.filename).name,
                            style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT) as dlg:
-            if dlg.ShowModal() == wx.ID_OK:
-                Path(dlg.GetPath()).write_bytes(data)
+            if dlg.ShowModal() != wx.ID_OK:
+                return
+            target = Path(dlg.GetPath())
+        self._write_doc(doc, target)
 
     def _remove_doc(self, _evt: wx.CommandEvent) -> None:
         doc = self._selected_doc()

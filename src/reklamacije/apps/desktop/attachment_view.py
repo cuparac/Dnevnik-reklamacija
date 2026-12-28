@@ -33,6 +33,7 @@ FONTS = (12, 14, 17, 21, 26, 32)  # veličina slova Word/Excel prikaza, uz ZOOMS
 ZOOMS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0)  # 1.0 = cela slika staje u prostor
 
 NOT_SHOWN = "Ovaj fajl ne može da se prikaže u programu. Kliknite „Otvori u drugom programu“."
+VIDEO_NOTE = "Video snimak. Kliknite „Otvori u drugom programu“ da ga pustite."
 BROKEN = "Prilog ne može da se prikaže (oštećen ili zaštićen lozinkom). Probajte „Otvori u drugom programu“."
 TOO_BIG = "Prilog je prevelik za prikaz u programu. Kliknite „Otvori u drugom programu“."
 

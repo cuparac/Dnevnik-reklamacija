@@ -398,7 +398,7 @@ class ComplaintDocument(SyncMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     complaint_id: Mapped[uuid.UUID] = mapped_column(Uuid)
-    kind: Mapped[str] = mapped_column(String(20))  # foto | racun | dokument | generisan
+    kind: Mapped[str] = mapped_column(String(20))  # foto | racun | dokument | generisan | video
     filename: Mapped[str] = mapped_column(String(255))
     mime_type: Mapped[str] = mapped_column(String(100), default="application/octet-stream")
     size: Mapped[int] = mapped_column(Integer)

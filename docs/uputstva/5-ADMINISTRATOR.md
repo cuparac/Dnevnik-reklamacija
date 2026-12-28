@@ -79,7 +79,7 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 ## 3. Podešavanja
 
 - **Opšte:** upozorenje pre roka, zaključavanje posle neaktivnosti, najmanja dužina lozinke,
-  smanjivanje fotografija, automatske kopije, izgled programa.
+  smanjivanje fotografija, rezolucija video snimaka (Full HD ili HD), automatske kopije, izgled programa.
 - **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“ i **evidencija aktivnosti** – ko je šta uradio:
   vreme, korisnik (kod naloga prodavnice i prodavac, npr. „Prodavnica Centar (Marko)“), aktivnost, broj reklamacije i
   kratko objašnjenje (npr. „Primljena → U obradi“). Izaberite period i, po potrebi, jednog korisnika, pa **Prikaži**.
@@ -92,8 +92,11 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 ## 4. Rad sa serverom
 
+- **Prostor na serveru:** piše na Podešavanja → Server. Ispod 10 GB dobijate upozorenje, a ispod 3 GB server ne prima nove video snimke. Javite
+  se onome ko održava server: potreban je veći disk ili oslobađanje prostora. Pojedinačne rezervne kopije ne brišite ručno, jer novije zavise od starijih.
 - **Podešavanja → Server:** uređaji firme u karticama Računari, Veb i Mobilna aplikacija; kod za novi računar („Kopiraj kod“, „Kopiraj poruku“, slanje mejlom).
   Otisak sertifikata recite telefonom.
+  Kada server dobije novu IP adresu, na svakom računaru je upišite kao glavnu: **Adrese servera…** (adresa prvo mora biti u sertifikatu servera).
 - **Podešavanja → Mejl:** slanje mejla iz programa (za Gmail lozinka za aplikacije).
 - Status veze i sinhronizacije je u statusnoj traci. Bez veze program radi samo za pregled, najviše 7 dana. Izuzetak je
   računar prodavnice, na kome mogu da se unose i nove B2C reklamacije (ispod).

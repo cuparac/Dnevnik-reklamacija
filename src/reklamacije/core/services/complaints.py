@@ -13,6 +13,7 @@ from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from reklamacije.core.contact import sort_contact
+from reklamacije.core.complaints.messages import MAX_TEXT
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
@@ -625,6 +626,15 @@ class ComplaintService(ServiceBase):
 
         self._event(ctx, complaint_id, "pregled_vraceno", apply)
 
+    def record_message(self, ctx: AuthContext, complaint_id: uuid.UUID, text: str) -> None:
+        """Zaposleni potvrđuje da je kupcu poslao poruku (ADR-059); tekst ostaje u istoriji. Nije zakonski odgovor."""
+        text = text.strip()
+        if not text:
+            raise ValidationError("Poruka je prazna.")
+        if len(text) > MAX_TEXT:
+            raise ValidationError(f"Poruka je predugačka (najviše {MAX_TEXT} znakova).")
+        self._event(ctx, complaint_id, "poruka_kupcu", lambda s, c: self._note(s, ctx, c, f"Poruka poslata kupcu: {text}"))
+
     @staticmethod
     def _require_seller(s: Session, ctx: AuthContext) -> None:
         """Nalog prodavnice (ADR-038): bez izabranog prodavca nema unosa ni promene statusa."""
@@ -720,6 +730,33 @@ class ComplaintService(ServiceBase):
                          details={"reklamacija": str(c.id), "velicina": blobs[0][3]})
             assert doc_id is not None
             return doc_id
+
+    # ---- video snimci na serveru (ADR-061): sadržaj ide u delovima, van ovih servisa
+    def check_can_attach(self, ctx: AuthContext, complaint_id: uuid.UUID) -> None:
+        with self.store.session() as s:
+            if Status(self._load(s, ctx, complaint_id, Action.EDIT).status) in FINAL:
+                raise ValidationError("Reklamacija je završena, pa se prilozi ne mogu dodati.")
+
+    def add_stored_attachment(self, ctx: AuthContext, complaint_id: uuid.UUID, a: AttachmentInput,
+                              stored: tuple[uuid.UUID, str, int], details: dict[str, Any]) -> None:
+        """Prilog čiji je sadržaj već u skladištu (``a.data`` je prazan)."""
+        with self.store.session() as s, s.begin():
+            c = self._load(s, ctx, complaint_id, Action.EDIT)
+            self._add_docs(s, c, [(a, *stored)], ctx.user_id)
+            s.flush()
+            doc_id = s.scalar(select(ComplaintDocument.id).where(ComplaintDocument.blob_id == stored[0]))
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                         action="prilog.dodat", object_type="complaint_document", object_id=doc_id,
+                         details={"reklamacija": str(c.id), "velicina": stored[2], **details})
+
+    def attachment_info(self, ctx: AuthContext, document_id: uuid.UUID) -> tuple[str, uuid.UUID, int]:
+        """Naziv, sadržaj u skladištu i veličina – uz istu proveru prava kao ``open_attachment``."""
+        with self.store.session() as s:
+            doc = s.get(ComplaintDocument, document_id)
+            if doc is None or doc.tenant_id != ctx.tenant_id:
+                raise NotFound("Prilog nije pronađen.")
+            self._load(s, ctx, doc.complaint_id, Action.VIEW)
+            return doc.filename, doc.blob_id, doc.size
 
     def remove_attachment(self, ctx: AuthContext, document_id: uuid.UUID, reason: str) -> None:
         """Uklanjanje je logičko (sadržaj ostaje u skladištu, vidljivo u istoriji)."""

@@ -53,7 +53,7 @@ OFFLINE_DAYS = 7                   # posle toliko dana bez veze pregled kopije s
 # Prilozi koji se unapred preuzimaju na računar (ADR-033): otvorene reklamacije i one primljene u
 # poslednjih RECENT_DAYS dana. Stariji prilozi otvaraju se sa servera (uz vezu); bez veze – poruka.
 RECENT_DAYS = 183
-NOT_DOWNLOADED = ("Ovaj prilog nije preuzet na ovaj računar (reklamacija je zatvorena i starija od 6 meseci) – "
+NOT_DOWNLOADED = ("Ovaj prilog nije preuzet na ovaj računar (video snimak, ili zatvorena reklamacija starija od 6 meseci) – "
                   "otvara se kada se veza sa serverom vrati.")
 OFFLINE_EXPIRED = (f"Ovaj računar nije bio povezan sa serverom duže od {OFFLINE_DAYS} dana – pregled lokalne "
                    "kopije je zaključan dok se računar ponovo ne poveže sa serverom.")
@@ -385,6 +385,7 @@ class Replica:
                           now: datetime | None = None) -> int:
         """Prilozi koji nedostaju – samo otvorenih i novijih reklamacija (ADR-033)."""
         from reklamacije.core.complaints.status import FINAL
+        from reklamacije.core.complaints.video import is_video
 
         att = self.store.attachments
         assert att is not None
@@ -392,13 +393,13 @@ class Replica:
         since = (now or datetime.now(UTC)) - timedelta(days=RECENT_DAYS)
         with self.store.session() as s:
             docs = s.execute(
-                select(ComplaintDocument.id, ComplaintDocument.blob_id)
+                select(ComplaintDocument.id, ComplaintDocument.blob_id, ComplaintDocument.filename)
                 .join(Complaint, Complaint.id == ComplaintDocument.complaint_id)
                 .where((Complaint.status.not_in([f.value for f in FINAL])) | (Complaint.received_at >= since))
             ).all()
             logos = s.execute(select(BusinessEntity.id, BusinessEntity.logo_ref)
                               .where(BusinessEntity.logo_ref.is_not(None))).all()
-        missing = [(d, b) for d, b in docs if b not in have]
+        missing = [(d, b) for d, b, name in docs if b not in have and not is_video(name)]  # snimak tek kad se otvori
         todo = len({b for _d, b in missing})
         n = 0
         for doc_id, blob_id in missing:

@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, delete, insert, select
 from sqlalchemy.orm import Session
 
 from reklamacije.infrastructure.database.models import AttachmentBase, Blob, BlobChunk
 
 CHUNK = 1024 * 1024
 SCHEMA_VERSION = 1
+MAX_BLOB = 2**31 - 1  # koliko staje u kolonu „size“
 
 
 class AttachmentError(RuntimeError):
@@ -48,6 +51,60 @@ class AttachmentStore:
         if self.get(blob_id) != data:
             raise AttachmentError("Prilog je upisan, ali provera sadržaja nije uspela.")
         return blob_id, digest, len(data)
+
+    # ---- veliki fajlovi (video snimci, ADR-061): u memoriji je uvek samo jedan blok
+    def put_file(self, blob_id: uuid.UUID, path: Path) -> tuple[uuid.UUID, str, int]:
+        """Upiše fajl blok po blok i proveri ga ponovnim čitanjem, kao ``put``."""
+        size = path.stat().st_size
+        if not 0 < size <= MAX_BLOB:
+            raise AttachmentError("Fajl je prazan ili veći od 2 GB.")
+        digest = hashlib.sha256()
+        try:
+            with path.open("rb") as f:
+                for block in iter(lambda: f.read(CHUNK), b""):
+                    digest.update(block)
+                f.seek(0)
+                with Session(self.engine) as s, s.begin():
+                    s.add(Blob(id=blob_id, sha256=digest.hexdigest(), size=size, chunks=-(-size // CHUNK)))
+                    s.flush()
+                    for i, block in enumerate(iter(lambda: f.read(CHUNK), b"")):
+                        s.execute(insert(BlobChunk).values(blob_id=blob_id, chunk_index=i, data=self._seal(blob_id, i, block)))
+            check = hashlib.sha256()
+            for block in self.read(blob_id):
+                check.update(block)
+        except AttachmentError:
+            raise
+        except Exception as exc:
+            raise AttachmentError(f"Prilog nije sačuvan: {type(exc).__name__}") from exc
+        if check.digest() != digest.digest():
+            self.delete(blob_id)
+            raise AttachmentError("Prilog je upisan, ali provera sadržaja nije uspela.")
+        return blob_id, digest.hexdigest(), size
+
+    def read(self, blob_id: uuid.UUID, start: int = 0, length: int | None = None) -> Iterator[bytes]:
+        """Deo priloga, blok po blok – server ne čita ceo snimak zbog jednog dela."""
+        with Session(self.engine) as s:
+            blob = s.get(Blob, blob_id)
+            if blob is None:
+                raise AttachmentError("Prilog nije pronađen u skladištu priloga.")
+            size = blob.size
+        end = size if length is None else min(size, start + length)
+        while start < end:
+            i = start // CHUNK
+            with Session(self.engine) as s:
+                stored = s.scalar(select(BlobChunk.data).where(BlobChunk.blob_id == blob_id, BlobChunk.chunk_index == i))
+            block = self._unseal(blob_id, i, stored) if stored is not None else b""
+            part = block[start - i * CHUNK:end - i * CHUNK]
+            if not part:
+                raise AttachmentError("Prilog je oštećen (nedostaje deo sadržaja).")
+            yield part
+            start += len(part)
+
+    def delete(self, blob_id: uuid.UUID) -> None:
+        """Samo za sadržaj koji nijedan zapis još ne koristi (upis priloga nije uspeo)."""
+        with Session(self.engine) as s, s.begin():
+            s.execute(delete(BlobChunk).where(BlobChunk.blob_id == blob_id))
+            s.execute(delete(Blob).where(Blob.id == blob_id))
 
     # Lokalno je cela baza priloga šifrovana (SQLCipher), pa se blok upisuje kakav jeste;
     # na serveru se svaki blok posebno šifruje (EncryptedAttachmentStore, ADR-029).

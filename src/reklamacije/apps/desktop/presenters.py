@@ -415,6 +415,7 @@ AUDIT_LABELS = {
     "reklamacija.odgovor_poslat": "Upisan odgovor potrošaču", "reklamacija.izjasnjenje_potrosaca": "Upisano izjašnjenje potrošača",
     "reklamacija.rok_produzen": "Produžen rok", "reklamacija.reklamacija_resena": "Reklamacija rešena",
     "reklamacija.pregled_poslato": "Roba poslata na pregled", "reklamacija.pregled_vraceno": "Roba vraćena sa pregleda",
+    "reklamacija.poruka_kupcu": "Upisana poruka kupcu",
     "artikal.dodat": "Dodat artikal",
     "dokument.izdat": "Izdat dokument", "prilog.dodat": "Dodat prilog", "prilog.uklonjen": "Uklonjen prilog",
     "artikal.kreiran": "Dodat artikal", "artikal.izmenjen": "Izmenjen artikal", "artikal.obrisan": "Obrisan artikal",

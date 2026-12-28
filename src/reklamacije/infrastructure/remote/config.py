@@ -14,9 +14,10 @@ import json
 import shutil
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from reklamacije.core.errors import ValidationError
 from reklamacije.infrastructure.paths import AppPaths
 from reklamacije.infrastructure.remote.http import HttpTransport
 from reklamacije.infrastructure.security.keystore import KeyStore
@@ -71,6 +72,27 @@ def alternates_text(cfg: ServerConfig, port: str) -> str:
         host, p = split_url(u)
         lines.append(host if p == port else f"{host}:{p or 443}")
     return "\n".join(lines)
+
+
+def change_addresses(paths: AppPaths, keystore: KeyStore, cfg: ServerConfig, url: str, alternates: list[str]) -> None:
+    """Nova glavna adresa istog servera (ADR-060). Token računara je vezan za glavnu adresu, pa se prebacuje pod nov
+    ključ; stari se briše tek kada je novo podešavanje sačuvano. Dotadašnja glavna adresa ostaje kao rezervna."""
+    old_url, old_key = cfg.url, cfg.token_key
+    if url == old_url:
+        token = None
+    else:
+        token = cfg.device_token(keystore)
+        if token is None:
+            raise ValidationError("Token ovog računara nije pronađen, pa adresa ne može da se promeni. Povežite računar "
+                                  "ponovo, novim kodom.")
+        alternates = [*alternates, *([] if old_url in alternates else [old_url])]
+    changed = replace(cfg, url=url, alternates=[u for u in alternates if u != url])
+    if changed.last_url not in (url, *changed.alternates) or token is not None:
+        changed.last_url = None
+    save(paths, changed, keystore, token)
+    if token is not None:
+        keystore.delete(old_key)
+    cfg.url, cfg.alternates, cfg.last_url = changed.url, changed.alternates, changed.last_url
 
 
 def forget_device(paths: AppPaths, keystore: KeyStore, cfg: ServerConfig | None = None) -> None:

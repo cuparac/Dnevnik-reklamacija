@@ -32,7 +32,7 @@ from reklamacije.core.errors import NotSupported
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import ComplaintRow
 from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, AUTO_BACKUP_KEY, LAST_AUTO_BACKUP_KEY
-from reklamacije.infrastructure.diagnostics import disk_status
+from reklamacije.infrastructure.diagnostics import SERVER_RESERVE, disk_status, server_disk_warning
 from reklamacije.infrastructure.remote.config import ServerConfig
 from reklamacije.infrastructure.remote.mode import ServerMode
 from reklamacije.infrastructure.remote.outbox import PROBLEM
@@ -68,6 +68,7 @@ class MainFrame(wx.Frame):
         self._asked_relogin = False
         self._revoked_handled = False
         self._newer_told = False
+        self._disk_told = 0  # 1 – malo prostora na serveru, 2 – server ne prima snimke
         self._sent_seen = 0
         self._problems_told: set[uuid.UUID] = set()
         self._telling = False
@@ -564,10 +565,12 @@ class MainFrame(wx.Frame):
             self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
                                       (_(" – MALO PROSTORA!") if disk.low else ""), 2)
             newer = self.state.server.info.newer_program
-            self.status.SetStatusText(_("Dostupna je nova verzija programa") if newer else
+            full = server_disk_warning(self.state.server.info.free_space)
+            self.status.SetStatusText(_("SERVER: MALO PROSTORA NA DISKU!") if full else _("Dostupna je nova verzija programa") if newer else
                                       _(f"Računar: {self.server_cfg.device_name if self.server_cfg else ''}"), 3)
             if newer:
                 self._newer_program_notice()
+            self._server_disk_notice(full)
             return
         disk = disk_status(self.state.store.paths.root)
         last = self.state.settings.get_text(LAST_AUTO_BACKUP_KEY)
@@ -580,6 +583,15 @@ class MainFrame(wx.Frame):
         self.status.SetStatusText(_(f"Disk: {disk.free_gb:.1f} GB slobodno") +
                                   (_(" – MALO PROSTORA!") if disk.low else ""), 2)
         self.status.SetStatusText(_(f"Poslednja automatska kopija: {last_txt}"), 3)
+
+    def _server_disk_notice(self, text: str) -> None:
+        """Malo prostora na serveru (ADR-061): poruka jednom, i ponovo kada server prestane da prima snimke."""
+        free = self.state.server.info.free_space if self.state.server is not None else None
+        level = 0 if not text or free is None else 2 if free < SERVER_RESERVE else 1
+        if level > self._disk_told:
+            wx.CallAfter(lambda: self and wx.MessageBox(_(text), _("Malo prostora na serveru"), wx.OK | wx.ICON_WARNING, self))
+        if level or free is not None:
+            self._disk_told = level
 
     def _newer_program_notice(self) -> None:
         """Server je iz novijeg izdanja (ADR-040): administratoru poruka, jednom dok je program otvoren;

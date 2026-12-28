@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import platform
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,11 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from reklamacije.core.devices import DeviceKind
-from reklamacije.core.errors import AuthenticationError, SessionExpired
+from reklamacije.core.errors import AuthenticationError, DomainError, SessionExpired, ValidationError
 from reklamacije.core.security.permissions import AuthContext
 from reklamacije.infrastructure.remote import codec
 from reklamacije.infrastructure.remote.client import RemoteService, raise_for
-from reklamacije.infrastructure.remote.http import HttpTransport
+from reklamacije.infrastructure.remote.http import ConnectionLost, HttpTransport
 from reklamacije.infrastructure.remote.info import ServerInfo
 from reklamacije.infrastructure.remote.info import parse as parse_info
 from reklamacije.infrastructure.remote.services import SERVICES
@@ -148,6 +149,73 @@ class ServerConnection:
         assert isinstance(payload, dict)
         return Registered(uuid.UUID(payload["uredjaj_id"]), payload["token_uredjaja"], uuid.UUID(payload["firma_id"]),
                           uuid.UUID(payload["korisnik_id"]) if payload.get("korisnik_id") else None)
+
+    # ---------------------------------------------------------------- video snimci (ADR-061)
+    def _patiently(self, fn: Callable[[], Any], step: Callable[[], None]) -> Any:
+        """Kratak prekid veze ne prekida slanje i preuzimanje snimka: pokušava se ponovo oko pola minuta."""
+        for wait in (1, 3, 5, 10, 15, None):
+            step()  # „Odustani“ prekida i čekanje
+            try:
+                return fn()
+            except ConnectionLost:
+                if wait is None:
+                    raise
+                time.sleep(wait)
+
+    def send_video(self, complaint_id: uuid.UUID, path: Path, progress: Callable[[int, int], None]) -> None:
+        """Snimak ide u delovima. ``progress`` može da podigne izuzetak – slanje se tada otkazuje i na serveru."""
+        size = path.stat().st_size
+        begin = {"naziv": path.name[-255:], "velicina": size}
+        r = self._call("POST", f"/reklamacije/{complaint_id}/snimak", begin)
+        base, part, sent = f"/snimci/{r['id']}", int(r["deo"]), int(r["primljeno"])
+
+        def send(chunk: bytes) -> int:
+            status, payload = self.transport.request("POST", f"{API}{base}/deo?od={sent}", token=self._current_token(),
+                                                     raw=chunk, timeout=300)
+            if status != 200 or not isinstance(payload, dict):
+                raise_for(status, payload if isinstance(payload, dict) else {})
+            return int(payload["primljeno"])  # type: ignore[call-overload]
+
+        try:
+            with path.open("rb") as f:
+                while sent < size:
+                    f.seek(sent)
+                    chunk = f.read(part)
+                    if not chunk:
+                        raise ValidationError("Fajl je promenjen tokom slanja. Pokušajte ponovo.")
+                    sent = self._patiently(lambda chunk=chunk: send(chunk), lambda: progress(sent, size))
+            self._patiently(lambda: self._call("POST", f"{base}/kraj"), lambda: progress(size, size))
+        except ConnectionLost:  # ostaje na serveru: isti fajl se kasnije nastavlja
+            raise
+        except BaseException:
+            try:
+                self._call("POST", f"{base}/odustani")
+            except (ConnectionLost, DomainError, RuntimeError):
+                pass  # server nedovršeno slanje sam briše
+            raise
+
+    def fetch_video(self, document_id: uuid.UUID, size: int, target: Path,
+                    progress: Callable[[int, int], None]) -> None:
+        """Snimak se upisuje u ``target`` deo po deo; nedovršen fajl se briše."""
+        def get(got: int) -> bytes:
+            status, payload = self.transport.download(f"{API}/prilozi/{document_id}/deo?od={got}", self._current_token(), 300)
+            if status != 200 or not isinstance(payload, bytes) or not payload:
+                raise_for(status, payload if isinstance(payload, dict) else {})
+            assert isinstance(payload, bytes)
+            return payload
+
+        got = 0
+        try:
+            with target.open("wb") as f:
+                while got < size:
+                    f.write(chunk := self._patiently(lambda: get(got), lambda: progress(got, size)))
+                    got += len(chunk)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+
+    def pending_videos(self, complaint_id: uuid.UUID) -> list[dict[str, Any]]:
+        return self._call("GET", f"/reklamacije/{complaint_id}/snimci")
 
     # ---------------------------------------------------------------- prijava
     def login(self, username: str, password: str, device_token: str) -> AuthContext:

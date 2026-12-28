@@ -50,6 +50,15 @@ https://{$TELEFON_DOMEN} {
 		import ka_serveru
 	}
 
+	# video snimak stiže u delovima od 8 MB (ADR-061)
+	@snimci path_regexp ^/api/v1/telefon/snimci/[0-9a-f]+/deo$
+	handle @snimci {
+		request_body {
+			max_size 9MiB
+		}
+		import ka_serveru
+	}
+
 	@telefon path /telefon /telefon/* /api/v1/telefon/*
 	handle @telefon {
 		request_body {

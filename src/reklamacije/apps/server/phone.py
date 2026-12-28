@@ -13,6 +13,7 @@ računar. Spolja (Caddy) prolaze jedino ove dve grupe adresa, pa važe i dodatna
 
 import base64
 import binascii
+import re
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -27,7 +28,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from reklamacije.apps.server import web_reports
+from reklamacije.apps.server import video, web_reports
 from reklamacije.apps.server.client_ip import client_ip
 from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.activities import unpack
@@ -36,6 +37,8 @@ from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
+from reklamacije.core.complaints.messages import MAX_TEXT, suggestions
+from reklamacije.core.complaints.video import PART, is_video, video_type
 from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import ConflictError, DeviceRevoked, DomainError, NotFound, SessionExpired, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
@@ -47,6 +50,7 @@ from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.settings import PHOTO_MAX_KEY
 from reklamacije.core.services.server_access import SESSION_TTL, DeviceInfo, ServerAccessService
 from reklamacije.infrastructure.database.models import Tenant, User
+from reklamacije.infrastructure.diagnostics import server_disk_warning
 from reklamacije.infrastructure.server_db.store import request_context
 
 PAGES = Path(__file__).parent / "telefon"
@@ -67,7 +71,7 @@ INTERNAL = "interni"  # samo za štampu: ne izdaje se kupcu i ne čuva se uz rek
 # dokumenti koji se dodaju iz pregledača (izvršni fajlovi ne mogu); kupčev telefon šalje i HEIC
 FILES = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".odt", ".ods", ".txt", ".csv", ".heic", *IMAGES)
 NOT_APPROVED = "Ovaj uređaj nije odobren ili mu je pristup ukinut. Zatražite novi kod od administratora."
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; "
        "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 SECURITY = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()"}
@@ -272,6 +276,11 @@ class Resavanje(BaseModel):
     refundacija: str = Field(default="", max_length=100)
 
 
+class Poruka(BaseModel):
+    verzija: int
+    tekst: str = Field(max_length=MAX_TEXT)
+
+
 class NoveSlike(BaseModel):
     slike: list[str] = Field(min_length=1, max_length=MAX_PHOTOS)
 
@@ -381,7 +390,7 @@ def allowed_statuses(ctx: AuthContext, c: Any) -> list[Status]:
 
 
 def register(app: FastAPI, api_prefix: str, access: ServerAccessService, services: dict[str, Any],
-             clock: Clock) -> None:
+             clock: Clock, videos: video.VideoJobs) -> None:
     prefix = f"{api_prefix}/telefon"
     api = APIRouter(prefix=prefix)
     complaints, org, users = services["complaints"], services["org"], services["users"]
@@ -396,7 +405,9 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
             return JSONResponse({"greska": "Zahtev nije dozvoljen."}, status_code=403)
         size = int(request.headers.get("content-length") or 0)  # dužinu je već proverio _body_limit
         if size > MAX_BODY:
-            if size > MAX_PHOTO_BODY or not path.startswith(f"{prefix}/reklamacije"):
+            limit = PART if path.startswith(f"{prefix}/snimci/") else \
+                MAX_PHOTO_BODY if path.startswith(f"{prefix}/reklamacije") else MAX_BODY
+            if size > limit:
                 return JSONResponse({"greska": "Zahtev je prevelik. Pošaljite manje priloga odjednom."}, status_code=413)
             try:  # veliki zahtev se čita tek kada se zna da je korisnik prijavljen
                 token = session_token(request, request.headers.get("authorization"))
@@ -517,7 +528,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
             return {"unos": bool(creatable(ctx)), "unos_b2b": bool(creatable_b2b(ctx)),
                     "izvestaji": bool(web_reports.exportable(ctx, org)), "prodavnice": stores, "moduli": sorted(modules, reverse=True), "prodavci": users.my_sellers(ctx)}
 
-        return {"ime": name, "firma": firm, "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
+        return {"ime": name, "firma": firm, "upozorenje": server_disk_warning(videos.free_space(ctx)), "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
                 "statusi": {st.value: LABELS[st] for st in Status},
                 "odluke": {d.value: DECISION_LABELS[d] for d in Decision},
                 "dostave": {d.value: DELIVERY_LABELS[d] for d in DeliveryMethod}}
@@ -609,16 +620,21 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                          for h in reversed(d["history"])],
             "prilozi": [{"id": str(x.id), "naziv": x.filename, "velicina": x.size,
                          "slika": x.filename.lower().endswith(IMAGES), "pdf": x.filename.lower().endswith(".pdf"),
+                         "video": is_video(x.filename),
                          "generisan": x.kind == "generisan"}
                         for x in d["documents"]],
+            "snimci_u_obradi": videos.pending(ctx, c.id),
             "potvrda": _iso(c.receipt_confirmation_at),
             "sme": {"izmena": may_edit, "vracanje": may_edit and ctx.can(Action.MANAGE_ORG), "statusi": [st.value for st in allowed_statuses(ctx, c)]},
         }
 
     @api.get("/prilozi/{doc_id}")
-    def prilog(doc_id: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
+    def prilog(doc_id: uuid.UUID, request: Request, ctx: Annotated[AuthContext, Depends(user)]) -> Response:
         """Slike i PDF se prikazuju; ostalo se samo preuzima, nikad ne otvara kao stranica (vrsta je po sadržaju)."""
-        name, data = run(ctx, lambda: complaints.open_attachment(ctx, doc_id))  # proverava prava
+        name, blob_id, size = run(ctx, lambda: complaints.attachment_info(ctx, doc_id))  # proverava prava
+        if is_video(name) and size and (kind := video_type(next(complaints.blobs.read(blob_id, 0, 64)))):
+            return video.stream(complaints.blobs, blob_id, size, kind[0], name, request.headers.get("range", ""))
+        name, data = run(ctx, lambda: complaints.open_attachment(ctx, doc_id))
         if data.startswith(b"%PDF"):  # „sandbox“ bi sprečio pregledač da prikaže PDF
             return Response(data, media_type="application/pdf", headers={
                 "Content-Disposition": f"inline; filename*=UTF-8''{quote(name, safe='')}",
@@ -643,7 +659,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                                    for e, x in creatable(ctx)],
                     "firme": [{"id": str(e.id), "naziv": e.name, "vrste": lists.categories_for(unpack(e.activities))}
                               for e in creatable_b2b(ctx)], "novi_partner": ctx.can_any(Action.CATALOG),
-                    "fajlovi": list(FILES), "fajl_najvise": MAX_FILE,
+                    "fajlovi": list(FILES), "fajl_najvise": MAX_FILE, "video": True,
                     "prijemi": now.receipts, "zahtevi": now.requests,
                     "slika_px": settings.get_int(PHOTO_MAX_KEY), "slika_najvise": MAX_PHOTOS,
                     "sada": _local(clock()).strftime("%Y-%m-%dT%H:%M")}
@@ -794,6 +810,23 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
     @api.post("/reklamacije/{cid}/slike")
     def nove_slike(cid: uuid.UUID, z: NoveSlike, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, int]:
         return {"dodato": attach(ctx, cid, _photos(z.slike, _local(clock())))}
+
+    video.add_routes(api, videos, user, phone=True)  # ADR-061
+
+    # ---- poruka kupcu (ADR-059)
+    @api.get("/reklamacije/{cid}/poruke")
+    def poruke(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+        c = run(ctx, lambda: complaints.get(ctx, cid))["complaint"]
+        return {"telefon": (c.customer_snapshot or {}).get("phone") or "", "najvise": MAX_TEXT,
+                "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning} for m in suggestions(c)]}
+
+    @api.post("/reklamacije/{cid}/poruka")
+    def poruka(cid: uuid.UUID, z: Poruka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
+        def save() -> None:
+            unchanged(ctx, cid, z.verzija)
+            complaints.record_message(ctx, cid, z.tekst)
+        run(ctx, save)
+        return {"ok": True}
 
     @api.post("/reklamacije/{cid}/dokument")
     def dokument(cid: uuid.UUID, z: Dokument, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, str]:

@@ -15,20 +15,22 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
-    DECISION_LABELS, DELIVERY_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity,
+    DECISION_LABELS, DELIVERY_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity, fmt_size,
     parse_date, parse_datetime, parse_decimal, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
+from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, server_takes_videos
 from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
-from reklamacije.core.complaints import lists
+from reklamacije.core.complaints import lists, messages
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import (
     Decision, DeliveryMethod, GoodsCategory, Module,
 )
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
 from reklamacije.core.complaints.status import DECISIONS, FINAL, TRANSITIONS, Status
+from reklamacije.core.complaints.video import KIND as VIDEO, is_video
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action
 from reklamacije.core.services.complaints import (
@@ -37,7 +39,7 @@ from reklamacije.core.services.complaints import (
 )
 from reklamacije.infrastructure.database.models import Complaint
 
-ATTACHMENT_KINDS = [("foto", "Fotografija"), ("racun", "Račun / dokaz kupovine"), ("dokument", "Dokument")]
+ATTACHMENT_KINDS = [("foto", "Fotografija"), ("racun", "Račun / dokaz kupovine"), ("dokument", "Dokument"), ("video", "Video snimak")]
 
 
 class ItemDialog(FormDialog):
@@ -178,7 +180,7 @@ class _ItemsAndFiles:
     def __init__(self, dlg: ComplaintFormDialog, parent: wx.Window, module: Module) -> None:
         self.dlg, self.module = dlg, module
         self.items: list[ItemInput] = []
-        self.files: list[AttachmentInput] = []
+        self.files: list[AttachmentInput | VideoFile] = []
         self.sizer = wx.BoxSizer(wx.VERTICAL)
         self.sizer.Add(theme.heading(parent, _("Artikli"), 13), 0, wx.TOP | wx.BOTTOM, 6)
         self.item_list = SimpleList(parent, [(_("Naziv"), 220), (_("Šifra"), 90), (_("Serijski broj"), 110),
@@ -204,7 +206,7 @@ class _ItemsAndFiles:
         self.item_list.set_rows([(it, [it.name, it.code, display_serials(it.serial_number), fmt_quantity(it.quantity),
                                        fmt_money(it.price)]) for it in self.items])
         kinds = dict(ATTACHMENT_KINDS)
-        self.file_list.set_rows([(a, [a.filename, kinds.get(a.kind, a.kind), f"{len(a.data) / 1024:.0f} KB"])
+        self.file_list.set_rows([(a, [a.filename, kinds.get(a.kind, a.kind), fmt_size(_size(a))])
                                  for a in self.files])
         # liste rastu sa dodavanjem (prazne se ne prikazuju), prozor prati sadržaj
         self.item_list.fit_rows()
@@ -246,11 +248,11 @@ class _ItemsAndFiles:
         a = self.file_list.selected()
         if a is None:
             show_error(self.dlg, _("Izaberite fajl u listi."))
-        elif previewable(a.filename):
+        elif isinstance(a, AttachmentInput) and previewable(a.filename):
             show_larger(self.dlg, a.filename, a.data)
         else:
             show_error(self.dlg, _("U programu mogu da se pregledaju slike, PDF, Word (.docx) i Excel (.xlsx). "
-                                 "Ovaj fajl otvorite na računaru."),
+                                 "Ostale fajlove i video snimke otvorite na računaru."),
                        _("Pregled"))
 
     def _remove_file(self, _evt: wx.CommandEvent) -> None:
@@ -260,28 +262,36 @@ class _ItemsAndFiles:
             self._refresh()
 
 
-def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput]:
-    """Izabrani fajlovi; fotografije se smanjuju po podešavanju firme (ADR-033, ADR-056)."""
+def _size(a: AttachmentInput | VideoFile) -> int:
+    return a.size if isinstance(a, VideoFile) else len(a.data)
+
+
+def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput | VideoFile]:
+    """Izabrani fajlovi; fotografije se smanjuju po podešavanju firme (ADR-033, ADR-056), a snimke smanjuje server."""
     from reklamacije.apps.desktop.photos import prepare_photo
     from reklamacije.core.services.settings import PHOTO_MAX_KEY
 
     max_px = state.settings.get_int(PHOTO_MAX_KEY)
-    out: list[AttachmentInput] = []
-    with wx.FileDialog(parent, _("Izaberite fotografije ili dokumente"),
-                       wildcard=_("Slike i dokumenti") + " (*.jpg;*.jpeg;*.png;*.heic;*.pdf;*.doc;*.docx;*.xlsx)|"
-                       "*.jpg;*.jpeg;*.png;*.heic;*.pdf;*.doc;*.docx;*.xlsx|" + _("Svi fajlovi") + " (*.*)|*.*",
+    out: list[AttachmentInput | VideoFile] = []
+    with wx.FileDialog(parent, _("Izaberite fotografije, snimke ili dokumente"),
+                       wildcard=_("Slike, snimci i dokumenti") + " (*.jpg;*.png;*.heic;*.mp4;*.mov;*.pdf;*.docx;*.xlsx…)|"
+                       "*.jpg;*.jpeg;*.png;*.heic;*.mp4;*.mov;*.m4v;*.3gp;*.webm;*.pdf;*.doc;*.docx;*.xlsx|" + _("Svi fajlovi") + " (*.*)|*.*",
                        style=wx.FD_OPEN | wx.FD_MULTIPLE | wx.FD_FILE_MUST_EXIST) as dlg:
         if dlg.ShowModal() != wx.ID_OK:
             return out
         paths = [Path(p) for p in dlg.GetPaths()]
     for p in paths:
         size = p.stat().st_size
+        if is_video(p.name) and size and server_takes_videos(state):
+            out.append(VideoFile(p, size))
+            continue
         if size > MAX_ATTACHMENT:
-            wx.MessageBox(_(f"Fajl „{p.name}“ je veći od 50 MB i neće biti dodat."), _("Prilog"),
+            wx.MessageBox(_(f"Fajl „{p.name}“ je veći od 50 MB i neće biti dodat.")
+                          + (_("\n\nVeće snimke prima server od izmene 23.") if is_video(p.name) else ""), _("Prilog"),
                           wx.OK | wx.ICON_WARNING, parent)
             continue
         mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-        kind = "foto" if mime.startswith("image/") else "dokument"
+        kind = "foto" if mime.startswith("image/") else VIDEO if is_video(p.name) else "dokument"
         data = p.read_bytes()
         with wx.BusyCursor():
             name, data, mime = prepare_photo(p.name, data, mime, max_px)
@@ -439,8 +449,15 @@ class ComplaintFormDialog(wx.Dialog):
         if result is None:
             return
         self.result = result
+        # snimci idu posle čuvanja: prekid slanja ne dira već sačuvanu reklamaciju (ADR-061)
+        videos = [a for a in self.lists.files if isinstance(a, VideoFile)]
+        unsent = [v.filename for v in videos if not send_video(self, self.state, result.complaint_id, v)]
         msg = _(f"Reklamacija je sačuvana pod brojem {result.number}.")
         extra = _important(result.warnings)
+        if len(videos) > len(unsent):
+            extra.append(_(SENT))
+        if unsent:
+            extra.append(_(f"Snimak nije poslat: {', '.join(unsent)}. Dodajte ga iz otvorene reklamacije, na kartici Prilozi."))
         if extra:
             msg += "\n\n" + _("Napomene:") + "\n• " + "\n• ".join(extra)
         show_info(self, msg, _("Sačuvano"))
@@ -453,6 +470,7 @@ class ComplaintFormDialog(wx.Dialog):
             raise ValidationError(_("Datum prijema ne može biti u budućnosti."))
         if not self.lists.items:
             raise ValidationError(_("Dodajte najmanje jedan artikal."))
+        files = [a for a in self.lists.files if isinstance(a, AttachmentInput)]
         if self.module is Module.B2C:
             assert self.store_id is not None
             c = self.consumer
@@ -466,7 +484,7 @@ class ComplaintFormDialog(wx.Dialog):
                 goods_category=f.value("category"), defect_description=f.get("defect"),
                 consumer_statement=f.get("statement"), consumer_request=f.value("request"),
                 consumer_request_note=f.get("request_note"), employee_note=f.get("note"),
-                resolved_on_receipt=bool(f.value("on_receipt")), attachments=self.lists.files)
+                resolved_on_receipt=bool(f.value("on_receipt")), attachments=files)
             return self.state.complaints.create_b2c(self.state.user, data)
         i = self.partner_choice.GetSelection()
         if i == wx.NOT_FOUND or not self.partners:
@@ -478,7 +496,7 @@ class ComplaintFormDialog(wx.Dialog):
             defect_description=f.get("defect"), employee_note=f.get("note"), goods_category=f.value("category"),
             agreed_response_days=parse_int(f.get("resp_days"), _("Rok za odgovor"), minimum=1, maximum=365),
             agreed_resolution_days=parse_int(f.get("res_days"), _("Rok za rešavanje"), minimum=1, maximum=365),
-            attachments=self.lists.files)
+            attachments=files)
         return self.state.complaints.create_b2b(self.state.user, data2)
 
 
@@ -620,6 +638,72 @@ class InspectionDialog(FormDialog):
             self.state.complaints.inspection_returned(self.state.user, self.c.id, on, f.get("note"))
         else:
             self.state.complaints.send_to_inspection(self.state.user, self.c.id, f.get("place"), on, f.get("note"))
+        return True
+
+
+class MessageDialog(FormDialog):
+    """Poruka za kupca (ADR-059): program je sastavi, zaposleni je kopira i pošalje, pa upiše u istoriju da je poslata."""
+
+    def __init__(self, parent: wx.Window, state: AppState, c: Complaint) -> None:
+        super().__init__(parent, _("Poruka kupcu"), cols=1)
+        self.state, self.c = state, c
+        self.messages = {m.kind: m for m in messages.suggestions(c)}
+        f = self.form
+        kind = f.choice("kind", _("Poruka"), [(m.kind, _(m.title)) for m in self.messages.values()])
+        f.text("phone", _("Telefon kupca"), (c.customer_snapshot or {}).get("phone") or "", readonly=True, width=420)
+        self.text = f.text("text", _("Tekst (može da se menja)"), multiline=True, width=420)
+        self.text.SetMinSize(wx.Size(420, 130))
+        self.plain = f.check("plain", _("Bez kvačica (manje SMS poruka)"), True)
+        self.info = wx.StaticText(self.body, label="\n")
+        self.extra.Add(self.info, 0, wx.EXPAND | wx.BOTTOM, 8)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(button(self.body, _("Kopiraj tekst"), lambda _e: self._copy(self.text.GetValue(), _("Tekst je kopiran.")), primary=True),
+                0, wx.RIGHT, 8)
+        row.Add(button(self.body, _("Kopiraj broj telefona"), lambda _e: self._copy(f.get("phone"), _("Broj je kopiran."))))
+        self.extra.Add(row)
+        kind.Bind(wx.EVT_CHOICE, lambda _e: self._fill())
+        self.plain.Bind(wx.EVT_CHECKBOX, lambda _e: self._fill())
+        self.text.Bind(wx.EVT_TEXT, lambda _e: self._count())
+        can = state.supports("complaints", "record_message") and Status(c.status) not in FINAL and state.can(
+            Action.EDIT, business_entity_id=c.business_entity_id, store_id=c.store_id, module=c.module)
+        self.finish(_("Upiši da je poslata"), note=_(
+            "Program ne šalje poruku sam. Kopirajte tekst i pošaljite ga sa telefona. Ako reklamaciju otvorite u\n"
+            "pregledaču na telefonu, dugme otvara poruku sa upisanim brojem i tekstom.\n"
+            "Poruka je samo obaveštenje. Odgovor na reklamaciju izdajte i dalje kao dokument."))
+        ok = self.FindWindow(wx.ID_OK)
+        if ok is not None:
+            ok.Enable(can)
+            if not state.supports("complaints", "record_message"):  # poruka može da se kopira, samo se ne beleži
+                ok.SetLabel(_("Upis traži noviji server"))
+                self.Fit()
+        self._fill()
+
+    def _fill(self) -> None:
+        text = self.messages[self.form.value("kind")].text
+        self.text.ChangeValue(messages.without_diacritics(text) if self.plain.GetValue() else text)
+        self._count()
+
+    def _count(self) -> None:
+        text = self.text.GetValue()
+        line = _(f"Znakova: {len(text)}   SMS poruka: {messages.sms_parts(text)}")
+        self.info.SetLabel(line + "\n" + _(self.messages[self.form.value("kind")].warning))
+
+    def _copy(self, text: str, done: str) -> None:
+        if not text:
+            show_error(self, _("Nema šta da se kopira."))
+            return
+        if wx.TheClipboard.Open():
+            try:
+                wx.TheClipboard.SetData(wx.TextDataObject(text))
+                wx.TheClipboard.Flush()
+            finally:
+                wx.TheClipboard.Close()
+            self.info.SetLabel(done + "\n")
+        else:
+            show_error(self, _("Kopiranje nije uspelo. Označite tekst i pritisnite Ctrl+C."))
+
+    def submit(self) -> bool:
+        self.state.complaints.record_message(self.state.user, self.c.id, self.text.GetValue())
         return True
 
 

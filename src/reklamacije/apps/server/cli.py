@@ -491,6 +491,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     # izvoz firme pri prelasku (lični podaci) – u folderu podataka servera, ne u sistemskom privremenom
     backups = os.environ.get("DNEVNIK_SERVER_KOPIJE", "").strip()
     upload_dir = Path(backups).parent / "prelazak" if backups else None
+    video_dir = Path(backups).parent / "snimci" if backups else None
     try:
         owner_from = owner_networks(os.environ.get(ENV_OWNER_FROM, ""))
     except ValueError as exc:
@@ -499,7 +500,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     try:
         from reklamacije.infrastructure.server_db import backup
 
-        app = create_app(system, data, upload_dir=upload_dir, owner_from=owner_from,
+        app = create_app(system, data, upload_dir=upload_dir, video_dir=video_dir, owner_from=owner_from,
                          make_backup=(lambda: backup.create(url, Path(backups)).path.name) if backups else None)
     except AttachmentKeyError as exc:
         print(exc)

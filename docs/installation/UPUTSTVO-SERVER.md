@@ -89,6 +89,11 @@ Otisak se pita samo jednom po računaru. Obnova sertifikata ili nova adresa ne m
 za rad van firme) – Podešavanja → Server → **Adrese servera…**. Svaka adresa mora biti u sertifikatu
 (§8). Postupak: `VODIC-ZA-INSTALACIJU.md` §6a.
 
+**Server dobija novu IP adresu (ADR-060):** prvo novu adresu dodajte u sertifikat (§8), pa je na svakom računaru administrator upiše kao
+glavnu: Podešavanja → Server → **Adrese servera…**. Računar se ne povezuje ponovo i ne treba mu nov kod, a stara adresa ostaje kao rezervna.
+Najlakše je dok server još radi i na staroj adresi. Ako se adresa promeni ranije, administrator na tom računaru može da se prijavi bez veze
+samo ako se na njemu već prijavljivao. Zato na računarima držite i rezervnu adresu.
+
 ## 5. Rezervne kopije
 
 * Automatski po **rasporedu** – podrazumevano svaki dan, čuva se poslednjih **14** automatskih
@@ -110,6 +115,9 @@ za rad van firme) – Podešavanja → Server → **Adrese servera…**. Svaka a
   Ako nađe problem, ponavlja se svaki dan dok se ne reši. Ručno: `dnevnik-server proveri-kopije`.
   Ishod poslednje provere prikazuje `dnevnik-server zauzece`. Ako je neka kopija oštećena, odmah
   napravite novu ručnu kopiju i proverite disk.
+* **Video snimci** (ADR-061) najviše povećavaju zauzeće: minut u Full HD ima do 31 MB, a u HD do 16 MB, i čuva se jednom u bazi i jednom
+  u kopijama. Snimak koji još čeka obradu je u `podaci/snimci` i nije u kopiji. Kada na disku ostane manje od 3 GB, server ne prima nove
+  snimke. Server na Windows-u ne smanjuje snimke, nego čuva original (do 2 GB).
 * Zauzeće (baza, prilozi, kopije, slobodan disk, poslednja provera): `dnevnik-server zauzece`.
 
 **Kopije na istom računaru ne štite od kvara diska, krađe ili ransomware-a.** Redovno (npr. nedeljno)

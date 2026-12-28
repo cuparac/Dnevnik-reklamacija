@@ -22,6 +22,8 @@ from reklamacije.apps.desktop.presenters import (
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.transfer_ui import export_data, import_merge
 from reklamacije.apps.desktop.widgets import DateInput, SimpleList, button, confirm, run_action, show_error, show_info
+from reklamacije.apps.desktop.video_ui import server_takes_videos
+from reklamacije.core.complaints.video import HEIGHTS
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
 from reklamacije.core.services.audit import AccessEntry, AuditEntry, AuditFilter
@@ -70,7 +72,15 @@ class SettingsView(wx.Panel):
         p = wx.Panel(self.nb)
         grid = wx.FlexGridSizer(cols=2, vgap=10, hgap=12)
         self.spins: dict[str, wx.SpinCtrl] = {}
+        self.choices: dict[str, tuple[wx.Choice, list[int]]] = {}
         for key, d in SETTINGS.items():
+            if d.choices:  # rezolucija snimaka – ima smisla samo uz server koji ih smanjuje (ADR-061)
+                if server_takes_videos(self.state):
+                    grid.Add(wx.StaticText(p, label=_(d.label)), 0, wx.ALIGN_CENTER_VERTICAL)
+                    pick = wx.Choice(p, choices=[_(HEIGHTS[v]) for v in d.choices])
+                    self.choices[key] = pick, list(d.choices)
+                    grid.Add(pick)
+                continue
             grid.Add(wx.StaticText(p, label=_(d.label)), 0, wx.ALIGN_CENTER_VERTICAL)
             sp = wx.SpinCtrl(p, min=d.minimum, max=d.maximum, initial=d.default)
             self.spins[key] = sp
@@ -117,6 +127,10 @@ class SettingsView(wx.Panel):
             for key, sp in self.spins.items():
                 if sp.GetValue() != self.state.settings.get_int(key):
                     self.state.settings.set_int(self.state.user, key, sp.GetValue())
+            for key, (pick, values) in self.choices.items():
+                value = values[pick.GetSelection()]
+                if value != self.state.settings.get_int(key):
+                    self.state.settings.set_int(self.state.user, key, value)
             return True
 
         if run_action(self, save):
@@ -127,6 +141,11 @@ class SettingsView(wx.Panel):
         p = wx.Panel(self.nb)
         s = wx.BoxSizer(wx.VERTICAL)
         self.holiday_list = SimpleList(p, [(_("Datum"), 120), (_("Naziv"), 560)])
+        self.holiday_note = wx.StaticText(p, label=_(
+            "Praznici još nisu stigli: na serveru je starije izdanje koje ih ne upisuje samo.\n"
+            "Nadogradite server, pa kliknite Podešavanja → Server → Sinhronizuj sada."))
+        self.holiday_note.SetFont(theme.font(10, bold=True))
+        s.Add(self.holiday_note, 0, wx.LEFT | wx.TOP, 12)
         s.Add(self.holiday_list, 1, wx.EXPAND | wx.ALL, 12)
         row = wx.BoxSizer(wx.HORIZONTAL)
         self.add_holiday_btn = button(p, _("Dodaj…"), self._add_holiday)
@@ -136,7 +155,7 @@ class SettingsView(wx.Panel):
         s.Add(row, 0, wx.LEFT | wx.BOTTOM, 12)
         who = (_("Na serveru su praznici zajednički za sve firme.") if self.server
                else _("Ostale neradne dane dodaje firma."))
-        s.Add(theme.muted(p, _("Zakonski neradni praznici za tekuću i sledeću godinu dodaju se sami. ") + who + "\n" +
+        s.Add(theme.muted(p, _("Državni praznici i pravoslavni Božić i Vaskrs, za tekuću i sledeću godinu, dodaju se sami. ") + who + "\n" +
                           _("Rok za potrošača koji ističe na praznik ili u nedelju pomera se na prvi naredni radni dan. Praznici\n"
                             "utiču i na rokove u radnim danima (npr. ugovoreni B2B rokovi).")),
               0, wx.LEFT | wx.BOTTOM, 12)
@@ -145,6 +164,9 @@ class SettingsView(wx.Panel):
 
     def _load_holidays(self) -> None:
         self.holiday_list.set_rows([(h, [fmt_date(h.day), h.name]) for h in self.state.settings.list_holidays()])
+        mode = self.state.server
+        self.holiday_note.Show(mode is not None and not mode.info.state_holidays)
+        self.holiday_note.GetParent().Layout()
 
     def _add_holiday(self, _evt: wx.CommandEvent) -> None:
         dlg = HolidayDialog(self, self.state)
@@ -673,6 +695,9 @@ class SettingsView(wx.Panel):
         for key, sp in self.spins.items():
             sp.SetValue(self.state.settings.get_int(key))
             sp.Enable(admin)
+        for key, (pick, values) in self.choices.items():
+            pick.SetSelection(values.index(self.state.settings.get_int(key)))
+            pick.Enable(admin)
         self.save_general.Enable(admin)
         self.add_holiday_btn.Enable(admin and not self.server)
         self.remove_holiday_btn.Enable(admin and not self.server)

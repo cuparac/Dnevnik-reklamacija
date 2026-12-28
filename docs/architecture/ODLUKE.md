@@ -1065,3 +1065,42 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   čl. 1–3a, za tekuću i sledeću godinu, jednom po godini (`core/deadlines/holidays.py`). Uklonjen dan se ne vraća. Uz server ih dodaje
   server, pri pokretanju i uz dnevni zadatak kopija. Ako se zakon promeni, potrebna je nadogradnja.
 - Bez migracije i novih zavisnosti. Verzija je 0.9.0, `__revision__` 21, a najstariji dozvoljen program ostaje 0.1.0.
+
+## ADR-059: Poruka kupcu (28.12.2026, izmena 23)
+
+- Zahtev vlasnika. Program samo sastavlja kratku poruku (`core/complaints/messages.py`), a šalje je zaposleni sa svog telefona. Nema SMS
+  servisa: on bi tražio ugovor, trošak po poruci i slanje podataka kupca trećoj strani, pa je to posebna odluka.
+- Prva je ponuđena poruka koja odgovara stanju reklamacije. Ako odluka ili pregled nisu upisani, piše upozorenje.
+- Tekst je podrazumevano bez kvačica: sa njima u jedan SMS staje 70 umesto 160 znakova.
+- Posle potvrde zaposlenog tekst ide u istoriju, a događaj u evidenciju. Datum slanja odgovora i rokovi se **ne menjaju**: da li je SMS
+  dovoljan kao zakonski odgovor nije pravno provereno, pa se odgovor i dalje izdaje kao dokument.
+
+## ADR-060: Promena glavne adrese servera (28.12.2026, izmena 23)
+
+- Dopuna ADR-035. Administrator menja glavnu adresu na računaru, bez novog koda za povezivanje. Token računara je u skladištu vezan za
+  adresu, pa se prebacuje; stari se briše tek kada je novo podešavanje sačuvano. Dosadašnja glavna adresa ostaje kao rezervna.
+- Nova adresa se proverava istim sertifikatom firme i postojećom prijavom. Ako server na njoj ne poznaje ovaj računar, izmena se odbija, jer
+  bi program inače to shvatio kao opoziv i obrisao lokalnu kopiju.
+- Adresa se ne menja automatski na svim računarima.
+
+## ADR-061: Video snimak kao prilog (28.12.2026, izmena 23)
+
+- Vlasnik je odobrio `ffmpeg` na serveru i snimke bez ograničenja dužine, a rezoluciju bira administrator (`snimci_visina`: 1080,
+  podrazumevano, ili 720).
+- **Prijem** (`apps/server/video.py`): MP4, MOV, 3GP i WEBM, prepoznati po sadržaju, u delovima od 8 MB. Posle prekida se nastavlja od
+  primljenog, a isti fajl istog korisnika i kasnije, do 24 sata. Slanje se odbija ako bi na disku servera ostalo manje od 3 GB.
+- **Upozorenje na prostor:** ispod 10 GB slobodno na disku servera administrator firme dobija poruku (program i pregledač), a ostali ne. Meri
+  se disk na kome je folder `podaci`; baza u Docker-u je obično na istom disku.
+- **Obrada** u pozadini, jedan po jedan snimak, sa nižim prioritetom: H.264 i AAC u MP4, najviše 4 Mbit/s (1080p) ili 2 Mbit/s (720p) i 30
+  slika u sekundi. Manji snimak se ne uvećava, a lokacija i drugi podaci o snimanju se brišu. Rezultat može imati najviše 2 GB (kolona
+  `size`), što je oko 70 minuta u 1080p.
+- Snimak postaje prilog tek kada je obrađen, pa stariji programi i baza ne znaju za međustanje. Bez migracije: stanje je u fajlu pored snimka
+  i preživi ponovno pokretanje. Ako kompresija ne uspe, čuva se original. Server na Windows-u nema `ffmpeg` i uvek čuva original.
+- **Original** je do kraja obrade nešifrovan u folderu `podaci/snimci` (samo za korisnika servera), jer `ffmpeg` mora da ga čita; posle se
+  briše. Rezervna kopija ne obuhvata snimke koji još čekaju obradu.
+- `ffmpeg` se pokreće bez ljuske, sa zadatom vrstom fajla i pristupom samo lokalnim fajlovima. Dolazi iz Debian-a pri gradnji slike.
+- **Puštanje i preuzimanje** su u delovima (HTTP Range za pregledač; iPhone ga zahteva). Baza i rezervne kopije takođe rade blok po blok, da
+  veliki snimak ne zauzme memoriju servera. CSP je dopunjen sa `media-src 'self'`.
+- Računari snimke ne preuzimaju unapred, da ne pune disk i vezu; otvaraju se dok ima veze sa serverom. Program do izmene 22 preuzima svaki
+  prilog odjednom, pa umesto snimka većeg od 50 MB dobija kratak tekst.
+- U lokalnom režimu (bez servera) nema kompresije i ostaje 50 MB.

@@ -3,9 +3,9 @@
 # Sadrži samo serverske pakete (grupa „server“ iz uv.lock), bez wxPython-a i desktop paketa.
 FROM python:3.14-slim-trixie
 
-# pg_dump / pg_restore iste glavne verzije kao baza (rezervne kopije servera)
+# pg_dump / pg_restore iste glavne verzije kao baza (rezervne kopije servera); ffmpeg smanjuje video snimke (ADR-061)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client-17 \
+    && apt-get install -y --no-install-recommends postgresql-client-17 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv

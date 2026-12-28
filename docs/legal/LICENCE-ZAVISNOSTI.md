@@ -28,6 +28,7 @@
 | pycparser | BSD-3-Clause | Da (samo server) |
 | PostgreSQL (baza servera) | PostgreSQL License (permisivna) | Da |
 | Docker slike za Linux server (ADR-030, 7.6): `postgres:17`, `python:3.14-slim-trixie` (Debian), `uv` 0.13.13 u slici | PostgreSQL License; PSF + licence paketa Debian-a; uv – MIT ili Apache-2.0 | Slike preuzima i gradi računar firme (mi ih ne objavljujemo); paket servera nosi THIRD-PARTY-NOTICES za Python pakete servera |
+| `ffmpeg` iz Debian-a, u slici servera (ADR-061) – smanjivanje video snimaka, pokreće se kao poseban program | GPL-2.0+ (Debian izdanje sa x264) | Preuzima ga računar firme od Debian-a pri gradnji slike; mi ga ne objavljujemo. Ako se jednom isporučuje gotova slika, uz nju idu tekst GPL-a i izvor. Patentna prava za H.264 nisu proverena – za pravnu proveru pre komercijalne distribucije |
 | Docker slika `caddy:2.11.9-alpine` – HTTPS za pristup sa telefona (ADR-048) | Apache-2.0 + licence paketa Alpine-a | Slika se preuzima na računar firme samo ako se pristup uključi; mi je ne objavljujemo |
 | PyInstaller bootloader u `dnevnik-server.exe` (Windows server) | GPL-2.0+ sa izuzetkom za bootloader | Da – licenca u THIRD-PARTY-NOTICES paketa servera |
 | **Testovi servera (grupa `server-dev`)** – samo razvoj | | |

@@ -51,13 +51,15 @@ class Greska extends Error {
   constructor(tekst, vrsta) { super(tekst); this.vrsta = vrsta; }
 }
 
+/** `telo` je objekat (JSON) ili fajl (šalje se kakav jeste). */
 async function zovi(putanja, telo) {
+  const fajl = telo instanceof Blob;
   let r;
   try {
     r = await fetch(API + putanja, {
       method: telo === undefined ? "GET" : "POST", credentials: "same-origin", cache: "no-store",
-      headers: { "X-Dnevnik-Telefon": "1", ...(telo === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: telo === undefined ? undefined : JSON.stringify(telo),
+      headers: { "X-Dnevnik-Telefon": "1", ...(telo === undefined ? {} : { "Content-Type": fajl ? "application/octet-stream" : "application/json" }) },
+      body: telo === undefined || fajl ? telo : JSON.stringify(telo),
     });
   } catch {
     $("veza").hidden = false;
@@ -283,6 +285,7 @@ function ekranSpiska() {
   postavi(h("div", { klasa: "radnje" },
       ja.unos || ja.unos_b2b ? h("button", { klasa: "glavno", onclick: () => { location.hash = "#/nova"; } }, nacrt ? "Nastavi započet unos" : "+ Nova reklamacija") : "",
       ja.izvestaji ? h("button", { klasa: "sporedno", onclick: () => { location.hash = "#/izvestaji"; } }, "Izveštaji") : ""),
+    ja.upozorenje ? h("p", { klasa: "greska", role: "alert" }, ja.upozorenje) : "",
     brojke, h("div", { klasa: "filteri" }, pretraga, status,
     ja.prodavnice.length > 1 ? prodavnica : "", ja.moduli.length > 1 ? modul : ""), rezultat,
     h("p", { klasa: "prazno" }, `Ovaj uređaj: ${ja.uredjaj}`));
@@ -315,7 +318,7 @@ function crtajReklamaciju(r) {
   zaglavlje(r.broj, r.kupac.name, "#/");
   const veza = (sema, v) => v ? h("a", { href: `${sema}:${v.replace(/[^\d+\w.@-]/g, "")}` }, v) : "";
   const o = r.odgovor;
-  const slike = r.prilozi.filter((p) => p.slika), ostali = r.prilozi.filter((p) => !p.slika && !p.generisan);
+  const slike = r.prilozi.filter((p) => p.slika), snimci = r.prilozi.filter((p) => p.video), ostali = r.prilozi.filter((p) => !p.slika && !p.video && !p.generisan);
   const izdati = r.prilozi.filter((p) => p.generisan), sme = r.sme.izmena, b2c = r.modul !== "B2B";
   const dugme = (naziv, radnja, glavno) => h("button", { klasa: glavno ? "glavno" : "sporedno", onclick: () => radnja(r) }, naziv);
   const naPregledu = r.pregled && !r.pregled.vraceno;
@@ -325,6 +328,7 @@ function crtajReklamaciju(r) {
       naPregledu ? h("p", { klasa: "bledo" }, `Roba je na pregledu od ${datum(r.pregled.poslato)}: ${r.pregled.kuda}`) : "",
       r.sme.statusi.length ? dugme("Promeni status", ekranStatusa, true) : "",
       sme ? dugme(o.poslat ? "Izmeni odgovor" : "Upiši odgovor i odluku", ekranOdgovora) : "",
+      sme ? dugme("Poruka kupcu (SMS)", ekranPoruke) : "",
       sme ? dugmadZaPriloge((fajlovi) => dodajPriloge(r, fajlovi)) : "",
       sme ? h("details", { open: matchMedia("(min-width: 900px)").matches }, h("summary", {}, "Još radnji"),
         dugme("Dodaj napomenu", ekranNapomene), dugme("Ispravi podatke", ekranIspravke),
@@ -367,9 +371,14 @@ function crtajReklamaciju(r) {
       ["Predlog", o.predlog], ["Potrošač", r.izjasnjenje && `${r.izjasnjenje.saglasan ? "saglasan" : "nije saglasan"} (${datum(r.izjasnjenje.primljeno)})`]])) : "",
     r.produzenje ? kartica("Produžen rok", podaci([["Novi rok", datum(r.produzenje.rok)], ["Saglasnost kupca", datum(r.produzenje.saglasnost)], ["Razlog", r.produzenje.razlog]])) : "",
     r.resena ? kartica("Rešenje", podaci([["Rešena", datum(r.resena)], ["Način rešavanja", r.nacin_resavanja]])) : "",
-    slike.length || ostali.length ? kartica("Slike i prilozi",
+    slike.length || snimci.length || ostali.length || r.snimci_u_obradi.length ? kartica("Slike i prilozi",
+      r.snimci_u_obradi.map((s) => h("div", { klasa: "stavka vrh" }, h("p", { klasa: s.greska ? "greska" : "bledo" }, s.greska ? `${s.naziv}: ${s.greska}` : `${s.naziv}: server smanjuje snimak, pojaviće se ovde kada bude gotov.`),
+        s.greska && s.moj ? h("button", { klasa: "sporedno malo", onclick: async () => { try { await zovi(`/snimci/${s.id}/odustani`, {}); ekranReklamacije(r.id); } catch (g) { poruka(g.message); } } }, "Skloni")
+          : s.greska ? "" : h("button", { klasa: "sporedno malo", onclick: () => ekranReklamacije(r.id) }, "Osveži"))),
       h("div", { klasa: "slike" }, slike.map((p) => h("button", { "aria-label": `Otvori sliku ${p.naziv}`, onclick: () => otvoriSliku(p, r) },
         h("img", { src: `${API}/prilozi/${p.id}`, alt: p.naziv, loading: "lazy" })))),
+      snimci.map((p) => h("div", { klasa: "stavka vrh" }, h("button", { klasa: "sporedno malo", onclick: () => otvoriSnimak(p) }, `▶ ${p.naziv} (${Math.max(1, Math.round(p.velicina / 1048576))} MB)`),
+        sme ? h("button", { klasa: "sporedno malo", onclick: () => ekranUklanjanja(r, p) }, "Ukloni") : "")),
       ostali.map((p) => h("div", { klasa: "stavka vrh" }, vezaPriloga(`/prilozi/${p.id}`, p.naziv, !p.pdf),
         sme ? h("button", { klasa: "sporedno malo", onclick: () => ekranUklanjanja(r, p) }, "Ukloni") : ""))) : "",
   ];
@@ -386,6 +395,17 @@ function otvoriSliku(p, r) {
   const d = h("dialog", { "aria-label": p.naziv }, h("div", {}, slika), h("button", { "aria-label": "Zatvori sliku", onclick: () => d.close() }, "✕"),
     r.sme.izmena ? h("button", { klasa: "ukloni-sliku", onclick: () => { d.close(); ekranUklanjanja(r, p); } }, "Ukloni") : "");
   d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
+/** Snimak se učitava tek na dodir, u delovima. */
+function otvoriSnimak(p) {
+  const greska = h("p", { klasa: "snimak-greska", role: "alert", hidden: true }, "Ovaj pregledač ne može da pusti snimak. Otvorite ga u programu na računaru.");
+  const v = h("video", { src: `${API}/prilozi/${p.id}`, controls: true, playsinline: true, autoplay: true, onerror: () => { v.hidden = true; greska.hidden = false; } });
+  const sat = setInterval(() => { if (!v.paused) radi(); }, 20000);  // dok snimak traje korisnik nije neaktivan
+  const d = h("dialog", { "aria-label": p.naziv }, h("div", {}, v, greska), h("button", { "aria-label": "Zatvori snimak", onclick: () => d.close() }, "✕"));
+  d.addEventListener("close", () => { clearInterval(sat); v.pause(); v.removeAttribute("src"); v.load(); d.remove(); });
   document.body.append(d);
   d.showModal();
 }
@@ -433,6 +453,49 @@ function ekranOdgovora(r) {
     h("p", { klasa: "bledo" }, "Ovde se upisuje odgovor koji je poslat kupcu; program ga ne šalje sam. Ako se reklamacija prihvata, upišite kako će biti rešena i do kada. Ako se ne prihvata ili se prihvata delimično, upišite obrazloženje."),
   ], "Sačuvaj odgovor", "odgovor",
   (v) => ({ ...v, primljen: v.primljen || null, odluka: v.odluka || null, dostava: v.dostava || null }), "Odgovor je sačuvan.");
+}
+
+/** Isto kao without_diacritics u programu: sa kvačicama u jedan SMS staje 70 umesto 160 znakova. */
+const bezKvacica = (t) => t.replace(/đ/g, "dj").replace(/Đ/g, "Dj").replace(/[„“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** Program sastavi poruku, a šalje je zaposleni sa telefona (ADR-059). */
+function ekranPoruke(r) {
+  zaglavlje("Poruka kupcu", r.broj);
+  scrollTo(0, 0);
+  ucitaj(() => zovi(`/reklamacije/${r.id}/poruke`), (d) => {
+    const nadji = () => d.poruke.find((p) => p.vrsta === vrsta.value);
+    const vrsta = izbor("vrsta", d.poruke.map((p) => [p.vrsta, p.naziv]), d.poruke[0].vrsta, { onchange: () => upisi() });
+    const kvacice = h("input", { type: "checkbox", name: "bez", checked: true, onchange: () => upisi() });
+    const poljeTeksta = h("textarea", { name: "tekst", required: true, maxlength: d.najvise, rows: 7, oninput: () => osveziVezu() });
+    const upozorenje = h("p", { klasa: "greska", role: "status" });
+    const telefon = d.telefon.replace(/[^\d+]/g, "");
+    const veza = h("a", { klasa: "glavno", href: "#" }, "Otvori u porukama");
+    // iPhone i Android različito odvajaju tekst od broja
+    const osveziVezu = () => { veza.setAttribute("href", `sms:${telefon}${/iphone|ipad|macintosh/i.test(navigator.userAgent) ? "&" : "?"}body=${encodeURIComponent(poljeTeksta.value)}`); };
+    const upisi = () => {
+      const p = nadji();
+      poljeTeksta.value = kvacice.checked ? bezKvacica(p.tekst) : p.tekst;
+      upozorenje.textContent = p.upozorenje;
+      upozorenje.hidden = !p.upozorenje;
+      osveziVezu();
+    };
+    const kopiraj = h("button", { type: "button", klasa: "sporedno", onclick: async () => {
+      try { await navigator.clipboard.writeText(poljeTeksta.value); poruka("Tekst je kopiran."); } catch { poljeTeksta.select(); poruka("Označite tekst i kopirajte ga."); }
+    } }, "Kopiraj tekst");
+    upisi();
+    const nazad = () => ekranReklamacije(r.id);
+    postavi(obrazac([polje("Poruka", vrsta), upozorenje, polje("Tekst (može da se menja)", poljeTeksta),
+      h("label", { klasa: "kvacica" }, kvacice, "Bez kvačica (manje SMS poruka)"),
+      h("p", { klasa: "bledo" }, telefon ? `Telefon kupca: ${d.telefon}` : "Kupac nema upisan telefon."),
+      telefon && matchMedia("(pointer: coarse)").matches ? veza : "", kopiraj,
+      h("p", { klasa: "bledo" }, "Poruku šaljete vi, sa svog telefona. Kada je pošaljete, upišite to u istoriju. Poruka je samo obaveštenje: odgovor na reklamaciju izdajte i dalje kao dokument.")],
+    "Upiši da je poslata", async (v) => {
+      await zovi(`/reklamacije/${r.id}/poruka`, { tekst: v.tekst, verzija: r.verzija });
+      poruka("Upisano u istoriju.");
+      nazad();
+    }, "kartica"), h("button", { klasa: "sporedno", onclick: nazad }, "Odustani"));
+  }, () => ekranPoruke(r));
 }
 
 function ekranNapomene(r) {
@@ -557,11 +620,16 @@ async function pripremiSliku(fajl, px) {
   return { podaci, mali };
 }
 
+const VIDEO = [".mp4", ".mov", ".m4v", ".3gp", ".webm"];
 const nastavak = (naziv) => (naziv.match(/\.[^.]+$/) || [""])[0].toLowerCase();
 
 /** Slika se smanjuje; dokument (i HEIC koji pregledač ne ume da otvori) ide ceo, ako je vrsta dozvoljena. */
 async function pripremiPrilog(f, d) {
   const n = nastavak(f.name);
+  if (f.type.startsWith("video/") || VIDEO.includes(n)) {
+    if (!f.size) throw new Greska(`„${f.name}“ je prazan.`);
+    return { video: true, naziv: f.name || "Snimak", fajl: f, podaci: "" };
+  }
   if (f.type.startsWith("image/") || [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"].includes(n)) {
     try { return { slika: true, naziv: f.name, ...(await pripremiSliku(f, d.slika_px)) }; } catch (g) { if (n !== ".heic") throw g; }
   }
@@ -577,7 +645,7 @@ async function pripremiPrilog(f, d) {
   return { slika: false, naziv: f.name, podaci: url.slice(url.indexOf(",") + 1) };
 }
 
-/** „Slikaj“ (samo telefon), „Izaberi slike“ i „Dodaj dokument“. */
+/** „Slikaj“ i „Snimi“ (samo telefon), „Izaberi slike“ i „Dodaj dokument“. */
 function dugmadZaPriloge(primi) {
   const biraj = (naziv, opis) => {
     const ulaz = h("input", { type: "file", hidden: true, ...opis, onchange: async () => {
@@ -589,22 +657,55 @@ function dugmadZaPriloge(primi) {
   };
   const dodirom = matchMedia("(pointer: coarse)").matches;
   return h("div", { klasa: "uredno" }, dodirom ? biraj("Slikaj", { accept: "image/*", capture: "environment" }) : "",
-    biraj(dodirom ? "Izaberi slike" : "Dodaj slike", { accept: "image/*", multiple: true }), biraj("Dodaj dokument", { multiple: true }));
+    dodirom ? biraj("Snimi video", { accept: "video/*", capture: "environment" }) : "",
+    biraj(dodirom ? "Izaberi slike i snimke" : "Dodaj slike i snimke", { accept: "image/*,video/*", multiple: true }), biraj("Dodaj dokument", { multiple: true }));
+}
+
+/** Snimak ide u delovima: posle kratkog prekida veze nastavlja se od mesta gde je stao, a isti fajl i kasnije. */
+async function posaljiSnimak(id, p) {
+  const ukupno = p.fajl.size, mb = (n) => Math.max(1, Math.round(n / 1048576));
+  let poslato = 0, budan = null;
+  const javi = () => { radi(); poruka(`Šaljem snimak: ${Math.floor(poslato * 100 / ukupno)}% od ${mb(ukupno)} MB. Ne zatvarajte stranicu.`); };
+  const uporno = async (fn) => {
+    for (const cekaj of [1, 3, 5, 10, 15, 0]) {
+      try { return await fn(); } catch (g) {
+        if (g.vrsta !== "veza" || !cekaj) throw g;
+        await new Promise((dalje) => setTimeout(dalje, cekaj * 1000));
+      }
+    }
+  };
+  javi();
+  const sat = setInterval(javi, 3000);
+  try { budan = await navigator.wakeLock?.request("screen"); } catch { /* ekran može da se ugasi; slanje se tada nastavlja kasnije */ }
+  try {
+    const d = await zovi(`/reklamacije/${id}/snimak`, { naziv: p.fajl.name || "snimak", velicina: ukupno });
+    poslato = d.primljeno;
+    while (poslato < ukupno) {
+      const deo = p.fajl.slice(poslato, poslato + d.deo);
+      poslato = (await uporno(() => zovi(`/snimci/${d.id}/deo?od=${poslato}`, deo))).primljeno;
+      javi();
+    }
+    await uporno(() => zovi(`/snimci/${d.id}/kraj`, {}));
+  } finally {
+    clearInterval(sat);
+    budan?.release().catch(() => {});
+  }
 }
 
 async function dodajPriloge(r, fajlovi) {
   const moj = prikaz;
-  let dodato = 0;
+  let dodato = 0, snimaka = 0;
   try {
     const d = await zovi("/unos");
     for (const f of fajlovi) {  // jedan po jedan: prekid veze ne poništava već poslate
       poruka(`Šaljem ${dodato + 1} od ${fajlovi.length}…`);
       const p = await pripremiPrilog(f, d);
-      if (p.slika) await zovi(`/reklamacije/${r.id}/slike`, { slike: [p.podaci] });
+      if (p.video) { await posaljiSnimak(r.id, p); snimaka++; }
+      else if (p.slika) await zovi(`/reklamacije/${r.id}/slike`, { slike: [p.podaci] });
       else await zovi(`/reklamacije/${r.id}/prilozi`, { fajlovi: [{ naziv: p.naziv, sadrzaj: p.podaci }] });
       dodato++;
     }
-    poruka(dodato === 1 ? "Prilog je dodat." : `Dodato priloga: ${dodato}.`);
+    poruka(snimaka ? "Poslato. Server smanjuje snimak, a ovde će se pojaviti kada bude gotov." : dodato === 1 ? "Prilog je dodat." : `Dodato priloga: ${dodato}.`);
   } catch (g) {
     if (g.vrsta === "obradjeno") return;
     poruka(`${dodato ? `Dodato ${dodato} od ${fajlovi.length}. ` : ""}${g instanceof Greska ? g.message : "Prilog nije dodat."}`);
@@ -821,12 +922,22 @@ function obrazacUnosa(d, b2b) {
     if (b2b && !partner.partner()) throw new Greska("Izaberite poslovnog partnera sa spiska.");
     const telo = Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("a_") && !k.startsWith("p_") && k !== "gde"));
     Object.assign(telo, { oznaka, artikli: [...artikli.children].map((a) => a.podaci()), slike: prilozi.filter((p) => p.slika).map((p) => p.podaci),
-      fajlovi: prilozi.filter((p) => !p.slika).map((p) => ({ naziv: p.naziv, sadrzaj: p.podaci })) });
+      fajlovi: prilozi.filter((p) => !p.slika && !p.video).map((p) => ({ naziv: p.naziv, sadrzaj: p.podaci })) });
     if (b2b) Object.assign(telo, { firma: gde.value, partner: partner.partner().id, isporuceno: v.isporuceno || null,
       rok_odgovor: Number(v.rok_odgovor) || null, rok_resavanje: Number(v.rok_resavanje) || null });
     else Object.assign(telo, { prodavnica: gde.value, zahtev: v.zahtev || null, kupljeno: v.kupljeno || null, odmah: v.odmah === "on" });
     const r = await zovi(b2b ? "/reklamacije/b2b" : "/reklamacije", telo);
     nacrt = null;
+    // snimci idu posle čuvanja, svaki za sebe: prekid slanja ne dira već sačuvanu reklamaciju
+    const nisu = [];
+    for (const p of prilozi.filter((x) => x.video)) {
+      try { await posaljiSnimak(r.id, p); } catch (g) {
+        if (g.vrsta === "obradjeno") throw g;
+        nisu.push(p.naziv);
+      }
+    }
+    if (prilozi.filter((x) => x.video).length > nisu.length) r.napomene.push("Snimak je poslat. Uz reklamaciju će se pojaviti kada ga server smanji.");
+    if (nisu.length) r.napomene.push(`Reklamacija je sačuvana, ali snimak nije poslat (${nisu.join(", ")}). Dodajte ga iz otvorene reklamacije.`);
     sacuvana(r);
   }, "unos");
   f.addEventListener("input", () => { f.zapoceto = true; });

@@ -78,7 +78,7 @@ Dole u prozoru piše „NEPOSLATO“ dok se veza ne vrati, a program je tada sam
 
 Ako vam je administrator odobrio telefon, u njegovom pregledaču se prijavljujete istim nalogom. Potreban je internet.
 
-- **Reklamacija je već uneta na računaru:** otvorite je sa spiska na telefonu i dodirnite **Slikaj**, **Izaberi slike** ili **Dodaj dokument**.
+- **Reklamacija je već uneta na računaru:** otvorite je sa spiska na telefonu i dodirnite **Slikaj**, **Snimi video**, **Izaberi slike i snimke** ili **Dodaj dokument**. Dok se snimak šalje ne zatvarajte stranicu i, ako možete, koristite Wi-Fi: telefon šalje ceo original. Posle toga server smanjuje snimak, pa se među prilozima pojavi kada je gotov.
 - **Računar ne radi:** dodirnite **+ Nova reklamacija**, popunite polja sa zvezdicom, dodajte slike i sačuvajte. Zatim
   napravite **Potvrdu o prijemu (PDF)**, pa je odštampajte ili pošaljite kupcu.
 - Pod **Još radnji** su napomena, ispravka podataka, slanje robe na pregled i ostalo. Izveštaji su na početnom ekranu.
@@ -100,7 +100,9 @@ Istekao rok…) filtriraju tabelu.
   „kutija oštećena“). Kada se roba vrati, isto dugme se zove **Vraćeno sa pregleda…** – upišite
    datum povratka.
 3. **Izmeni…** i kartica **Artikli** – ispravka greške u unosu; svaka izmena ostaje zapisana.
-4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije). Slike, PDF, Word i Excel se vide odmah, na kartici **Prilozi**.
+4. **Dodaj prilog…** – naknadna dokumentacija (nalaz servisa, fotografije). Slike, PDF, Word i Excel se vide odmah, na kartici **Prilozi**, a video snimak se preuzima sa servera i otvara u drugom programu.
+   **Poruka kupcu…** – program sastavi kratku poruku o odluci ili o servisu. Kopirajte je i pošaljite sa telefona, pa kliknite **Upiši da je
+   poslata**. Ako reklamaciju otvorite u pregledaču na telefonu, **Otvori u porukama** upiše i broj i tekst. Odgovor kupcu i dalje izdajte kao dokument.
 5. **Dokumenti / štampa…** – potvrda i ostali dokumenti.
 
 ![Slanje robe na pregled](slike/slanje-na-pregled.png)

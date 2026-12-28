@@ -166,7 +166,11 @@ class HttpTransport:
 
     def set_alternates(self, alternates: Sequence[str]) -> None:
         """Nove rezervne adrese (Podešavanja → Server); glavna ostaje ista."""
-        urls = [self.urls[0]]
+        self.set_addresses(self.urls[0], alternates)
+
+    def set_addresses(self, primary: str, alternates: Sequence[str], current: str | None = None) -> None:
+        """Nova glavna i rezervne adrese (ADR-060); ``current`` – adresa od koje se kreće."""
+        urls = [normalize_url(primary)]
         for u in alternates:
             n = normalize_url(u)
             if n not in urls:
@@ -174,13 +178,28 @@ class HttpTransport:
         self.urls = urls
         self._ctxs = {u: self._ctxs.get(u) or (_ssl_context(self.ca_pem) if u.startswith("https://") else None)
                       for u in urls}
+        if current in urls and current != self.base_url:
+            self.base_url, self._verified = current, False
         if self.base_url not in urls:
             self.base_url, self._verified = urls[0], False
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None,
                 token: str | None = None, timeout: float | None = None,
                 raw: bytes | None = None) -> tuple[int, dict[str, Any] | list[Any]]:
-        """JSON zahtev; ``raw`` – binarni sadržaj (delovi izvoza pri prelasku na server)."""
+        """JSON zahtev; ``raw`` – binarni sadržaj (delovi izvoza pri prelasku na server, delovi snimka)."""
+        status, content = self._request(method, path, body, token, timeout, raw)
+        return status, _json(content)
+
+    def download(self, path: str, token: str, timeout: float | None = None) -> tuple[int, bytes | dict[str, Any]]:
+        """Binarni odgovor (deo snimka, ADR-061); uz grešku JSON kao kod ``request``."""
+        status, content = self._request("GET", path, None, token, timeout, None)
+        if status == 200:
+            return status, content
+        problem = _json(content)
+        return status, problem if isinstance(problem, dict) else {}
+
+    def _request(self, method: str, path: str, body: dict[str, Any] | None, token: str | None, timeout: float | None,
+                 raw: bytes | None) -> tuple[int, bytes]:
         data = raw if raw is not None else (
             json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None)
         order = [self.base_url, *[u for u in self.urls if u != self.base_url]]
@@ -208,7 +227,7 @@ class HttpTransport:
                errors[0] if len(errors) == 1 else ConnectionLost("Server nije dostupan ni na jednoj adresi."))
 
     def _send(self, url: str, method: str, path: str, data: bytes | None, binary: bool, token: str | None,
-              timeout: float | None) -> tuple[int, dict[str, Any] | list[Any]]:
+              timeout: float | None) -> tuple[int, bytes]:
         req = urllib.request.Request(url + path, data=data, method=method)
         req.add_header("Accept", "application/json")
         req.add_header("X-Dnevnik-Verzija", __version__)  # server odbija prestare verzije (ADR-031)
@@ -219,10 +238,10 @@ class HttpTransport:
         untrusted = "Sertifikat servera nije pouzdan (proverite adresu servera i sertifikat)."
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout, context=self._ctxs[url]) as resp:
-                return resp.status, _json(resp.read())
+                return resp.status, resp.read()
         except urllib.error.HTTPError as exc:
             with exc:
-                return exc.code, _json(exc.read())
+                return exc.code, exc.read()
         except ssl.SSLCertVerificationError as exc:
             raise _NotReached(UntrustedCertificate(untrusted)) from exc
         except urllib.error.URLError as exc:
