@@ -77,14 +77,16 @@ def request_text(c: Any) -> str:
 
 
 def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None, extend_to: date | None = None,
-                due: date | None = None) -> list[CustomerMessage]:
+                due: date | None = None, reply_due: date | None = None, today: date | None = None) -> list[CustomerMessage]:
     """Sve poruke, redom; prva je ona koja odgovara stanju reklamacije.
 
     Za potrošača (B2C) poruka o odluci ima delove odgovora iz čl. 63: odluku o zahtevu, obrazloženje, predlog, obavezu
     izjašnjenja (`days` iz `reply_days`) sa posledicama i zastojem roka, a kod odbijanja i vansudsko rešavanje spora (`body`: telo u
     mestu kupca) sa adresom zvanične liste.
     Produženje roka (čl. 63) traži razlog, novi rok (`extend_to`) posle sadašnjeg (`due`) i saglasnost kupca.
+    Poruka o pregledu navodi do kada kupac dobija odgovor (`reply_due`), a posle prihvatanja do kada se reklamacija rešava (`due`).
     """
+    today = today or date.today()
     firm = " ".join(((c.entity_snapshot or {}).get("name") or "").split())  # samo firma, bez prodavnice i telefona (vlasnik)
     away = c.inspection_sent_on is not None and c.inspection_returned_on is None
     reason, proposal = _sentence(c.decision_reason), _sentence(c.proposed_resolution)
@@ -93,7 +95,7 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None, ex
     start = f"Poštovani, reklamacija {c.number_display}"
     about = f"{start} (zahtev: {request})" if request else start
     because, offer = reason and f"Obrazloženje: {reason}", proposal and f"Predlog: {proposal}"
-    service = f"Roba je poslata na pregled: {_sentence(c.inspection_place)}" if away else "Roba se šalje u servis."
+    service = f"Roba je poslata na pregled: {_sentence(c.inspection_place)}" if away else "Roba se šalje na pregled."
     link = LIST_URL.removeprefix("https://")
     where = f"Telo za vansudsko rešavanje: {body.text}, ili drugo sa liste: {link}" if body else f"Tela za vansudsko rešavanje: {link}"
     dispute = f"Spor možete rešiti vansudski. {where}" if b2c else ""
@@ -113,7 +115,11 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None, ex
             warning = "Nije upisano obrazloženje. Zakon ga traži kada se reklamacija ne prihvata."
         elif kind in (SERVICE, REJECTED_SERVICE) and not away:
             warning = "U reklamaciji nije upisano da je roba poslata na pregled."
-        if kind == SERVICE and b2c:  # slanje robe u servis nije produženje roka (čl. 63)
+        if kind == REJECTED_SERVICE:
+            warning = f"{warning} Ne odbijajte reklamaciju dok pregled ne pokaže uzrok.".strip()
+        elif kind == SERVICE and b2c and not decision and reply_due is not None and reply_due < today:
+            warning = f"Rok za odgovor je istekao {reply_due:%d.%m.%Y}. Odgovorite kupcu odmah. {warning}".strip()
+        elif kind == SERVICE and b2c:  # slanje robe u servis nije produženje roka (čl. 63)
             warning = f"{warning} Ova poruka ne produžava rok. Ako rok ne možete da ispunite, izaberite „Produženje roka“.".strip()
         elif kind == EXTENSION and c.extension_until is None:
             if extend_to is None:
@@ -124,7 +130,12 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None, ex
                 warning = "Rok je produžen tek kada se kupac saglasi i kada to upišete u „Produži rok…“."
         return CustomerMessage(kind, title, " ".join(p for p in (*parts, firm) if p), warning)
 
-    pending = "Odgovor na reklamaciju dobićete posebno." if b2c and not decision else "Javićemo vam ishod."
+    pending = "Javićemo vam ishod."
+    if b2c and not decision:  # istekao rok se ne obećava
+        pending = (f"Odgovor ćete dobiti najkasnije do {reply_due:%d.%m.%Y}." if reply_due is not None and reply_due >= today
+                   else "Odgovor na reklamaciju dobićete posebno.")
+    elif b2c and decision != Decision.ODBIJENA.value and due is not None and due >= today:
+        pending = f"Reklamaciju ćemo rešiti najkasnije do {due:%d.%m.%Y}."
     if c.extension_until is not None:
         agreed = f", uz vašu saglasnost od {c.extension_consent_at:%d.%m.%Y}," if c.extension_consent_at else ""
         extension = [f"{start}: rok za rešavanje je{agreed} produžen do {c.extension_until:%d.%m.%Y}.",

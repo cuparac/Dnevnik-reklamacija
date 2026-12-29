@@ -37,7 +37,7 @@ def test_message_follows_the_complaint():
     assert m.suggestions(complaint(decision="delimicno_prihvacena"))[0].warning == ""  # odluka upisana kroz status
     away = {"inspection_place": "Servis Elektro", "inspection_sent_on": date(2027, 1, 5)}
     rejected = m.suggestions(complaint(decision="odbijena", decision_reason="Mehaničko oštećenje", **away))[0]
-    assert rejected.kind == m.REJECTED_SERVICE and rejected.warning == ""
+    assert rejected.kind == m.REJECTED_SERVICE and rejected.warning == "Ne odbijajte reklamaciju dok pregled ne pokaže uzrok."
     assert "nije prihvaćena. Obrazloženje: Mehaničko oštećenje. Roba je poslata na pregled: Servis Elektro." in rejected.text
     service = m.suggestions(complaint(**away))[0]
     assert service.kind == m.SERVICE and "P1-7/2027: roba je poslata na pregled: Servis Elektro." in service.text
@@ -87,6 +87,24 @@ def test_extension_asks_for_consent():
     assert "uz vašu saglasnost od 10.01.2027, produžen do 01.02.2027. Razlog: Čeka se deo." in done.text and done.warning == ""
     service = m.suggestions(complaint(**away), 3)[0]
     assert service.kind == m.SERVICE and "ne produžava rok" in service.warning
+
+
+def test_inspection_message_says_until_when():
+    """Rok za odgovor (8 dana) teče i dok je roba na pregledu: kupac dobija datum, a istekao rok se ne obećava."""
+    away = {"module": "B2C", "inspection_place": "Servis Elektro", "inspection_sent_on": date(2027, 1, 5)}
+    due, reply_due, today = date(2027, 1, 19), date(2027, 1, 12), date(2027, 1, 6)
+
+    def message(on=today, **kw):
+        found = m.suggestions(complaint(**{**away, **kw}), 3, None, None, due, reply_due, on)
+        return next(x for x in found if x.kind == m.SERVICE)
+    assert "Servis Elektro. Odgovor ćete dobiti najkasnije do 12.01.2027." in message().text
+    assert "najkasnije do 12.01.2027." in message(on=reply_due).text
+    late = message(on=date(2027, 1, 13))
+    assert "12.01.2027" not in late.text and "istekao 12.01.2027" in late.warning
+    assert "rešiti najkasnije do 19.01.2027." in message(decision="prihvacena").text
+    assert "Javićemo vam ishod." in message(decision="prihvacena", on=date(2027, 1, 20)).text
+    assert "Javićemo vam ishod." in message(decision="odbijena").text and "Javićemo vam ishod." in message(module="B2B").text
+    assert "roba se šalje na pregled. Odgovor" in message(inspection_sent_on=None).text
 
 
 def test_ready_texts():

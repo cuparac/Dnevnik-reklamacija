@@ -830,14 +830,15 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                rok: date | None = None) -> dict[str, Any]:
         """``telo``: izabrano telo za vansudsko rešavanje; prazno = samo adresa liste, bez parametra = prema mestu kupca."""
         found = run(ctx, lambda: complaints.get(ctx, cid))
-        c, due = found["complaint"], found["deadlines"].get("resavanje")
+        c, due, reply = found["complaint"], found["deadlines"].get("resavanje"), found["deadlines"].get("odgovor")
         days = reply_days(settings.legal_rules(), c)
         body = adr.default_body(c) if telo is None else adr.by_name(telo)
         bodies = [{"id": b.name, "naziv": f"{b.city}: {b.name}"} for b in adr.choices(c)] if c.module == Module.B2C.value else []
         return {"tela": bodies, "telo": body.name if body else "", "telefon": (c.customer_snapshot or {}).get("phone") or "", "najvise": MAX_TEXT, "delova": GOOD_PARTS,
                 "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning,
                             "spor": m.kind in DISPUTE_KINDS, "novi_rok": m.kind == EXTENSION and c.extension_until is None}
-                           for m in suggestions(c, days, body, rok, due.due_date if due else None)]}
+                           for m in suggestions(c, days, body, rok, due.due_date if due else None,
+                                                reply.due_date if reply else None)]}
 
     @api.post("/reklamacije/{cid}/poruka")
     def poruka(cid: uuid.UUID, z: Poruka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:

@@ -596,6 +596,8 @@ def test_customer_message(env):
     assert "Leskovac" in p.get(f"{T}/unos").json()["mesta"]
     longer = p.get(f"{T}/reklamacije/{cid}/poruke", params={"telo": "", "rok": "2099-01-15"}).json()["poruke"]
     assert any(x["novi_rok"] and "15.01.2099" in x["tekst"] for x in longer)
+    service = next(x for x in longer if x["vrsta"] == "servis")  # probna reklamacija je stara: istekao rok se ne obećava
+    assert "Rok za odgovor je istekao" in service["upozorenje"] and "najkasnije" not in service["tekst"]
     ready = p.get(f"{T}/reklamacije/{cid}/gotovi-tekstovi").json()  # ADR-066
     assert ready["rok"] and ready["obrazlozenja"] and any("{rok}" in x["tekst"] for x in ready["predlozi"])
     before = p.get(f"{T}/reklamacije/{cid}").json()

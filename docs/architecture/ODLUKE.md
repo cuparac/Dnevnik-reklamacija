@@ -1156,3 +1156,6 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   nije, pa upozorava. Nova poruka `EXTENSION` samo traži saglasnost; rok se menja tek kroz „Produži rok…“.
 - Zaključavanje: `widgets.conceal_windows` sakriva sadržaj svih prozora programa. Ne koristi `Hide()`, jer wx time zatvara modalni prozor.
   Sistemski prozori (izbor fajla, poruke) nisu obuhvaćeni.
+
+Dopuna (izmena 28): poruka o pregledu navodi stvarni rok za odgovor, odnosno za rešavanje posle prihvatanja. Istekao rok se kupcu ne obećava,
+nego se upozorava zaposleni.

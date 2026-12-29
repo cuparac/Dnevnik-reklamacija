@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 28 – 29.12.2026. (verzija 0.9.0)
+
+- **Poruka „Roba je u servisu / na pregledu“:** kupcu sada piše do kog datuma dobija odgovor, a kada je reklamacija prihvaćena, do kada će biti
+  rešena. Datum program uzima iz rokova reklamacije. Ako je rok za odgovor istekao, program vas na to upozori.
+- Umesto „roba se šalje u servis“ piše „roba se šalje na pregled“, jer popravka počinje tek uz saglasnost kupca.
+- Kod poruke „Nije prihvaćena, roba ide u servis“ program upozorava da se reklamacija ne odbija dok pregled ne pokaže uzrok.
+- Za poruke u pregledaču nadogradite server, a za poruke u programu računare.
+
 ## Izmena 27 – 29.12.2026. (verzija 0.9.0)
 
 - **Zaključavanje sakriva sve prozore:** ranije je otvorena reklamacija ostajala vidljiva i kada program traži lozinku. Posle otključavanja

@@ -558,7 +558,7 @@ class ResponseDialog(FormDialog):
         f.choice("ready_reason", _("Gotovo obrazloženje"), [pick] + [(x, _(x.title)) for x in replies.reasons(c)])
         f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=420)
         f.choice("ready_proposal", _("Gotov predlog"), [pick] + [(x, _(x.title)) for x in replies.proposals(c)])
-        f.date("until", _("Rešićemo do"), _fmt(_resolution_due(state, c)))
+        f.date("until", _("Rešićemo do"), _fmt(_due(state, c, "resavanje")))
         f.text("proposal", _("Predlog: kako i do kada"), c.proposed_resolution, multiline=True, width=420)
         self._put = {"reason": "", "proposal": ""}  # poslednji ubačen gotov tekst
         f.fields["decision"].Bind(wx.EVT_CHOICE, lambda _e: self._decided())
@@ -691,8 +691,8 @@ class MessageDialog(FormDialog):
         self.state, self.c = state, c
         self.days = messages.reply_days(state.settings.legal_rules(), c)
         self.body_choice: wx.Choice | None = None
-        self.due = _resolution_due(state, c)
-        self.messages = {m.kind: m for m in messages.suggestions(c, self.days, adr.default_body(c), None, self.due)}
+        self.due, self.reply_due = _due(state, c, "resavanje"), _due(state, c, "odgovor")
+        self.messages = {m.kind: m for m in messages.suggestions(c, self.days, adr.default_body(c), None, self.due, self.reply_due)}
         f = self.form
         kind = f.choice("kind", _("Poruka"), [(m.kind, _(m.title)) for m in self.messages.values()])
         if c.module == "B2C":
@@ -740,7 +740,7 @@ class MessageDialog(FormDialog):
         except ValidationError:  # datum se još kuca
             until = None
         body = self.form.value("adr") if self.body_choice is not None else None
-        self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, body, until, self.due)}
+        self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, body, until, self.due, self.reply_due)}
         text = self.messages[self.form.value("kind")].text
         self.text.ChangeValue(messages.without_diacritics(text) if self.plain.GetValue() else text)
         self._count()
@@ -914,8 +914,8 @@ def _fmt(d: object) -> str:
     return fmt_date(d)  # type: ignore[arg-type]
 
 
-def _resolution_due(state: AppState, c: Complaint) -> date | None:
-    due = state.complaints.get(state.user, c.id)["deadlines"].get("resavanje")
+def _due(state: AppState, c: Complaint, kind: str) -> date | None:
+    due = state.complaints.get(state.user, c.id)["deadlines"].get(kind)
     return due.due_date if due else None
 
 
