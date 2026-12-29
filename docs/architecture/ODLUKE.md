@@ -1159,3 +1159,7 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 
 Dopuna (izmena 28): poruka o pregledu navodi stvarni rok za odgovor, odnosno za rešavanje posle prihvatanja. Istekao rok se kupcu ne obećava,
 nego se upozorava zaposleni.
+
+Ispravka (izmena 29): zaštita od dvostrukog zaključavanja iz izmene 27 gledala je `session.locked`, koje `is_locked()` već postavi, pa se
+prozor za lozinku nije otvarao. Sada je to posebna oznaka `_lock_open`, a ceo put (tajmer → lozinka) proverava `--gui-smoke`. Vreme
+zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMode.lock_minutes`), pa važi bez nove prijave i bez veze.

@@ -143,6 +143,7 @@ podatke za marketing, profilisanje ni automatsko odlučivanje – odluke o rekla
 | L11 | Server firme dostupan preko javne adrese na internetu (umesto VPN-a): da li to utiče na obaveze firme (bezbednost obrade, procena rizika)? Treba li program da upozori? | odeljak 1, 5 |
 | L12 | Mejl iz programa preko javnog servisa (Gmail i sl.): poruka ne sadrži podatke kupaca. Ima li obaveza za firmu ili proizvođača? Treba li isto važiti ako se kasnije omogući slanje dokumenata kupcu mejlom? | odeljak 1 |
 | L14 | Pregled i odgovor na reklamacije sa telefona (veb aplikacija, kasnije Android): na telefonu se ne čuvaju podaci reklamacija. Smeju li zaposleni da koriste **lične** telefone? Šta firma treba da propiše (zaključavanje telefona, gubitak uređaja)? | ADR-048 |
+| L15 | U fotografijama i snimcima ostaju mesto, vreme i uređaj snimanja; mesto može da bude i adresa kupca. Sme li to da ostane i treba li obavestiti kupca? | odeljak 2, ADR-062 |
 | L13 | Automatska nadogradnja servera (noću, sa GitHub-a): treba li za to izričita saglasnost firme u ugovoru, i ko odgovara ako nadogradnja prouzrokuje prekid rada? | ugovori sa klijentima |
 
 ## 10. Šta je moguće dodati u program (po odluci posle pravne provere)

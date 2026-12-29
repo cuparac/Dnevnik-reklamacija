@@ -95,8 +95,7 @@ class AppState:
 
         self.ctx = self.auth.context(user_id, tenant_id)
         self.username = username
-        minutes = self.settings.get_int(SESSION_TIMEOUT_KEY)
-        self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=minutes))
+        self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=self.lock_minutes()))
         self.selection = Selection()
 
     def use_store(self, store: DataStore) -> None:
@@ -117,9 +116,21 @@ class AppState:
             setattr(self, name, proxy)
         self.ctx = mode.ctx
         self.username = username
-        minutes = self.settings.get_int(SESSION_TIMEOUT_KEY)
-        self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=minutes))
+        self.session = AppSession(self.ctx, self.clock(), timeout=timedelta(minutes=self.lock_minutes()))
         self.selection = Selection()
+
+    def lock_minutes(self) -> int:
+        return self.server.lock_minutes if self.server is not None else self.settings.get_int(SESSION_TIMEOUT_KEY)
+
+    def refresh_lock_timeout(self, saved: int | None = None) -> None:
+        """Promenjeno vreme zaključavanja (``saved``: upravo sačuvano ovde) važi odmah, bez nove prijave. Uz server ga ostali
+        računari dobijaju pri sinhronizaciji."""
+        from datetime import timedelta
+
+        if saved is not None and self.server is not None:
+            self.server.lock_minutes = saved
+        if self.session is not None:
+            self.session.timeout = timedelta(minutes=self.lock_minutes())
 
     def choose_seller(self, name: str) -> None:
         """Nalog prodavnice (ADR-038): prodavac koji radi; upisuje se uz reklamacije i istoriju.

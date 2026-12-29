@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 29 – 29.12.2026. (verzija 0.9.0)
+
+- **Važna ispravka:** u izmenama 27 i 28 program se nije sam zaključavao posle neaktivnosti, radilo je samo dugme „Zaključaj program
+  sada“. Sada ponovo radi.
+- **Automatsko zaključavanje:** administrator na **Podešavanja → Bezbednost** upisuje posle koliko minuta bez rada program traži lozinku
+  (od 1 do 120). Ranije je to bilo na kartici Opšte i važilo je tek od sledeće prijave. Sada važi odmah, a na ostalim računarima posle
+  njihove sledeće sinhronizacije. U pregledaču je i dalje 10 minuta.
+- Izabrano vreme sada važi i kada računar radi bez veze sa serverom. Ranije je tada uvek bilo 10 minuta.
+- Nadogradite samo računare. Server ne treba nadograđivati.
+
 ## Izmena 28 – 29.12.2026. (verzija 0.9.0)
 
 - **Poruka „Roba je u servisu / na pregledu“:** kupcu sada piše do kog datuma dobija odgovor, a kada je reklamacija prihvaćena, do kada će biti

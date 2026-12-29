@@ -32,6 +32,7 @@ from reklamacije.core.services import numbering
 from reklamacije.core.services.complaints import (
     MAX_ATTACHMENT, AttachmentInput, B2CInput, ComplaintSaveError, SaveResult,
 )
+from reklamacije.core.services.settings import SESSION_TIMEOUT_KEY, SETTINGS
 from reklamacije.infrastructure.remote.connection import ServerConnection
 from reklamacije.infrastructure.remote.http import ConnectionLost
 from reklamacije.infrastructure.remote.info import ServerInfo, parse
@@ -47,6 +48,7 @@ log = logging.getLogger("reklamacije.server")
 COPY_PENDING = ("Podaci za ovaj računar se još preuzimaju sa servera, a iz njih se dodeljuje broj reklamacije. Sačekajte da "
                 "se preuzimanje završi (napredak piše dole u prozoru), pa ponovo sačuvajte.")
 INFO = "server_mogucnosti"  # poslednji odgovor servera, za rad bez veze (ADR-040)
+LOCK_MINUTES = "server_zakljucavanje_minuta"  # podešavanja firme se ne kopiraju na računare; ovo mora da važi i bez veze
 NOT_SUPPORTED = "Server je starija verzija i ne podržava ovu radnju. Potrebno je nadograditi server."
 
 # Radnje pregleda koje rade i bez veze (iz lokalne kopije)
@@ -113,6 +115,7 @@ class ServerMode:
         self._retry_problems = True  # posle svake prijave i neuspele se probaju još jednom
         self.copy_pending = False  # radi se pre kraja prve kopije – broj se do tada ne dodeljuje iz nje
         self.info = ServerInfo()
+        self.lock_minutes = SETTINGS[SESSION_TIMEOUT_KEY].default
         self.proxies = {name: ModeProxy(self, name) for name in READ_METHODS}
 
     # ---------------------------------------------------------------- stanje
@@ -141,8 +144,23 @@ class ServerMode:
         except ValueError:
             self.info = ServerInfo()
         lists.use(self.info.lists)
+        saved = self.replica.meta(LOCK_MINUTES)
+        if saved and saved.isdigit():
+            self.lock_minutes = int(saved)
         if self.online:
             self.refresh_info()
+            self.refresh_lock_minutes()
+
+    def refresh_lock_minutes(self) -> None:
+        """Vreme zaključavanja koje je izabrao administrator; bez odgovora ostaje poslednje poznato."""
+        try:
+            minutes = int(self.connection.services["settings"].get_int(SESSION_TIMEOUT_KEY))
+        except (ConnectionLost, DomainError, RuntimeError) as exc:
+            log.info("Vreme zaključavanja nije pročitano: %s", type(exc).__name__)
+            return
+        if str(minutes) != self.replica.meta(LOCK_MINUTES):
+            self.replica.set_meta(**{LOCK_MINUTES: str(minutes)})
+        self.lock_minutes = minutes
 
     def refresh_info(self) -> None:
         """Greška ovde nikad ne zaustavlja rad – ostaje ono što je poslednje poznato."""
@@ -494,6 +512,7 @@ class ServerMode:
             self.copy_pending = False
             self.sync_failed = False
             self.refresh_info()  # server je možda u međuvremenu nadograđen
+            self.refresh_lock_minutes()
             return result
         except ConnectionLost:
             self.online = False

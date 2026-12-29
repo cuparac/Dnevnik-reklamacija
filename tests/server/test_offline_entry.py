@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -510,3 +510,27 @@ def test_web_entry_for_shop_with_its_own_computer(live, server_db, firm):  # noq
     assert c.replica_rows()[1] == 8 and total(server_db, firm.store) == 8
     assert c.complaints.get(c.ctx, told[0].complaint_id)["complaint"].number_display == "P1-4/2026-A"
     assert b2c(c, firm.store).number == "P1-7/2026"
+
+
+def test_lock_minutes_reach_other_computers(live, firm):  # noqa: F811
+    """Izmena 29: vreme zaključavanja važi odmah posle sinhronizacije, a pamti se i za rad bez veze."""
+    from reklamacije.apps.desktop.state import AppState
+    from reklamacije.core.services.settings import SESSION_TIMEOUT_KEY
+
+    shop = firm.shop.login("ana")
+    shop.mode.sync()
+    state = AppState(shop.replica.store)
+    state.enter_server_mode(shop.mode, "ana", "")
+    assert state.session is not None and state.session.timeout == timedelta(minutes=10)
+    firm.admin.mode.proxies["settings"].set_int(firm.admin.ctx, SESSION_TIMEOUT_KEY, 3)
+    state.refresh_lock_timeout()
+    assert state.session.timeout == timedelta(minutes=10)  # do sinhronizacije
+    shop.mode.sync()
+    state.refresh_lock_timeout()
+    assert state.session.timeout == timedelta(minutes=3)
+    with pytest.raises(PermissionDenied):  # samo administrator
+        shop.mode.proxies["settings"].set_int(shop.ctx, SESSION_TIMEOUT_KEY, 60)
+    shop.replica.close()
+    live.stop()
+    offline = firm.shop.login_offline(firm.users["ana"])
+    assert offline.mode.lock_minutes == 3

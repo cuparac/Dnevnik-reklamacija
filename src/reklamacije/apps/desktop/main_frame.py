@@ -126,6 +126,7 @@ class MainFrame(wx.Frame):
         self.status = self.CreateStatusBar(4)
         self.status.SetStatusWidths([-4, -2, -2, -2] if server_cfg is not None else [-2, -2, -1, -2])
         self.Bind(wx.EVT_CLOSE, self.on_close)
+        self._lock_open = False  # prozor za lozinku je otvoren
         self.lock_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_lock_timer, self.lock_timer)
         self.slow_timer = wx.Timer(self)
@@ -454,20 +455,25 @@ class MainFrame(wx.Frame):
         self.refresh_current()
 
     # ---------------------------------------------------------------- sesija, zaključavanje, odjava
-    def _on_lock_timer(self, _evt: wx.TimerEvent) -> None:
+    def _on_lock_timer(self, _evt: wx.TimerEvent | None) -> None:
         s = self.state.session
-        if s is not None and not s.locked and s.is_locked(self.state.clock()):
+        self.state.refresh_lock_timeout()
+        # sesija može već da bude označena kao zaključana (taster posle isteka vremena) – i tada se traži lozinka
+        if s is not None and not self._lock_open and s.is_locked(self.state.clock()):
             self.lock()
 
     def lock(self) -> None:
         s = self.state.session
-        if s is None or s.locked:  # već zaključan
+        if s is None or self._lock_open:
             return
+        self._lock_open = True
         s.locked = True
         self.lock_timer.Stop()
         self.book.Hide()  # podaci nisu vidljivi dok je program zaključan
         show_windows = conceal_windows(self)  # ni u otvorenoj reklamaciji, pregledu dokumenta…
-        if unlock(self, self.state):
+        unlocked = unlock(self, self.state)
+        self._lock_open = False
+        if unlocked:
             self.book.Show()
             show_windows()
             self.Layout()

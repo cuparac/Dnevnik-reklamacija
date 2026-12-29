@@ -27,7 +27,7 @@ from reklamacije.core.complaints.video import HEIGHTS
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.security.permissions import Action, Role
 from reklamacije.core.services.audit import AccessEntry, AuditEntry, AuditFilter
-from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SETTINGS
+from reklamacije.core.services.settings import AUTO_BACKUP_KEEP_KEY, SESSION_TIMEOUT_KEY, SETTINGS
 from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.backups.service import BackupInfo
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
@@ -74,6 +74,8 @@ class SettingsView(wx.Panel):
         self.spins: dict[str, wx.SpinCtrl] = {}
         self.choices: dict[str, tuple[wx.Choice, list[int]]] = {}
         for key, d in SETTINGS.items():
+            if key == SESSION_TIMEOUT_KEY:  # na kartici „Bezbednost“
+                continue
             if d.choices:  # rezolucija snimaka – ima smisla samo uz server koji ih smanjuje (ADR-061)
                 if server_takes_videos(self.state):
                     grid.Add(wx.StaticText(p, label=_(d.label)), 0, wx.ALIGN_CENTER_VERTICAL)
@@ -89,7 +91,7 @@ class SettingsView(wx.Panel):
         s.Add(grid, 0, wx.ALL, 16)
         self.save_general = button(p, _("Sačuvaj podešavanja"), self._save_general)
         s.Add(self.save_general, 0, wx.LEFT, 16)
-        s.Add(theme.muted(p, _("Zaključavanje važi od sledeće prijave. Promena broja dana za podsetnik preračunava\n"
+        s.Add(theme.muted(p, _("Promena broja dana za podsetnik preračunava\n"
                                "podsetnike svih otvorenih reklamacija.")), 0, wx.ALL, 16)
 
         # Izgled: podešavanje ovog računara (ne firme) – može ga menjati svaki korisnik (ADR-021).
@@ -344,8 +346,20 @@ class SettingsView(wx.Panel):
         self.audit_btn = button(p, _("Proveri evidenciju aktivnosti"), self._verify_audit)
         row.Add(self.audit_btn, 0)
         s.Add(row, 0, wx.ALL, 12)
+        limits = SETTINGS[SESSION_TIMEOUT_KEY]
+        s.Add(theme.heading(p, _("Automatsko zaključavanje"), 12), 0, wx.LEFT, 12)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(wx.StaticText(p, label=_("Zaključaj program i traži lozinku posle")), 0, wx.ALIGN_CENTER_VERTICAL)
+        self.lock_minutes = wx.SpinCtrl(p, min=limits.minimum, max=limits.maximum, initial=limits.default)
+        row.Add(self.lock_minutes, 0, wx.LEFT | wx.RIGHT, 8)
+        row.Add(wx.StaticText(p, label=_("minuta bez rada")), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 16)
+        self.save_lock = button(p, _("Sačuvaj"), self._save_lock)
+        row.Add(self.save_lock)
+        s.Add(row, 0, wx.LEFT | wx.RIGHT | wx.TOP, 12)
+        s.Add(theme.muted(p, _(f"Od {limits.minimum} do {limits.maximum} minuta, za sve računare firme. Menja samo administrator. U pregledaču je uvek 10 minuta.")),
+              0, wx.ALL, 12)
         s.Add(theme.heading(p, _("Evidencija aktivnosti"), 12), 0, wx.LEFT, 12)
-        bar = wx.BoxSizer(wx.HORIZONTAL)
+        bar = wx.WrapSizer(wx.HORIZONTAL)  # na užem ekranu dugme prelazi u novi red
         self.audit_preset_keys = list(PERIOD_PRESETS)
         self.audit_preset = wx.Choice(p, choices=[_(v) for v in PERIOD_PRESETS.values()])
         self.audit_from = DateInput(p)
@@ -366,7 +380,7 @@ class SettingsView(wx.Panel):
         bar.Add(self.audit_user, 0, wx.LEFT, 6)
         self.audit_show = button(p, _("Prikaži"), lambda _e: self._load_audit(), primary=True)
         bar.Add(self.audit_show, 0, wx.LEFT, 16)
-        s.Add(bar, 0, wx.ALL, 12)
+        s.Add(bar, 0, wx.EXPAND | wx.ALL, 12)
         self.audit_list = SimpleList(p, [(_("Vreme"), 130), (_("Korisnik"), 250), (_("Aktivnost"), 240),
                                          (_("Reklamacija"), 110), (_("Detalji"), 260)])
         self.audit_list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, self._open_audit_row)
@@ -384,6 +398,18 @@ class SettingsView(wx.Panel):
         for t in (self.audit_from, self.audit_to):
             t.Bind(wx.EVT_TEXT, lambda _e: self.audit_preset.SetSelection(self.audit_preset_keys.index("proizvoljno")))
         return p
+
+    def _save_lock(self, _evt: wx.CommandEvent) -> None:
+        minutes = self.lock_minutes.GetValue()
+
+        def save() -> bool:
+            self.state.settings.set_int(self.state.user, SESSION_TIMEOUT_KEY, minutes)
+            return True
+
+        if run_action(self, save):
+            self.state.refresh_lock_timeout(minutes)
+            show_info(self, _(f"Sačuvano. Program se zaključava posle {minutes} min bez rada.") + (
+                "\n" + _("Na ostalim računarima važi posle njihove sledeće sinhronizacije.") if self.server else ""))
 
     def _audit_apply_preset(self) -> None:
         rng = period_preset(self.audit_preset_keys[self.audit_preset.GetSelection()],
@@ -699,6 +725,9 @@ class SettingsView(wx.Panel):
             pick.SetSelection(values.index(self.state.settings.get_int(key)))
             pick.Enable(admin)
         self.save_general.Enable(admin)
+        self.lock_minutes.SetValue(self.state.lock_minutes())
+        self.lock_minutes.Enable(admin)
+        self.save_lock.Enable(admin)
         self.add_holiday_btn.Enable(admin and not self.server)
         self.remove_holiday_btn.Enable(admin and not self.server)
         self.audit_btn.Enable(admin)

@@ -387,6 +387,35 @@ def _probe_xlsx() -> bytes:
     return out.getvalue()
 
 
+def _check_auto_lock(frame: MainFrame, state: AppState, password: str) -> None:
+    """Izmena 29: istek vremena → prozor za lozinku, sakriven sadržaj, pa nastavak rada; i kad je taster pritisnut posle isteka."""
+    from datetime import timedelta
+
+    from reklamacije.apps.desktop import main_frame
+
+    session, seen = state.session, []
+    assert session is not None
+
+    def answer(_parent: object, st: AppState) -> bool:
+        seen.append(frame.book.IsShown())
+        session.unlock(st.authenticator, st.username, password, st.clock())
+        return True
+
+    original, main_frame.unlock = main_frame.unlock, answer
+    try:
+        frame._on_lock_timer(None)  # noqa: SLF001 – vreme nije isteklo
+        assert not seen
+        for late_key in (False, True):
+            session.last_activity -= session.timeout + timedelta(seconds=1)
+            if late_key:
+                frame.touch()
+            frame._on_lock_timer(None)  # noqa: SLF001 – isto što i otkucaj tajmera
+            assert frame.book.IsShown() and not session.locked
+        assert seen == [False, False], seen
+    finally:
+        main_frame.unlock = original
+
+
 def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import datetime, timedelta
@@ -468,6 +497,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 assert detail.nb.IsShown() and detail.GetTitle() == title and reason.IsShown() and reason.GetValue() == "nesačuvan unos"
                 answer.Destroy()
                 detail.Destroy()
+                _check_auto_lock(frame, state, password)
                 # dokumenti (Faza 4): izbor, PDF i pregled pre štampe
                 c = state.complaints.get(state.user, first)["complaint"]
                 DocumentChooserDialog(frame, state, c).Destroy()

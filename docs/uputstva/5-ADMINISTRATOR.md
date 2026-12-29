@@ -78,10 +78,11 @@ Neaktivni korisnici se ne prikazuju – štiklirajte „Prikaži i neaktivne“.
 
 ## 3. Podešavanja
 
-- **Opšte:** upozorenje pre roka, zaključavanje posle neaktivnosti, najmanja dužina lozinke,
+- **Opšte:** upozorenje pre roka, najmanja dužina lozinke,
   smanjivanje fotografija, rezolucija video snimaka (Full HD ili HD), automatske kopije, izgled programa.
 - **Podaci o snimanju:** mesto, vreme i uređaj ostaju u fotografijama i snimcima, ako ih je telefon upisao. Ko dobije fajl, može da ih vidi.
-- **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“ i **evidencija aktivnosti** – ko je šta uradio:
+- **Bezbednost:** promena svoje lozinke, „Zaključaj program sada“, **automatsko zaključavanje** (posle koliko minuta bez rada program
+  traži lozinku, od 1 do 120, za sve računare firme) i **evidencija aktivnosti** – ko je šta uradio:
   vreme, korisnik (kod naloga prodavnice i prodavac, npr. „Prodavnica Centar (Marko)“), aktivnost, broj reklamacije i
   kratko objašnjenje (npr. „Primljena → U obradi“). Izaberite period i, po potrebi, jednog korisnika, pa **Prikaži**.
   Dvoklik na red sa brojem otvara reklamaciju. Prikazuje se najviše 1000 zapisa – za više suzite period. Uz server se
