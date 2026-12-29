@@ -105,6 +105,8 @@ Istekao rok…) filtriraju tabelu.
    dva ili tri SMS-a, a kupcu stiže kao jedna poruka. Kod odbijanja je navedeno telo za vansudsko
    rešavanje spora u mestu kupca; možete izabrati drugo. Ako program upozori da nedostaje predlog ili obrazloženje, prvo ga upišite. Kopirajte je i pošaljite sa telefona, pa kliknite **Upiši da je
    poslata**. Ako reklamaciju otvorite u pregledaču na telefonu, **Otvori u porukama** upiše i broj i tekst. Odgovor kupcu i dalje izdajte kao dokument.
+   Ako rok ne možete da ispunite, pre njegovog isteka pošaljite poruku **Produženje roka**. Kada se kupac saglasi, upišite to u
+   **Produži rok…** Poruka da je roba u servisu ne produžava rok.
 5. **Dokumenti / štampa…** – potvrda i ostali dokumenti.
 
 ![Slanje robe na pregled](slike/slanje-na-pregled.png)

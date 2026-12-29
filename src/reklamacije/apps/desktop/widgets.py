@@ -19,6 +19,44 @@ log = logging.getLogger("reklamacije.gui")
 T = TypeVar("T")
 
 
+# ------------------------------------------------------------------ zaključan program
+def conceal_windows(main: wx.Window) -> Callable[[], None]:
+    """Sakrije sadržaj svih otvorenih prozora osim glavnog; vraća radnju koja ih prikaže kakvi su bili, sa svim što je upisano.
+
+    Prozor se ne sakriva sa ``Hide()``: wx time zatvara modalni prozor, pa bi se nesačuvan unos izgubio.
+    """
+    focused = wx.Window.FindFocus()
+    hidden: list[tuple[wx.TopLevelWindow, str, list[wx.Window]]] = []
+    for w in wx.GetTopLevelWindows():  # pyright: ignore[reportCallIssue] – greška u wx stub-u
+        if w is main or not isinstance(w, wx.TopLevelWindow) or not w.IsShown():
+            continue
+        children = [x for x in w.GetChildren() if not x.IsTopLevel() and x.IsShown()]
+        for x in children:
+            x.Hide()
+        hidden.append((w, w.GetTitle(), children))
+        w.SetTitle(_("Program je zaključan"))
+        if w.CanSetTransparent():
+            w.SetTransparent(0)
+
+    def show() -> None:
+        for w, title, children in hidden:
+            if not w:  # zatvoren u međuvremenu
+                continue
+            for x in children:
+                if x:
+                    x.Show()
+            w.SetTitle(title)
+            if w.CanSetTransparent():
+                w.SetTransparent(255)
+            w.Layout()
+            w.Refresh()
+        if hidden and hidden[-1][0]:
+            hidden[-1][0].Raise()
+        if focused:
+            focused.SetFocus()
+    return show
+
+
 # ------------------------------------------------------------------ prozori na manjim ekranima
 def display_area(win: wx.Window) -> wx.Rect:
     """Upotrebljiv deo ekrana (bez trake zadataka) na kome je prozor."""

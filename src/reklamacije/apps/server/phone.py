@@ -37,8 +37,8 @@ from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
-from reklamacije.core.complaints import adr
-from reklamacije.core.complaints.messages import DISPUTE_KINDS, GOOD_PARTS, MAX_TEXT, reply_days, suggestions
+from reklamacije.core.complaints import adr, replies
+from reklamacije.core.complaints.messages import DISPUTE_KINDS, EXTENSION, GOOD_PARTS, MAX_TEXT, reply_days, request_text, suggestions
 from reklamacije.core.complaints.video import PART, is_video, video_type
 from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import ConflictError, DeviceRevoked, DomainError, NotFound, SessionExpired, ValidationError
@@ -814,17 +814,30 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
 
     video.add_routes(api, videos, user, phone=True)  # ADR-061
 
+    @api.get("/reklamacije/{cid}/gotovi-tekstovi")
+    def gotovi_tekstovi(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
+        """ADR-066: obrazloženja i predlozi za odgovor; ``{rok}`` u predlogu menja pregledač izabranim datumom."""
+        d = run(ctx, lambda: complaints.get(ctx, cid))
+        c, due, wanted = d["complaint"], d["deadlines"].get("resavanje"), replies.requested_proposal(d["complaint"])
+        return {"trazio": request_text(c), "teret": replies.burden_note(c), "rok": _iso(due.due_date) if due else "",
+                "zahtev": wanted.key if wanted else "", "crte": replies.BLANK,
+                "obrazlozenja": [{"id": x.key, "naziv": x.title, "tekst": x.text} for x in replies.reasons(c)],
+                "predlozi": [{"id": x.key, "naziv": x.title, "tekst": x.text} for x in replies.proposals(c)]}
+
     # ---- poruka kupcu (ADR-059)
     @api.get("/reklamacije/{cid}/poruke")
-    def poruke(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)], telo: str | None = None) -> dict[str, Any]:
+    def poruke(cid: uuid.UUID, ctx: Annotated[AuthContext, Depends(user)], telo: str | None = None,
+               rok: date | None = None) -> dict[str, Any]:
         """``telo``: izabrano telo za vansudsko rešavanje; prazno = samo adresa liste, bez parametra = prema mestu kupca."""
-        c = run(ctx, lambda: complaints.get(ctx, cid))["complaint"]
+        found = run(ctx, lambda: complaints.get(ctx, cid))
+        c, due = found["complaint"], found["deadlines"].get("resavanje")
         days = reply_days(settings.legal_rules(), c)
         body = adr.default_body(c) if telo is None else adr.by_name(telo)
         bodies = [{"id": b.name, "naziv": f"{b.city}: {b.name}"} for b in adr.choices(c)] if c.module == Module.B2C.value else []
         return {"tela": bodies, "telo": body.name if body else "", "telefon": (c.customer_snapshot or {}).get("phone") or "", "najvise": MAX_TEXT, "delova": GOOD_PARTS,
                 "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning,
-                            "spor": m.kind in DISPUTE_KINDS} for m in suggestions(c, days, body)]}
+                            "spor": m.kind in DISPUTE_KINDS, "novi_rok": m.kind == EXTENSION and c.extension_until is None}
+                           for m in suggestions(c, days, body, rok, due.due_date if due else None)]}
 
     @api.post("/reklamacije/{cid}/poruka")
     def poruka(cid: uuid.UUID, z: Poruka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:

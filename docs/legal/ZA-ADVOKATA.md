@@ -76,6 +76,8 @@ U vraćenom dokumentu su neki delovi obojeni zeleno, žuto i crveno. Molim vas d
 | B7 | Da li je ispravno da dokumenta za firme (B2B) ne pominju Zakon o zaštiti potrošača, već samo ugovorene rokove? | Ne pominju ga |
 | B10 | Reklamacija primljena bez interneta odmah dobija broj. Ako se izuzetno pokaže da je broj zauzet, dobija nov. Da li je dovoljno da kupac dobije novu potvrdu? (novo pitanje) | Nova potvrda; stari broj ostaje u napomeni |
 | B11 | Da li SMS sa svim delovima iz čl. 63 (odluka, obrazloženje, predlog, izjašnjenje u roku od 3 dana, zastoj, vansudsko rešavanje) važi kao odgovor „pisanim ili elektronskim putem“? (novo pitanje) | SMS je samo obaveštenje; odgovor se izdaje kao dokument |
+| B12 | Da li su gotovi tekstovi obrazloženja i predloga u odgovoru (mehaničko oštećenje, upotreba suprotno uputstvu, habanje, istek dve godine…) dobro sročeni? (novo pitanje) | Zaposleni bira tekst i može da ga menja |
+| B13 | Da li je to što je roba u servisu dovoljan „objektivan razlog“ za produženje roka i da li je saglasnost kupca za produženje roka data odgovorom na SMS dovoljna? (novo pitanje; vidi i A11) | Upisuje se datum saglasnosti |
 | L6 | Treba li upozoriti zaposlene da u opis ne unose zdravstvene i druge osetljive podatke? | Nema upozorenja |
 | L7 | Program beleži šta je koji zaposleni uradio. Moraju li zaposleni da budu obavešteni i koliko dugo se to čuva? | Čuva se trajno. Prijave i pokušaji prijave sa IP adresom čuvaju se 90 dana, vidi ih samo administrator |
 | L8 | Administrator može da izveze sve podatke firme u fajl koji nije šifrovan. Da li je dovoljno upozorenje? | Bez šifrovanja |

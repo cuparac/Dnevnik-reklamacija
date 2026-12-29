@@ -1145,3 +1145,14 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - Kada ih je u gradu više, dokument navodi sva, a poruka jedno, ravnomerno po reklamacijama; zaposleni može da izabere drugo.
 - Lista se menja, pa se osvežava uz novu verziju programa (`LIST_DATE`). Program je ne preuzima sam sa interneta: to bi bila nova mrežna
   komunikacija i posebna odluka.
+
+## ADR-066: Gotovi tekstovi za odgovor i poruka za produženje roka (29.12.2026, izmena 27)
+
+- Zahtev vlasnika. `core/complaints/replies.py`: obrazloženja prema vrsti robe i predlozi prema zahtevu kupca, isti u programu i pregledaču.
+  Obrazloženje se nikad ne bira samo; predlog se sam upisuje samo uz prihvatanje, prema onome što je kupac tražio.
+- `BLANK` („____“) označava podatak koji program ne zna; servis odbija odgovor i poruku u kojima je ostao.
+- Raskid ugovora navodi rok od tri dana za povraćaj (čl. 57). U prvoj godini program podseća na teret dokazivanja (čl. 59).
+- Produženje (čl. 63): traži objektivan razlog, novi rok, saglasnost kupca i upis u evidenciju, samo jednom. Poruka „Roba je u servisu“ to
+  nije, pa upozorava. Nova poruka `EXTENSION` samo traži saglasnost; rok se menja tek kroz „Produži rok…“.
+- Zaključavanje: `widgets.conceal_windows` sakriva sadržaj svih prozora programa. Ne koristi `Hide()`, jer wx time zatvara modalni prozor.
+  Sistemski prozori (izbor fajla, poruke) nisu obuhvaćeni.

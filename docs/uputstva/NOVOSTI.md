@@ -1,5 +1,16 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 27 – 29.12.2026. (verzija 0.9.0)
+
+- **Zaključavanje sakriva sve prozore:** ranije je otvorena reklamacija ostajala vidljiva i kada program traži lozinku. Posle otključavanja
+  sve je kao pre, i ono što ste upisali a niste sačuvali.
+- **Pomoć pri odgovoru:** u prozoru **Odgovor…** birate gotovo obrazloženje i gotov predlog, pa ne morate da kucate. Kada izaberete
+  „prihvata se“, predlog prema zahtevu kupca i rok upišu se sami. Tekst možete da menjate, a mesto označeno crtama morate da dopunite.
+  Birajte samo ono što je pregledom zaista utvrđeno.
+- **Produženje roka po zakonu:** nova poruka kupcu **Produženje roka** navodi razlog i novi rok i traži saglasnost. Poruka „Roba je u servisu“
+  ne produžava rok i program sada na to upozorava. Kada se kupac saglasi, upišite to u **Produži rok…** Moguće je samo jednom.
+- Za pregledač nadogradite server, a za program računare.
+
 ## Izmena 26 – 29.12.2026. (verzija 0.9.0)
 
 - **Telo za vansudsko rešavanje u poruci kupcu:** piše jasnije („Spor možete rešiti vansudski. Telo za vansudsko rešavanje: …“). Izbor tela

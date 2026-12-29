@@ -5,15 +5,17 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from reklamacije.core.complaints.adr import LIST_URL, AdrBody
 from reklamacije.core.complaints.enums import ConsumerRequest, Decision
 from reklamacije.core.complaints.labels import REQUEST_LABELS
+from reklamacije.core.complaints.replies import BLANK
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.deadlines.calculator import DeadlineKind
 
-ACCEPTED, PARTIAL, REJECTED, REJECTED_SERVICE, SERVICE = "prihvacena", "delimicno", "odbijena", "odbijena_servis", "servis"
+ACCEPTED, PARTIAL, REJECTED, REJECTED_SERVICE, SERVICE, EXTENSION = "prihvacena", "delimicno", "odbijena", "odbijena_servis", "servis", "produzenje"
 DISPUTE_KINDS = frozenset({PARTIAL, REJECTED, REJECTED_SERVICE})  # samo tu zakon traži vansudsko rešavanje
 GOOD_PARTS = 3  # toliko SMS-ova obično stane sve što zakon traži; telefon ih kupcu prikaže kao jednu poruku
 MAX_TEXT = 1500  # staje u zapis istorije zajedno sa uvodom
@@ -67,25 +69,27 @@ def reply_days(rules: Iterable[Any], c: Any) -> int | None:
     return max(rows, key=lambda r: r.valid_from).days if rows else None
 
 
-def _request(c: Any) -> str:
+def request_text(c: Any) -> str:
     if c.consumer_request == ConsumerRequest.DRUGO:
         return " ".join((c.consumer_request_note or "").split()).rstrip(".")
     label = REQUEST_LABELS.get(ConsumerRequest(c.consumer_request)) if c.consumer_request else None
     return label[0].lower() + label[1:] if label else ""
 
 
-def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None) -> list[CustomerMessage]:
+def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None, extend_to: date | None = None,
+                due: date | None = None) -> list[CustomerMessage]:
     """Sve poruke, redom; prva je ona koja odgovara stanju reklamacije.
 
     Za potrošača (B2C) poruka o odluci ima delove odgovora iz čl. 63: odluku o zahtevu, obrazloženje, predlog, obavezu
     izjašnjenja (`days` iz `reply_days`) sa posledicama i zastojem roka, a kod odbijanja i vansudsko rešavanje spora (`body`: telo u
     mestu kupca) sa adresom zvanične liste.
+    Produženje roka (čl. 63) traži razlog, novi rok (`extend_to`) posle sadašnjeg (`due`) i saglasnost kupca.
     """
     firm = " ".join(((c.entity_snapshot or {}).get("name") or "").split())  # samo firma, bez prodavnice i telefona (vlasnik)
     away = c.inspection_sent_on is not None and c.inspection_returned_on is None
     reason, proposal = _sentence(c.decision_reason), _sentence(c.proposed_resolution)
     b2c = c.module == "B2C"
-    request = _request(c) if b2c else ""
+    request = request_text(c) if b2c else ""
     start = f"Poštovani, reklamacija {c.number_display}"
     about = f"{start} (zahtev: {request})" if request else start
     because, offer = reason and f"Obrazloženje: {reason}", proposal and f"Predlog: {proposal}"
@@ -109,15 +113,34 @@ def suggestions(c: Any, days: int | None = None, body: AdrBody | None = None) ->
             warning = "Nije upisano obrazloženje. Zakon ga traži kada se reklamacija ne prihvata."
         elif kind in (SERVICE, REJECTED_SERVICE) and not away:
             warning = "U reklamaciji nije upisano da je roba poslata na pregled."
+        if kind == SERVICE and b2c:  # slanje robe u servis nije produženje roka (čl. 63)
+            warning = f"{warning} Ova poruka ne produžava rok. Ako rok ne možete da ispunite, izaberite „Produženje roka“.".strip()
+        elif kind == EXTENSION and c.extension_until is None:
+            if extend_to is None:
+                warning = "Izaberite novi rok."
+            elif due is not None and extend_to <= due:
+                warning = f"Novi rok mora biti posle sadašnjeg ({due:%d.%m.%Y})."
+            else:
+                warning = "Rok je produžen tek kada se kupac saglasi i kada to upišete u „Produži rok…“."
         return CustomerMessage(kind, title, " ".join(p for p in (*parts, firm) if p), warning)
 
     pending = "Odgovor na reklamaciju dobićete posebno." if b2c and not decision else "Javićemo vam ishod."
+    if c.extension_until is not None:
+        agreed = f", uz vašu saglasnost od {c.extension_consent_at:%d.%m.%Y}," if c.extension_consent_at else ""
+        extension = [f"{start}: rok za rešavanje je{agreed} produžen do {c.extension_until:%d.%m.%Y}.",
+                     c.extension_reason and f"Razlog: {_sentence(c.extension_reason)}"]
+    else:
+        why = f"roba je na pregledu: {_sentence(c.inspection_place)}" if away else f"{BLANK}."
+        extension = [f"{start}: iz objektivnih razloga ne možemo da je rešimo u roku. Razlog: {why}",
+                     f"Predlažemo novi rok: {f'{extend_to:%d.%m.%Y}' if extend_to else BLANK}.",
+                     "Molimo vas da odgovorite da li ste saglasni." + (" Rok može da se produži samo jednom." if b2c else "")]
     out = [
         message(ACCEPTED, "Reklamacija je prihvaćena", f"{about} je prihvaćena.", offer, reply),
         message(PARTIAL, "Reklamacija je delimično prihvaćena", f"{about} je delimično prihvaćena.", because, offer, reply, dispute),
         message(REJECTED, "Reklamacija nije prihvaćena", f"{about} nije prihvaćena.", because, reply, dispute),
         message(REJECTED_SERVICE, "Nije prihvaćena, roba ide u servis", f"{about} nije prihvaćena.", because, service, reply, dispute),
         message(SERVICE, "Roba je u servisu / na pregledu", f"{start}: {service[0].lower()}{service[1:]}", pending),
+        message(EXTENSION, "Produženje roka", *extension),
     ]
     first = {Decision.PRIHVACENA.value: ACCEPTED, Decision.DELIMICNO.value: PARTIAL,
              Decision.ODBIJENA.value: REJECTED_SERVICE if away else REJECTED}.get(decision or "", SERVICE if away else ACCEPTED)

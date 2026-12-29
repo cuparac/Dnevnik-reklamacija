@@ -23,7 +23,7 @@ from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, serve
 from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
-from reklamacije.core.complaints import adr, lists, messages
+from reklamacije.core.complaints import adr, lists, messages, replies
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import (
     Decision, DeliveryMethod, GoodsCategory, Module,
@@ -501,7 +501,7 @@ class ComplaintFormDialog(wx.Dialog):
         return self.state.complaints.create_b2b(self.state.user, data2)
 
 
-from datetime import timedelta  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
 
 _TOLERANCE = timedelta(minutes=5)
 
@@ -554,14 +554,54 @@ class ResponseDialog(FormDialog):
                  Decision(c.decision) if c.decision else None)
         f.choice("delivery", _("Način dostavljanja"), [(None, _("— izaberite —"))] + list(DELIVERY_LABELS.items()),
                  DeliveryMethod(c.response_delivery_method) if c.response_delivery_method else None)
-        f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=320)
-        f.text("proposal", _("Predlog: kako i do kada"), c.proposed_resolution, multiline=True, width=320)
-        self.finish(note=_("Ako se reklamacija prihvata, upišite kako će biti rešena i do kada. Ako se ne prihvata\n"
-                           "ili se prihvata delimično, upišite obrazloženje.\n"
+        pick = (None, _("— izaberite gotov tekst —"))
+        f.choice("ready_reason", _("Gotovo obrazloženje"), [pick] + [(x, _(x.title)) for x in replies.reasons(c)])
+        f.text("reason", _("Obrazloženje odluke"), c.decision_reason, multiline=True, width=420)
+        f.choice("ready_proposal", _("Gotov predlog"), [pick] + [(x, _(x.title)) for x in replies.proposals(c)])
+        f.date("until", _("Rešićemo do"), _fmt(_resolution_due(state, c)))
+        f.text("proposal", _("Predlog: kako i do kada"), c.proposed_resolution, multiline=True, width=420)
+        self._put = {"reason": "", "proposal": ""}  # poslednji ubačen gotov tekst
+        f.fields["decision"].Bind(wx.EVT_CHOICE, lambda _e: self._decided())
+        f.fields["ready_reason"].Bind(wx.EVT_CHOICE, lambda _e: self._ready("reason"))
+        f.fields["ready_proposal"].Bind(wx.EVT_CHOICE, lambda _e: self._ready("proposal"))
+        f.fields["until"].Bind(wx.EVT_TEXT, lambda _e: self._ready("proposal", only_change=True))
+        request = messages.request_text(c)
+        burden = replies.burden_note(c)
+        self.finish(note=(_(f"Zahtev kupca: {request}.") + "\n" if request else "")
+                    + (_(burden).replace(", a suprotno", ",\na suprotno", 1) + "\n" if burden else "")
+                    + _("Gotov tekst izaberite samo ako odgovara onome što je pregledom utvrđeno. Možete da ga menjate.\n"
                            "Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
                            "miruje (čl. 63 ZZP).\n"
                            "Ako se iz reklamacije vidi da je roba opasna, firma mora hitno i pisano da obavesti\n"
                            "nadležni organ (Zakon o opštoj bezbednosti proizvoda, čl. 12)."))
+
+    def _decided(self) -> None:
+        """Prihvaćeno: predlog prema zahtevu kupca upiše se sam. Odbijeno: sam ubačen predlog se skloni."""
+        f, decision = self.form, self.form.value("decision")
+        choice = f.fields["ready_proposal"]
+        assert isinstance(choice, wx.Choice)
+        if decision in (Decision.PRIHVACENA, Decision.DELIMICNO):
+            wanted = replies.requested_proposal(self.c)
+            if wanted is not None and not f.get("proposal"):
+                choice.SetSelection(choice.values.index(wanted))  # type: ignore[attr-defined]
+                self._ready("proposal")
+        elif decision is Decision.ODBIJENA and self._put["proposal"]:
+            choice.SetSelection(0)
+            self._ready("proposal")
+
+    def _ready(self, key: str, only_change: bool = False) -> None:
+        f, chosen = self.form, self.form.value(f"ready_{key}")
+        if only_change and (chosen is None or self._put[key] not in f.get(key)):
+            return
+        try:
+            until = parse_date(f.get("until"), required=False)
+        except ValidationError:  # datum se još kuca
+            return
+        new = replies.with_date(chosen.text, until) if chosen else ""
+        text = f.fields[key]
+        assert isinstance(text, wx.TextCtrl)
+        text.ChangeValue(replies.swap(f.get(key), self._put[key], new))
+        self._put[key] = new
 
     def submit(self) -> bool:
         f = self.form
@@ -600,8 +640,9 @@ class ExtendDialog(FormDialog):
         self.state, self.c = state, c
         self.form.date("new_due", _("Novi rok"), required=True)
         self.form.date("consent", _("Datum saglasnosti kupca"), _today(state), required=True)
-        self.form.text("reason", _("Razlog produženja"), multiline=True, width=320, required=True)
-        self.finish(note=_("Rok se može produžiti samo jednom, uz saglasnost kupca."))
+        self.form.text("reason", _("Razlog produženja"), _away(c), multiline=True, width=320, required=True)
+        self.finish(note=_("Rok se može produžiti samo jednom, uz saglasnost kupca. Saglasnost tražite pre isteka roka:\n"
+                           "„Poruka kupcu…“ → „Produženje roka“."))
 
     def submit(self) -> bool:
         f = self.form
@@ -650,7 +691,8 @@ class MessageDialog(FormDialog):
         self.state, self.c = state, c
         self.days = messages.reply_days(state.settings.legal_rules(), c)
         self.body_choice: wx.Choice | None = None
-        self.messages = {m.kind: m for m in messages.suggestions(c, self.days, adr.default_body(c))}
+        self.due = _resolution_due(state, c)
+        self.messages = {m.kind: m for m in messages.suggestions(c, self.days, adr.default_body(c), None, self.due)}
         f = self.form
         kind = f.choice("kind", _("Poruka"), [(m.kind, _(m.title)) for m in self.messages.values()])
         if c.module == "B2C":
@@ -658,6 +700,8 @@ class MessageDialog(FormDialog):
                                         [(None, _("Samo adresa liste"))] + [(b, f"{b.city}: {b.name}") for b in adr.choices(c)],
                                         adr.default_body(c))
             self.body_choice.Bind(wx.EVT_CHOICE, lambda _e: self._fill())
+        f.date("extend", _("Novi rok (za produženje)"))
+        f.fields["extend"].Bind(wx.EVT_TEXT, lambda _e: self._fill())
         f.text("phone", _("Telefon kupca"), (c.customer_snapshot or {}).get("phone") or "", readonly=True, width=420)
         self.text = f.text("text", _("Tekst (može da se menja)"), multiline=True, width=420)
         self.text.SetMinSize(wx.Size(420, 190))
@@ -689,7 +733,14 @@ class MessageDialog(FormDialog):
     def _fill(self) -> None:
         if self.body_choice is not None:
             self.body_choice.Enable(self.form.value("kind") in messages.DISPUTE_KINDS)
-            self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, self.form.value("adr"))}
+        extending = self.form.value("kind") == messages.EXTENSION and self.c.extension_until is None
+        self.form.fields["extend"].Enable(extending)
+        try:
+            until = parse_date(self.form.get("extend"), required=False)
+        except ValidationError:  # datum se još kuca
+            until = None
+        body = self.form.value("adr") if self.body_choice is not None else None
+        self.messages = {m.kind: m for m in messages.suggestions(self.c, self.days, body, until, self.due)}
         text = self.messages[self.form.value("kind")].text
         self.text.ChangeValue(messages.without_diacritics(text) if self.plain.GetValue() else text)
         self._count()
@@ -703,6 +754,9 @@ class MessageDialog(FormDialog):
     def _copy(self, text: str, done: str) -> None:
         if not text:
             show_error(self, _("Nema šta da se kopira."))
+            return
+        if replies.BLANK in text:
+            show_error(self, _(f"Dopunite tekst na mestu označenom crtama ({replies.BLANK})."))
             return
         if wx.TheClipboard.Open():
             try:
@@ -858,6 +912,16 @@ def _fmt(d: object) -> str:
     from reklamacije.apps.desktop.presenters import fmt_date
 
     return fmt_date(d)  # type: ignore[arg-type]
+
+
+def _resolution_due(state: AppState, c: Complaint) -> date | None:
+    due = state.complaints.get(state.user, c.id)["deadlines"].get("resavanje")
+    return due.due_date if due else None
+
+
+def _away(c: Complaint) -> str:
+    """Najčešći razlog produženja, ako je upisan: roba je na pregledu."""
+    return _(f"Roba je na pregledu: {c.inspection_place}.") if c.inspection_sent_on and not c.inspection_returned_on else ""
 
 
 def _today(state: AppState) -> str:

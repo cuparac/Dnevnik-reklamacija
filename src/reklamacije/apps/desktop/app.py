@@ -391,11 +391,12 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import datetime, timedelta
 
-    from reklamacije.apps.desktop.complaint_dialogs import ItemDialog
+    from reklamacije.apps.desktop.complaint_dialogs import ItemDialog, ResponseDialog
     from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog, DocumentStyleDialog
     from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
     from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
     from reklamacije.apps.desktop.views.reports import ReportsView, StoresDialog
+    from reklamacije.apps.desktop.widgets import conceal_windows
     from reklamacije.core.complaints.enums import ConsumerRequest, Module
     from reklamacije.core.documents.style import EXAMPLE
     from reklamacije.core.services.catalog import ProductRow
@@ -453,6 +454,19 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 assert detail.preview.show(photo.getvalue())  # slike na svakoj platformi
                 assert detail.preview.show(_probe_docx()) and "Proba čćžšđ" in detail.preview.html.ToText()
                 assert detail.preview.show(_probe_xlsx()) and "Proba čćžšđ" in detail.preview.html.ToText()
+                # zaključavanje (izmena 27): sakriven je i sadržaj ostalih prozora, a posle otključavanja je tu i nesačuvan unos
+                detail.Show()
+                answer = ResponseDialog(detail, state, state.complaints.get(state.user, first)["complaint"])
+                answer.Show()
+                reason = answer.form.fields["reason"]
+                assert isinstance(reason, wx.TextCtrl)
+                reason.SetValue("nesačuvan unos")
+                title = detail.GetTitle()
+                show_windows = conceal_windows(frame)
+                assert not reason.IsShownOnScreen() and not detail.nb.IsShownOnScreen() and detail.GetTitle() != title
+                show_windows()
+                assert detail.nb.IsShown() and detail.GetTitle() == title and reason.IsShown() and reason.GetValue() == "nesačuvan unos"
+                answer.Destroy()
                 detail.Destroy()
                 # dokumenti (Faza 4): izbor, PDF i pregled pre štampe
                 c = state.complaints.get(state.user, first)["complaint"]

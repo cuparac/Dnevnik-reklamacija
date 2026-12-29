@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints.messages import MAX_TEXT
+from reklamacije.core.complaints.replies import BLANK
 from reklamacije.core.complaints.enums import (
     ConsumerRequest, Decision, DeliveryMethod, GoodsCategory, Module, ReceiptMethod,
 )
@@ -226,6 +227,8 @@ def required_b2c(d: "B2CInput") -> None:
 
 def required_response(module: str, decision: Decision | None, reason: str, proposal: str) -> None:
     """Šta odgovor mora da sadrži: obrazloženje odbijanja (svi), a B2C i odluku i predlog (čl. 63 st. 9)."""
+    if BLANK in reason or BLANK in proposal:
+        raise ValidationError(f"Dopunite tekst na mestu označenom crtama ({BLANK}).")
     if decision in (Decision.ODBIJENA, Decision.DELIMICNO) and not reason.strip():
         raise ValidationError("Kada reklamacija nije u potpunosti prihvaćena, obrazloženje je obavezno.")
     if module != Module.B2C.value:
@@ -636,6 +639,8 @@ class ComplaintService(ServiceBase):
         text = text.strip()
         if not text:
             raise ValidationError("Poruka je prazna.")
+        if BLANK in text:
+            raise ValidationError(f"Dopunite tekst na mestu označenom crtama ({BLANK}).")
         if len(text) > MAX_TEXT:
             raise ValidationError(f"Poruka je predugačka (najviše {MAX_TEXT} znakova).")
         self._event(ctx, complaint_id, "poruka_kupcu", lambda s, c: self._note(s, ctx, c, f"Poruka poslata kupcu: {text}"))

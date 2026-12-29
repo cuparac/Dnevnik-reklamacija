@@ -8,10 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from reklamacije.core.complaints import adr
+from reklamacije.core.complaints import adr, replies
 from reklamacije.core.complaints import messages as m
+from reklamacije.core.complaints.enums import Decision
 from reklamacije.core.complaints.video import is_video, video_type
 from reklamacije.core.errors import ValidationError
+from reklamacije.core.services.complaints import required_response
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote.config import ServerConfig, change_addresses
@@ -21,7 +23,8 @@ from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
 def complaint(**kw):
     base = {"store_snapshot": {"name": "Prodavnica Centar", "phone": "011 123"}, "entity_snapshot": {"name": "Firma"},
-            "customer_snapshot": {}, "module": "B2B", "consumer_request": None, "consumer_request_note": "",
+            "customer_snapshot": {}, "module": "B2B", "consumer_request": None, "consumer_request_note": "", "extension_until": None,
+            "extension_consent_at": None, "extension_reason": "", "goods_category": "ostalo", "purchase_date": None,
             "received_at": datetime(2027, 1, 4, 10), "number_display": "P1-7/2027", "decision": None, "decision_reason": "",
             "proposed_resolution": "", "inspection_place": None, "inspection_sent_on": None, "inspection_returned_on": None}
     return SimpleNamespace(**{**base, **kw})
@@ -40,7 +43,7 @@ def test_message_follows_the_complaint():
     assert service.kind == m.SERVICE and "P1-7/2027: roba je poslata na pregled: Servis Elektro." in service.text
     fresh = m.suggestions(complaint())
     assert all(x.text.endswith(" Firma") and "Prodavnica" not in x.text and "011" not in x.text for x in fresh)
-    assert len(fresh) == 5 and all(x.warning for x in fresh)  # ništa još nije upisano
+    assert len(fresh) == 6 and all(x.warning for x in fresh)  # ništa još nije upisano
 
 
 def test_consumer_message_has_what_the_law_requires():
@@ -65,6 +68,44 @@ def test_consumer_message_has_what_the_law_requires():
     firm = m.suggestions(complaint(decision="odbijena", decision_reason="Udarac"), days)[0].text  # za firme ne važi ZZP
     assert "vansudski" not in firm and "izjasnite" not in firm
     assert "skratite" in m.length_note("a" * 460) and "skratite" not in m.length_note("a" * 459)
+
+
+def test_extension_asks_for_consent():
+    """Čl. 63: razlog, novi rok i saglasnost kupca, samo jednom. Poruka o servisu sama ne produžava rok."""
+    away = {"module": "B2C", "inspection_place": "Servis Elektro", "inspection_sent_on": date(2027, 1, 5)}
+
+    def text(c, *a):
+        return next(x for x in m.suggestions(c, 3, None, *a) if x.kind == m.EXTENSION)
+    due = date(2027, 1, 19)
+    ask = text(complaint(**away), date(2027, 2, 1), due)
+    for part in ("objektivnih razloga", "roba je na pregledu: Servis Elektro.", "novi rok: 01.02.2027.", "da li ste saglasni", "samo jednom"):
+        assert part in ask.text
+    assert "tek kada se kupac saglasi" in ask.warning and m.sms_parts(m.without_diacritics(ask.text)) == 2
+    assert "Izaberite" in text(complaint(**away), None, due).warning and replies.BLANK in text(complaint(**away), None, due).text
+    assert "19.01.2027" in text(complaint(**away), due, due).warning
+    done = text(complaint(**away, extension_until=date(2027, 2, 1), extension_consent_at=date(2027, 1, 10), extension_reason="Čeka se deo"))
+    assert "uz vašu saglasnost od 10.01.2027, produžen do 01.02.2027. Razlog: Čeka se deo." in done.text and done.warning == ""
+    service = m.suggestions(complaint(**away), 3)[0]
+    assert service.kind == m.SERVICE and "ne produžava rok" in service.warning
+
+
+def test_ready_texts():
+    """ADR-066: gotovi tekstovi prema robi i zahtevu kupca; nedopunjen tekst ne može da se sačuva."""
+    c = complaint(module="B2C", consumer_request="zamena", goods_category="guma_putnicka", purchase_date=date(2026, 6, 1))
+    assert replies.reasons(c)[0].key == "guma_udar" and replies.proposals(c)[0].key == "zamena" and "godinu dana" in replies.burden_note(c)
+    wanted = replies.requested_proposal(c)
+    assert wanted and replies.with_date(wanted.text, date(2027, 1, 19)) == "Robu ćemo besplatno zameniti ispravnom najkasnije do 19.01.2027."
+    assert replies.BLANK in replies.with_date(wanted.text, None)
+    firm = complaint(consumer_request=None, purchase_date=date(2026, 6, 1))
+    assert replies.requested_proposal(firm) is None and replies.burden_note(firm) == ""
+    assert not any("zakon" in x.text for x in replies.reasons(firm))
+    assert replies.burden_note(complaint(module="B2C", purchase_date=date(2025, 6, 1))) == ""
+    first = replies.swap("Moja rečenica.", "", "Gotov tekst.")
+    assert replies.swap(first, "Gotov tekst.", "Drugi.") == "Moja rečenica.\nDrugi." and replies.swap(first, "Gotov tekst.", "") == "Moja rečenica."
+    with pytest.raises(ValidationError, match="crtama"):
+        required_response("B2C", Decision.PRIHVACENA, "", f"Umanjenje {replies.BLANK} dinara")
+    keys = [x.key for x in (*replies.reasons(c), *replies.proposals(c))]
+    assert len(keys) == len(set(keys))
 
 
 def test_dispute_body_follows_the_city():

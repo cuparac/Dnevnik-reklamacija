@@ -26,7 +26,7 @@ from reklamacije.apps.desktop.views.notifications import NotificationsView
 from reklamacije.apps.desktop.views.reports import ReportsView
 from reklamacije.apps.desktop.views.settings import SettingsView
 from reklamacije.apps.desktop.unsent_ui import show_unsent
-from reklamacije.apps.desktop.widgets import Sidebar, display_area, run_action, show_error, show_info
+from reklamacije.apps.desktop.widgets import Sidebar, conceal_windows, display_area, run_action, show_error, show_info
 from reklamacije.core.complaints.enums import Module
 from reklamacije.core.errors import NotSupported
 from reklamacije.core.security.permissions import Action
@@ -461,13 +461,15 @@ class MainFrame(wx.Frame):
 
     def lock(self) -> None:
         s = self.state.session
-        if s is None:
+        if s is None or s.locked:  # već zaključan
             return
         s.locked = True
         self.lock_timer.Stop()
         self.book.Hide()  # podaci nisu vidljivi dok je program zaključan
+        show_windows = conceal_windows(self)  # ni u otvorenoj reklamaciji, pregledu dokumenta…
         if unlock(self, self.state):
             self.book.Show()
+            show_windows()
             self.Layout()
             self.lock_timer.Start(15_000)
         else:

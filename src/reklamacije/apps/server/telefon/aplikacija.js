@@ -442,17 +442,45 @@ function ekranStatusa(r) {
 }
 
 function ekranOdgovora(r) {
+  ucitaj(() => zovi(`/reklamacije/${r.id}/gotovi-tekstovi`), (g) => crtajOdgovor(r, g), () => ekranOdgovora(r));
+}
+
+/** Gotovi tekstovi (ADR-066): izabran tekst se upiše u polje, a ono što je zaposleni sam dopisao ostaje. */
+function crtajOdgovor(r, g) {
   const o = r.odgovor;
+  const nova = { obrazlozenje: "", predlog: "" };
+  const zameni = (el, novo) => {
+    const staro = nova[el.name];
+    el.value = staro && el.value.includes(staro) ? el.value.replace(staro, () => novo).trim() : [el.value.trim(), novo].filter(Boolean).join("\n");
+    nova[el.name] = novo;
+  };
+  const obrazlozenje = h("textarea", { name: "obrazlozenje", maxlength: 5000, rows: 4, value: o.obrazlozenje });
+  const predlog = h("textarea", { name: "predlog", maxlength: 5000, rows: 4, value: o.predlog });
+  const spisak = (ime, stavke, opis) => izbor(ime, [["", "— izaberite gotov tekst —"], ...stavke.map((s) => [s.id, s.naziv])], "", opis);
+  const gotovo = spisak("gotovo_obrazlozenje", g.obrazlozenja, { onchange: () => zameni(obrazlozenje, (g.obrazlozenja.find((s) => s.id === gotovo.value) || { tekst: "" }).tekst) });
+  const upisiPredlog = () => {
+    const s = g.predlozi.find((x) => x.id === gotovPredlog.value);
+    zameni(predlog, s ? s.tekst.replace("{rok}", () => datum(rok.value) || g.crte) : "");
+  };
+  const gotovPredlog = spisak("gotov_predlog", g.predlozi, { onchange: upisiPredlog });
+  const rok = h("input", { type: "date", name: "resicemo_do", value: g.rok, onchange: () => { if (gotovPredlog.value && predlog.value.includes(nova.predlog)) upisiPredlog(); } });
+  const odluka = izbor("odluka", [["", "— izaberite —"], ...Object.entries(ja.odluke)], o.odluka, { onchange: () => {
+    if (odluka.value === "odbijena") { if (nova.predlog) { gotovPredlog.value = ""; upisiPredlog(); } }
+    else if (odluka.value && g.zahtev && !predlog.value.trim()) { gotovPredlog.value = g.zahtev; upisiPredlog(); }
+  } });
   ekranIzmene("Odgovor i odluka", r, [
     polje("Datum slanja odgovora", h("input", { type: "date", name: "poslat", required: true, value: o.poslat || danas() })),
     polje("Datum kada je kupac primio odgovor (prazno = još nije)", h("input", { type: "date", name: "primljen", value: o.primljen || "" })),
-    polje("Odluka", izbor("odluka", [["", "— izaberite —"], ...Object.entries(ja.odluke)], o.odluka)),
+    g.trazio ? h("p", {}, `Zahtev kupca: ${g.trazio}.`) : "",
+    polje("Odluka", odluka),
     polje("Način dostavljanja", izbor("dostava", [["", "— izaberite —"], ...Object.entries(ja.dostave)], o.dostava)),
-    polje("Obrazloženje odluke", h("textarea", { name: "obrazlozenje", maxlength: 5000, value: o.obrazlozenje })),
-    polje("Predlog: kako i do kada", h("textarea", { name: "predlog", maxlength: 5000, value: o.predlog })),
+    g.teret ? h("p", { klasa: "bledo" }, g.teret) : "",
+    polje("Gotovo obrazloženje", gotovo), polje("Obrazloženje odluke", obrazlozenje),
+    polje("Gotov predlog", gotovPredlog), polje("Rešićemo do", rok), polje("Predlog: kako i do kada", predlog),
+    h("p", { klasa: "bledo" }, "Gotov tekst izaberite samo ako odgovara onome što je pregledom utvrđeno. Možete da ga menjate."),
     h("p", { klasa: "bledo" }, "Ovde se upisuje odgovor koji je poslat kupcu; program ga ne šalje sam. Ako se reklamacija prihvata, upišite kako će biti rešena i do kada. Ako se ne prihvata ili se prihvata delimično, upišite obrazloženje."),
   ], "Sačuvaj odgovor", "odgovor",
-  (v) => ({ ...v, primljen: v.primljen || null, odluka: v.odluka || null, dostava: v.dostava || null }), "Odgovor je sačuvan.");
+  (v) => ({ poslat: v.poslat, primljen: v.primljen || null, odluka: v.odluka || null, dostava: v.dostava || null, obrazlozenje: v.obrazlozenje, predlog: v.predlog }), "Odgovor je sačuvan.");
 }
 
 /** Isto kao without_diacritics u programu: sa kvačicama u jedan SMS staje 70 umesto 160 znakova. */
@@ -477,15 +505,20 @@ function ekranPoruke(r) {
   ucitaj(() => zovi(`/reklamacije/${r.id}/poruke`), (d) => {
     const nadji = () => d.poruke.find((p) => p.vrsta === vrsta.value);
     const vrsta = izbor("vrsta", d.poruke.map((p) => [p.vrsta, p.naziv]), d.poruke[0].vrsta, { onchange: () => upisi() });
-    const telo = d.tela.length ? izbor("telo", [["", "Samo adresa liste"], ...d.tela.map((t) => [t.id, t.naziv])], d.telo, { onchange: async () => {
-      const trazeno = telo.value;
+    const osvezi = async () => {
+      const upit = `telo=${encodeURIComponent(telo ? telo.value : "")}${noviRok.value ? `&rok=${noviRok.value}` : ""}`;
+      trazeno = upit;
       try {
-        const novo = await zovi(`/reklamacije/${r.id}/poruke?telo=${encodeURIComponent(trazeno)}`);
-        if (telo.value !== trazeno) return;  // u međuvremenu je izabrano drugo
+        const novo = await zovi(`/reklamacije/${r.id}/poruke?${upit}`);
+        if (trazeno !== upit) return;  // u međuvremenu je izabrano drugo
         d.poruke = novo.poruke;
         upisi();
       } catch (g) { poruka(g.message); }
-    } }) : null;
+    };
+    let trazeno = "";
+    const telo = d.tela.length ? izbor("telo", [["", "Samo adresa liste"], ...d.tela.map((t) => [t.id, t.naziv])], d.telo, { onchange: osvezi }) : null;
+    const noviRok = h("input", { type: "date", name: "novi_rok", onchange: osvezi });
+    const redRoka = polje("Novi rok", noviRok);
     const redTela = telo ? polje("Telo za vansudsko rešavanje", telo) : null;
     const kvacice = h("input", { type: "checkbox", name: "bez", checked: true, onchange: () => upisi() });
     const poljeTeksta = h("textarea", { name: "tekst", required: true, maxlength: d.najvise, rows: 11, oninput: () => osveziVezu() });
@@ -504,6 +537,7 @@ function ekranPoruke(r) {
       poljeTeksta.value = kvacice.checked ? bezKvacica(p.tekst) : p.tekst;
       upozorenje.textContent = p.upozorenje;
       upozorenje.hidden = !p.upozorenje;
+      redRoka.hidden = !p.novi_rok;
       if (redTela) redTela.hidden = !p.spor;  // telo se navodi samo kod odbijanja i delimičnog prihvatanja
       osveziVezu();
     };
@@ -512,7 +546,7 @@ function ekranPoruke(r) {
     } }, "Kopiraj tekst");
     upisi();
     const nazad = () => ekranReklamacije(r.id);
-    postavi(obrazac([polje("Poruka", vrsta), upozorenje, redTela, polje("Tekst (može da se menja)", poljeTeksta), duzina,
+    postavi(obrazac([polje("Poruka", vrsta), upozorenje, redTela, redRoka, polje("Tekst (može da se menja)", poljeTeksta), duzina,
       h("label", { klasa: "kvacica" }, kvacice, "Bez kvačica (manje SMS poruka)"),
       h("p", { klasa: "bledo" }, telefon ? `Telefon kupca: ${d.telefon}` : "Kupac nema upisan telefon."),
       telefon && matchMedia("(pointer: coarse)").matches ? veza : "", kopiraj,
@@ -593,8 +627,8 @@ function ekranIzjasnjenja(r) {
 
 function ekranProduzenja(r) {
   ekranIzmene("Produženje roka", r, [dan("rok", "Novi rok", ""), dan("saglasnost", "Datum saglasnosti kupca", danas(), { max: danas() }),
-    tekst("razlog", "Razlog produženja", "", { required: true }),
-    h("p", { klasa: "bledo" }, "Rok se može produžiti samo jednom, uz saglasnost kupca.")],
+    tekst("razlog", "Razlog produženja", r.pregled && !r.pregled.vraceno ? `Roba je na pregledu: ${r.pregled.kuda}.` : "", { required: true }),
+    h("p", { klasa: "bledo" }, "Rok se može produžiti samo jednom, uz saglasnost kupca. Saglasnost tražite pre isteka roka: „Poruka kupcu (SMS)“, pa „Produženje roka“.")],
   "Produži rok", "produzenje", (v) => v, "Rok je produžen.");
 }
 
