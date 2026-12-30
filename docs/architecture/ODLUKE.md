@@ -1051,7 +1051,8 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
   potrošače, a brojače vraća na početni broj. Ostaju firma, prodavnice, korisnici, šifarnici, uređaji i podešavanja.
 - **Zaštita:** administrator bez ograničenja opsega, upisana reč i lozinka (pogrešna se broji kao pri prijavi), pa uspešna rezervna kopija.
   Bez kopije nema brisanja. Upisuje se u evidenciju, koja se ne briše. Okidači istorije isključeni su samo u toj transakciji.
-- **Od 1.1.2027. po srpskom vremenu server odbija brisanje** (`LIVE_FROM`), a program ne prikazuje dugme. Pomeranje datuma je nova izmena.
+- **Od 4.1.2027. po srpskom vremenu server odbija brisanje** (`LIVE_FROM`), a program ne prikazuje dugme. Prvobitno je bilo 1.1.2027;
+  pomerio vlasnik 30.12.2026, jer je 4.1. prvi radni dan. Datum proverava samo server, pa računari ne moraju da se nadograde.
   Lokalni reset (ADR-027) ostaje do verzije 1.0.
 - **Računari:** server uz izmene šalje oznaku podataka (`oznaka_kopije`). Kada se promeni, program od izmene 21 isprazni lokalnu kopiju i
   napuni je iznova. Neposlate reklamacije ostaju. Stariji program prikazuje stare podatke dok se ne nadogradi, a isti broj u istoj godini

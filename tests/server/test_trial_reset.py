@@ -100,10 +100,11 @@ def test_reset_is_locked_after_the_start_date(live, firm, monkeypatch):  # noqa:
         firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
 
 
-def test_locks_on_new_year_in_serbia(monkeypatch):
-    monkeypatch.setattr(trial_reset, "LIVE_FROM", date(2027, 1, 1))
-    assert trial_reset.available(datetime(2026, 12, 31, 22, 59, tzinfo=UTC))
-    assert not trial_reset.available(datetime(2026, 12, 31, 23, 0, tzinfo=UTC))
+def test_locks_on_first_working_day_in_serbia():
+    """Stvarni datum iz programa: 03.01.2027. u 23:59 još može, 04.01.2027. u 00:00 više ne."""
+    assert trial_reset.available(datetime(2027, 1, 1, 12, 0, tzinfo=UTC))
+    assert trial_reset.available(datetime(2027, 1, 3, 22, 59, tzinfo=UTC))
+    assert not trial_reset.available(datetime(2027, 1, 3, 23, 0, tzinfo=UTC))
 
 
 def test_computers_follow_restored_backup(live, server_db, firm, tmp_path):  # noqa: F811

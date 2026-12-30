@@ -367,7 +367,7 @@ ne bi oštetila podatke) – u tom slučaju koristite noviju verziju.
 
 ### Reset programa za probu (privremeno)
 **Rad sa serverom:** Podešavanja → **Program** → **Obriši sve probne reklamacije…** Vidi ga samo administrator firme, uz vezu sa
-serverom, do 1. januara 2027. Brišu se sve reklamacije sa prilozima, a brojevi kreću iznova. Ostalo se ne dira. Server pre toga
+serverom, do kraja 3. januara 2027. Brišu se sve reklamacije sa prilozima, a brojevi kreću iznova. Ostalo se ne dira. Server pre toga
 pravi rezervnu kopiju. Prvo nadogradite sve računare.
 
 **Rad bez servera:** Podešavanja → **Program** → **Resetuj program (briše sve podatke)…** (samo administrator firme).

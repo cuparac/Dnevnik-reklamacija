@@ -8,7 +8,8 @@
   (od 1 do 120). Ranije je to bilo na kartici Opšte i važilo je tek od sledeće prijave. Sada važi odmah, a na ostalim računarima posle
   njihove sledeće sinhronizacije. U pregledaču je i dalje 10 minuta.
 - Izabrano vreme sada važi i kada računar radi bez veze sa serverom. Ranije je tada uvek bilo 10 minuta.
-- Nadogradite samo računare. Server ne treba nadograđivati.
+- **Brisanje probnih reklamacija** moguće je do kraja 3. januara 2027, jer je prvi radni dan 4. januar. Brišu se sve reklamacije, i prave,
+  zato do brisanja ne unosite prave. Za ovaj novi rok treba nadograditi i server.
 
 ## Izmena 28 – 29.12.2026. (verzija 0.9.0)
 
@@ -92,7 +93,7 @@
 - **Brisanje probnih reklamacija:** Podešavanja → Program → **Obriši sve probne reklamacije…** Vidi ga samo administrator firme, dok je
   računar povezan sa serverom. Brišu se sve reklamacije sa prilozima i podacima potrošača, a brojevi kreću iznova. Firma, prodavnice,
   korisnici, artikli, partneri i uređaji ostaju. Server pre toga pravi rezervnu kopiju. Traže se upisana reč i vaša lozinka.
-  **Od 1. januara 2027. dugme nestaje**, da se prave reklamacije ne bi mogle obrisati.
+  **Od 1. januara 2027. dugme nestaje** (rok je pomeren u izmeni 29), da se prave reklamacije ne bi mogle obrisati.
 - **Praznici se dodaju sami:** zakonski neradni dani za tekuću i sledeću godinu. Rok za potrošača koji ističe na praznik pomera se na prvi
   naredni radni dan, pa se rokovi otvorenih reklamacija mogu promeniti.
 - **Posle vraćanja rezervne kopije servera** računari sami preuzimaju podatke iz te kopije.

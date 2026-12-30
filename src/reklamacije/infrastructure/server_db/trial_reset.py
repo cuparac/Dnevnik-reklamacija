@@ -15,8 +15,8 @@ from reklamacije.core.services import audit
 from reklamacije.core.services.maintenance import TEST_RESET_ENABLED
 from reklamacije.infrastructure.server_db.store import PostgresStore
 
-# Od ovog dana su reklamacije zvanične (vlasnik, 27.12.2026) i ne mogu se obrisati iz programa.
-LIVE_FROM = date(2027, 1, 1)
+# Od ovog dana su reklamacije zvanične i ne mogu se obrisati iz programa (vlasnik, 30.12.2026: prvi radni dan).
+LIVE_FROM = date(2027, 1, 4)
 COPY_KEY = "oznaka_kopije"  # promena oznake: računari prave lokalnu kopiju iznova
 AUDIT_LOCK = 7245_0001  # isto kao core/services/audit.py i okidač sync_log
 CHILDREN = ("notification_reads", "notifications", "complaint_items", "complaint_documents", "complaint_deadlines",

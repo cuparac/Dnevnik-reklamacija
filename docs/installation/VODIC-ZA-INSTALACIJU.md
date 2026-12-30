@@ -309,7 +309,7 @@ Zatim **O1–O4** (provera nadogradnje).
 5. nova ručna kopija – druga kopija je mala (sadrži samo nove priloge).
 
 **Posle probe:** kada su svi računari nadograđeni, administrator u programu bira Podešavanja → Program → **Obriši sve
-probne reklamacije…** Server pre toga pravi rezervnu kopiju. Dugme postoji samo do 1. januara 2027.
+probne reklamacije…** Server pre toga pravi rezervnu kopiju. Dugme postoji do kraja 3. januara 2027.
 
 **Kada nešto ne radi:** zapišite broj stavke i tačnu poruku (ili slika ekrana). Logovi bez ličnih
 podataka: na računaru `%LOCALAPPDATA%\MJ\DnevnikReklamacija\Logs`, na serveru

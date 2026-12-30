@@ -82,7 +82,7 @@ Zakon na koji se pozivamo je Zakon o zaštiti potrošača („Sl. glasnik RS“ 
 | L13 | Treba li saglasnost firme za automatsku nadogradnju servera? Ko odgovara ako zbog nje dođe do prekida rada? | Firma je sama uključuje |
 | D3 | Da li je prodaja programa u skladu sa licencama biblioteka otvorenog koda (prilog 3 prvog dopisa)? | Tekstovi licenci se isporučuju uz program |
 | D4 | Kod programa je javno dostupan na GitHub-u, bez licence. Treba li ga učiniti privatnim ili dodati „sva prava zadržana“? | Javan, bez licence |
-| D5 | Probna verzija može potpuno da obriše podatke. Ima li tu nešto pravno bitno? | Brisanje probnih reklamacija na serveru moguće je samo do 1.1.2027, uz lozinku administratora i rezervnu kopiju |
+| D5 | Probna verzija može potpuno da obriše podatke. Ima li tu nešto pravno bitno? | Brisanje probnih reklamacija na serveru moguće je samo do 3.1.2027, uz lozinku administratora i rezervnu kopiju |
 | D6 | Treba li zaštititi naziv programa i oznaku „MJ“ (žig) pre prodaje? | Nije zaštićeno |
 
 ## 6. Ostalo
