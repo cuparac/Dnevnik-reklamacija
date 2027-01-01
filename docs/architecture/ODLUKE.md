@@ -1164,3 +1164,14 @@ nego se upozorava zaposleni.
 Ispravka (izmena 29): zaštita od dvostrukog zaključavanja iz izmene 27 gledala je `session.locked`, koje `is_locked()` već postavi, pa se
 prozor za lozinku nije otvarao. Sada je to posebna oznaka `_lock_open`, a ceo put (tajmer → lozinka) proverava `--gui-smoke`. Vreme
 zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMode.lock_minutes`), pa važi bez nove prijave i bez veze.
+
+## ADR-067: Provere po Zakonu o zaštiti potrošača (01.01.2027, izmena 30)
+
+- Odobrio vlasnik posle ponovnog čitanja čl. 50–63, 101–103 i 173–186 zakona 35/2026 i čl. 51, 52 i 55 zakona 88/2021.
+  `core/complaints/checks.py` koriste servis, program i pregledač.
+- Zabranjeno (zakon je izričit): zatvaranje bez odgovora kupcu, „rešeno pri prijemu“ kada prijem nije bio lični (čl. 63), odbijanje sa
+  obrazloženjem da je popravka ili zamena nesrazmerna (čl. 56 st. 3 i čl. 57), produženje uz saglasnost datu posle isteka roka.
+- Samo upozorenje (zavisi od okolnosti): rešavanje bez upisane saglasnosti kupca i zahtev za robu kupljenu pre 02.08.2026, do šest meseci od
+  kupovine. Zakon 35/2026 (čl. 215–219) ne kaže izričito koja prava važe za ranije kupovine; pitanje je kod advokata (A14).
+- Datumi se porede sa danom po UTC+2, da server koji radi po UTC ne odbije unos posle ponoći.
+- Reklamacija uneta bez veze se ne odbija zbog ovih pravila kada stigne na server, jer kupac već ima potvrdu; proverava je program pri unosu.

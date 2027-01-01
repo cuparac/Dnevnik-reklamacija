@@ -33,11 +33,13 @@ def data(world):
     b = b2c(world, store=world.store_b)          # Prodavnica Novi Sad
     c = b2c(world)
     b2c(world, received=datetime(2025, 3, 10, 10, 0))  # prethodna godina
+    world.clock.advance(days=4)
     cs.record_response(world.admin, a.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
                        decision=Decision.PRIHVACENA, proposed_resolution="Zamena do 11.12.2026.")
     cs.record_response(world.admin, b.complaint_id, sent_on=date(2026, 12, 8), delivered_on=None,
                        decision=Decision.ODBIJENA, decision_reason="Oštećenje.")
     cs.resolve(world.admin, a.complaint_id, resolved_on=date(2026, 12, 11), method="Zamena")
+    world.clock.advance(days=-4)
     cs.change_status(world.admin, c.complaint_id, Status.STORNIRANA, note="Greška")
     return a, b, c
 
@@ -156,6 +158,7 @@ def test_register_has_fields_required_by_law(world):
     """Čl. 63 st. 8: opis nedostatka, datum dostavljanja odluke, ugovoreni rok i podaci o produženju."""
     cs, rs = world.svc["complaints"], world.svc["reports"]
     r = b2c(world, defect_description="Ne usisava. " * 60)
+    world.clock.advance(days=7)
     cs.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 8), delivered_on=date(2026, 12, 10),
                        decision=Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
     cs.extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 1, 10), reason="čeka se deo",

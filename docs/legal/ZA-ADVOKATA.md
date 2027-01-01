@@ -1,13 +1,13 @@
 # Dnevnik reklamacija – pitanja za pravnu proveru
 
-Stanje: 29.12.2026
+Stanje: 01.01.2027
 
 Poštovani,
 
 od **1. januara 2027.** firma počinje zvanično da koristi program Dnevnik reklamacija. Molim vas da pogledate pitanja na koja još
 nemamo odgovor i nova pitanja koja su se u međuvremenu pojavila. Nova su označena rečju **Novo**.
 
-Ovaj dopis zamenjuje dopis od 20.12.2026. Ako ste na njega već počeli da odgovarate, ne morate da ponavljate: oznake pitanja (B1,
+Ovaj dopis zamenjuje dopise od 20.12.2026. i 29.12.2026. Ako ste na njih već počeli da odgovarate, ne morate da ponavljate: oznake pitanja (B1,
 A4…) su iste. Vaši odgovori o kalendarskim danima i o roku koji ističe u neradni dan (A2, A3) već su u programu, pa ih ovde nema.
 
 **Kako da odgovorite:** upišite odgovor u poslednju kolonu. Ako je ono što program sada radi ispravno, dovoljno je „Da“. Ako pitanje
@@ -37,6 +37,8 @@ Zakon na koji se pozivamo je Zakon o zaštiti potrošača („Sl. glasnik RS“ 
 | B11 | **Novo.** Da li **SMS** sa svim delovima iz čl. 63 (prilog 7, deo 3) važi kao odgovor „pisanim ili elektronskim putem“, ili je samo obaveštenje? | SMS je samo obaveštenje; odgovor se izdaje kao dokument |
 | B14 | **Novo.** Dok je roba na pregledu, kupac dobija SMS sa datumom do kog će dobiti odgovor (prilog 7, deo 3). Da li je taj tekst u redu? Sme li reklamacija da se odbije pre nego što pregled pokaže uzrok? | Rok za odgovor (8 dana) teče i tokom pregleda; program upozorava da se ne odbija pre nalaza |
 | B13 | **Novo.** Da li je to što je roba u servisu dovoljan „objektivan razlog“ za **produženje roka**? Da li je dovoljna saglasnost kupca odgovorom na SMS? | Kupac dobija razlog i novi rok i odgovara da li je saglasan; zaposleni upisuje datum saglasnosti |
+| B15 | **Novo.** Kupac nije saglasan sa predlogom ili se ne izjasni u roku od 3 dana. Šta firma tada treba da uradi i da li je reklamacija time završena? | Program upozorava da se po predlogu ne postupa bez saglasnosti; rok za rešavanje nastavlja da teče |
+| B16 | **Novo.** Popravka ili zamena nije moguća ili je nesrazmerna (čl. 56 st. 3). Da li je ispravno da se reklamacija tada delimično prihvati i ponudi umanjenje cene ili raskid, umesto da se odbije? | Program ne dozvoljava odbijanje iz tog razloga |
 | A11 | Da li je produženje roka ograničeno trajanjem? U kom obliku kupac daje saglasnost (pisano, usmeno, mejlom)? | Bez ograničenja; upisuje se datum saglasnosti |
 
 ## 3. Računanje rokova
@@ -54,6 +56,7 @@ Zakon na koji se pozivamo je Zakon o zaštiti potrošača („Sl. glasnik RS“ 
 | A7 | Od kog dana se primenjuje zakon 35/2026: 1. ili 2. avgusta 2026? | Od 2. avgusta |
 | A8 | Da li ima izmena ili ispravki zakona 35/2026 posle objavljivanja? | Nisu nam poznate |
 | A9 | Za reklamacije primljene pre 2.8.2026. važi stari zakon (88/2021). Da li je u redu da program za njih ne računa rok? | Rok se unosi ručno |
+| A14 | **Novo, hitno.** Roba je kupljena **pre 2.8.2026**, a reklamacija podneta posle toga. Koji zakon daje kupcu prava: raniji (88/2021, čl. 51: šest meseci za izbor zamene, umanjenja cene ili raskida, popravka samo uz izričitu saglasnost) ili novi (35/2026, čl. 56: 30 dana)? Čl. 215 pominje samo postupke. | Rokovi se računaju po novom zakonu, a program upozorava da se zahtev ne odbija samo zato što je prošlo 30 dana |
 
 ## 4. Podaci o ličnosti
 

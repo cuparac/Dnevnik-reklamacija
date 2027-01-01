@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import textwrap
 import uuid
 from decimal import Decimal
 from pathlib import Path
@@ -23,7 +24,7 @@ from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, serve
 from reklamacije.apps.desktop.widgets import (
     Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
 )
-from reklamacije.core.complaints import adr, lists, messages, replies
+from reklamacije.core.complaints import adr, checks, lists, messages, replies
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.enums import (
     Decision, DeliveryMethod, GoodsCategory, Module,
@@ -486,6 +487,8 @@ class ComplaintFormDialog(wx.Dialog):
                 consumer_statement=f.get("statement"), consumer_request=f.value("request"),
                 consumer_request_note=f.get("request_note"), employee_note=f.get("note"),
                 resolved_on_receipt=bool(f.value("on_receipt")), attachments=files)
+            # i ovde: stariji server ovo ne proverava, a bez veze se unos šalje tek kasnije
+            checks.check_entry(data.receipt_method, data.resolved_on_receipt, data.purchase_date, received.date())
             return self.state.complaints.create_b2c(self.state.user, data)
         i = self.partner_choice.GetSelection()
         if i == wx.NOT_FOUND or not self.partners:
@@ -537,6 +540,8 @@ class StatusDialog(FormDialog):
                 _("Stornirati reklamaciju? Radnja se ne može poništiti."), _("Potvrda"),
                 wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING, self) == wx.YES:
             return False
+        if new is Status.ZATVORENA:
+            checks.check_closing(self.c)
         self.state.complaints.change_status(self.state.user, self.c.id, new, self.form.get("note"),
                                             expected_version=self.c.version)
         return True
@@ -567,8 +572,10 @@ class ResponseDialog(FormDialog):
         f.fields["until"].Bind(wx.EVT_TEXT, lambda _e: self._ready("proposal", only_change=True))
         request = messages.request_text(c)
         burden = replies.burden_note(c)
+        old_law = checks.old_law_note(c)
         self.finish(note=(_(f"Zahtev kupca: {request}.") + "\n" if request else "")
                     + (_(burden).replace(", a suprotno", ",\na suprotno", 1) + "\n" if burden else "")
+                    + ("\n".join(textwrap.wrap(_(old_law), 88)) + "\n" if old_law else "")
                     + _("Gotov tekst izaberite samo ako odgovara onome što je pregledom utvrđeno. Možete da ga menjate.\n"
                            "Od dana kada kupac primi odgovor do prijema njegovog izjašnjenja rok za rešavanje\n"
                            "miruje (čl. 63 ZZP).\n"
@@ -787,6 +794,9 @@ class ResolveDialog(FormDialog):
                            "fiskalni račun „refundacija“. Njegov broj se upisuje uz način rešavanja.") if self.b2c else "")
 
     def submit(self) -> bool:
+        warning = checks.resolve_warning(self.c)
+        if warning and not confirm(self, _(warning) + "\n\n" + _("Ipak sačuvati rešenje?")):
+            return False
         d = parse_date(self.form.get("on"), _("Datum rešavanja"))
         assert d is not None
         method = self.form.get("method")

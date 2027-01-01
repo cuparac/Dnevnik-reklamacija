@@ -23,7 +23,7 @@ def b2c(world, store=None, received=RECEIVED, **kw):
     kw.setdefault("proof_of_purchase", "Račun 1/2026")
     kw.setdefault("consumer_request", ConsumerRequest.OPRAVKA)
     kw.setdefault("defect_description", "Ne uključuje se.")
-    kw.setdefault("purchase_date", date(2026, 11, 20))
+    kw.setdefault("purchase_date", min(date(2026, 11, 20), received.date()))
     kw.setdefault("items", [ItemInput(name="Usisivač X1", code="U-1", serial_number="SN123")])
     d = B2CInput(store_id=store or world.store_a, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
                  received_at=received, **kw)
@@ -202,7 +202,11 @@ def test_status_flow_history_and_audit(world):
     with pytest.raises(ValidationError):
         svc.change_status(world.admin, r.complaint_id, Status.PRIMLJENA)
     svc.change_status(world.admin, r.complaint_id, Status.REALIZOVANA)
-    svc.resolve(world.admin, r.complaint_id, resolved_on=date(2026, 12, 12), method="Zamenjen deo")
+    svc.resolve(world.admin, r.complaint_id, resolved_on=date(2026, 12, 7), method="Zamenjen deo")
+    with pytest.raises(ValidationError, match="odgovor kupcu"):  # čl. 63: odgovor je obavezan (ADR-067)
+        svc.change_status(world.admin, r.complaint_id, Status.ZATVORENA)
+    svc.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 7), delivered_on=None,
+                        decision=Decision.PRIHVACENA, proposed_resolution="Opravka do 15.12.2026.")
     svc.change_status(world.admin, r.complaint_id, Status.ZATVORENA)
     with pytest.raises(ValidationError):
         svc.resolve(world.admin, r.complaint_id, resolved_on=date(2026, 12, 13), method="x")
@@ -276,6 +280,7 @@ def test_optimistic_version_conflict(world):
 def test_consumer_reply_stall_and_single_extension(world):
     svc = world.svc["complaints"]
     r = b2c(world)
+    world.clock.advance(days=7)  # 14.12. – odgovor, izjašnjenje i saglasnost ne mogu biti u budućnosti
     with pytest.raises(ValidationError):  # izjašnjenje pre evidentiranog odgovora
         svc.record_consumer_reply(world.admin, r.complaint_id, received_on=date(2026, 12, 11), agreed=True)
     svc.record_response(world.admin, r.complaint_id, sent_on=date(2026, 12, 9), delivered_on=date(2026, 12, 10),

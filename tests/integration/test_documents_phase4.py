@@ -83,6 +83,7 @@ def test_documents_require_recorded_data(world):
 
 
 def test_response_and_other_documents(world):
+    world.clock.advance(days=1)
     r = b2c(world)
     cs, ds = world.svc["complaints"], svc(world)
     with pytest.raises(ValidationError):  # odbijanje bez obrazloženja
@@ -143,6 +144,7 @@ def respond(world, r, decision, **kw):
 
 
 def test_consumer_response_requires_decision_and_proposal(world):
+    world.clock.advance(days=1)
     r = b2c(world)
     with pytest.raises(ValidationError, match="odluku"):
         respond(world, r, None, proposed_resolution="Zamena")
@@ -155,6 +157,7 @@ def test_consumer_response_requires_decision_and_proposal(world):
 
 
 def test_response_tells_duty_to_reply_and_dispute_resolution(world):
+    world.clock.advance(days=1)
     accepted = respond(world, b2c(world), Decision.PRIHVACENA, proposed_resolution="Opravka do 20.12.2026.")
     assert "Dužni ste da se o ovom odgovoru izjasnite" in accepted and "roku od 3 dana" in accepted
     assert "zastaje" in accepted and "Vaš zahtev" in accepted and "Opravka" in accepted

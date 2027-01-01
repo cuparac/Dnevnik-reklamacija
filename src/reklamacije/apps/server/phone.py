@@ -37,7 +37,7 @@ from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
-from reklamacije.core.complaints import adr, replies
+from reklamacije.core.complaints import adr, checks, replies
 from reklamacije.core.complaints.messages import DISPUTE_KINDS, EXTENSION, GOOD_PARTS, MAX_TEXT, reply_days, request_text, suggestions
 from reklamacije.core.complaints.video import PART, is_video, video_type
 from reklamacije.core.devices import DeviceKind
@@ -616,6 +616,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                         "dostava": c.response_delivery_method, "obrazlozenje": c.decision_reason,
                         "predlog": c.proposed_resolution},
             "resena": _iso(c.resolved_at), "nacin_resavanja": c.resolution_method,
+            "upozorenje_resavanja": checks.resolve_warning(c),
             "istorija": [{"kada": _iso(h.changed_at), "iz": h.from_status, "u": h.to_status, "napomena": h.note,
                           "ko": " – ".join(x for x in (d["users"].get(h.user_id, ""), h.seller_name) if x)}
                          for h in reversed(d["history"])],
@@ -819,7 +820,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         """ADR-066: obrazloženja i predlozi za odgovor; ``{rok}`` u predlogu menja pregledač izabranim datumom."""
         d = run(ctx, lambda: complaints.get(ctx, cid))
         c, due, wanted = d["complaint"], d["deadlines"].get("resavanje"), replies.requested_proposal(d["complaint"])
-        return {"trazio": request_text(c), "teret": replies.burden_note(c), "rok": _iso(due.due_date) if due else "",
+        return {"trazio": request_text(c), "teret": replies.burden_note(c), "raniji_zakon": checks.old_law_note(c), "rok": _iso(due.due_date) if due else "",
                 "zahtev": wanted.key if wanted else "", "crte": replies.BLANK,
                 "obrazlozenja": [{"id": x.key, "naziv": x.title, "tekst": x.text} for x in replies.reasons(c)],
                 "predlozi": [{"id": x.key, "naziv": x.title, "tekst": x.text} for x in replies.proposals(c)]}

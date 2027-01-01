@@ -50,8 +50,9 @@ _CONSUMER = (
               "Nedostatak se pojavio po isteku dve godine od isporuke robe, a trgovac po zakonu odgovara za nedostatke koji se pojave u tom roku."),
     ReadyText("obavesten", "Kupac je pri kupovini pristao na nedostatak",
               "Pri kupovini ste posebno obavešteni o ovom nedostatku i izričito ste ga prihvatili posebnom izjavom."),
-    ReadyText("nesrazmerno", "Popravka ili zamena nije moguća ili je nesrazmerna",
-              f"Tražena popravka ili zamena nije moguća ili za trgovca predstavlja nesrazmerno opterećenje, jer: {BLANK}."),
+    ReadyText("nesrazmerno", "Popravka ili zamena nije moguća ili je nesrazmerna (samo uz delimično)",
+              f"Tražena popravka ili zamena nije moguća ili za trgovca predstavlja nesrazmerno opterećenje, jer: {BLANK}. "
+              "Umesto toga imate pravo na umanjenje cene ili raskid ugovora."),
 )
 _PARTIAL = ReadyText("deo", "Prihvata se samo deo zahteva", f"Reklamacija se prihvata za: {BLANK}. Za ostalo nedostatak nije utvrđen.")
 

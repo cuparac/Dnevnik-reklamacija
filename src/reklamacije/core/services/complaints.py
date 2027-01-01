@@ -14,6 +14,7 @@ from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from reklamacije.core.contact import sort_contact
+from reklamacije.core.complaints import checks
 from reklamacije.core.complaints.messages import MAX_TEXT
 from reklamacije.core.complaints.replies import BLANK
 from reklamacije.core.complaints.enums import (
@@ -204,7 +205,10 @@ def request_warnings(request: ConsumerRequest | None, purchase: date | None, rec
         raise ValidationError("Za zahtev „Drugo“ obrazloženje je obavezno.")
     if request in (ConsumerRequest.UMANJENJE_CENE, ConsumerRequest.RASKID_UGOVORA):
         within_30 = purchase is not None and (received - purchase).days <= 30
-        if not within_30:
+        if checks.six_months_old_law(purchase, received):
+            w.append("Roba je kupljena pre 02.08.2026. i nije prošlo šest meseci. Po ranijem zakonu kupac je tada mogao odmah da "
+                     "bira umanjenje cene ili raskid, pa zahtev ne odbijajte samo zato što je prošlo 30 dana.")
+        elif not within_30:
             w.append("Prema čl. 56–57 ZZP, umanjenje cene ili raskid ugovora po pravilu sledi tek ako "
                      "opravka ili zamena nisu moguće ili nisu uspele, osim kada se nesaobraznost pojavi "
                      "u roku od 30 dana od isporuke. Proverite okolnosti.")
@@ -235,6 +239,7 @@ def required_response(module: str, decision: Decision | None, reason: str, propo
         return
     if decision is None:
         raise ValidationError("Izaberite odluku: da li se reklamacija prihvata.")
+    checks.check_rejection(module, decision, reason)
     if decision is not Decision.ODBIJENA and not proposal.strip():
         raise ValidationError("Upišite predlog: kako će reklamacija biti rešena i do kada.")
 
@@ -430,6 +435,8 @@ class ComplaintService(ServiceBase):
         tid = self._tid(ctx)
         told = entry is not None and entry.told
         required_b2c(d)
+        if entry is None:
+            checks.check_entry(d.receipt_method, d.resolved_on_receipt, d.purchase_date, d.received_at.date())
         d = replace(d, goods_category=known(GoodsCategory, d.goods_category, "Vrsta robe"),
                     receipt_method=known(ReceiptMethod, d.receipt_method, "Način prijema"),
                     consumer_request=known(ConsumerRequest, d.consumer_request, "Zahtev potrošača"))
@@ -584,6 +591,8 @@ class ComplaintService(ServiceBase):
             ensure_transition(old, new)
             if new is Status.STORNIRANA and not note.strip():
                 raise ValidationError("Za storniranje je obavezno obrazloženje.")
+            if new is Status.ZATVORENA:
+                checks.check_closing(c)
             self._require_seller(s, ctx)
             self._bump(c, ctx, expected_version)
             c.status = new
@@ -672,6 +681,9 @@ class ComplaintService(ServiceBase):
                         delivery_method: DeliveryMethod | None = None,
                         expected_version: int | None = None) -> None:
         def apply(s: Session, c: Complaint) -> None:
+            checks.not_future(sent_on, self.clock(), "Datum slanja odgovora")
+            checks.not_future(delivered_on, self.clock(), "Datum prijema odgovora")
+            checks.not_before_receipt(sent_on, c, "Datum slanja odgovora")
             if delivered_on and delivered_on < sent_on:
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
             required_response(c.module, decision, decision_reason, proposed_resolution)
@@ -688,6 +700,7 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Prvo evidentirajte datum kada je potrošač primio odgovor.")
             if received_on < c.response_delivered_at:
                 raise ValidationError("Izjašnjenje ne može biti pre prijema odgovora.")
+            checks.not_future(received_on, self.clock(), "Datum izjašnjenja")
             c.consumer_reply_received_at, c.consumer_agreed = received_on, agreed
         self._event(ctx, complaint_id, "izjasnjenje_potrosaca", apply)
 
@@ -699,10 +712,13 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Rok za rešavanje je već produžen. Produženje je moguće samo jednom.")
             if not reason.strip():
                 raise ValidationError("Razlog produženja je obavezan.")
+            deadlines.recompute(s, c, self.clock().date())  # zastoj raste iz dana u dan, a upisan rok je od poslednje izmene
+            s.flush()
             cur = s.scalar(select(ComplaintDeadline.due_date).where(
                 ComplaintDeadline.complaint_id == c.id, ComplaintDeadline.kind == "resavanje"))
             if cur is not None and new_due <= cur:
                 raise ValidationError("Novi rok mora biti posle postojećeg roka za rešavanje.")
+            checks.check_extension(c, cur, consent_on, self.clock())
             c.extension_until, c.extension_reason, c.extension_consent_at = new_due, reason, consent_on
         self._event(ctx, complaint_id, "rok_produzen", apply)
 
@@ -710,6 +726,8 @@ class ComplaintService(ServiceBase):
         def apply(s: Session, c: Complaint) -> None:
             if not method.strip():
                 raise ValidationError("Opišite način rešavanja reklamacije.")
+            checks.not_future(resolved_on, self.clock(), "Datum rešavanja")
+            checks.not_before_receipt(resolved_on, c, "Datum rešavanja")
             c.resolved_at, c.resolution_method = resolved_on, method
         self._event(ctx, complaint_id, "reklamacija_resena", apply)
 

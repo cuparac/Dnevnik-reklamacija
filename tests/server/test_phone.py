@@ -601,6 +601,7 @@ def test_customer_message(env):
     ready = p.get(f"{T}/reklamacije/{cid}/gotovi-tekstovi").json()  # ADR-066
     assert ready["rok"] and ready["obrazlozenja"] and any("{rok}" in x["tekst"] for x in ready["predlozi"])
     before = p.get(f"{T}/reklamacije/{cid}").json()
+    assert ready["raniji_zakon"] == "" and "odgovor kupcu" in before["upozorenje_resavanja"]  # ADR-067
     send = {"verzija": before["verzija"], "tekst": "Roba je u servisu."}
     assert p.post(f"{T}/reklamacije/{cid}/poruka", json={**send, "tekst": " "}).status_code >= 400
     assert p.post(f"{T}/reklamacije/{cid}/poruka", json=send).status_code == 200

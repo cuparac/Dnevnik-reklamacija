@@ -45,7 +45,10 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
    Izdat dokument se čuva uz reklamaciju. Na odgovoru piše da je kupac dužan da se izjasni, a kada
    je odluka „odbijena“ ili „delimično prihvaćena“ i gde može da reši spor vansudskim putem.
 6. Ako kupac treba da se izjasni o predlogu: status **Čeka se izjašnjenje potrošača**, a kada odgovori
-   – **Izjašnjenje potrošača…**.
+   – **Izjašnjenje potrošača…**. Popravku, zamenu ili povraćaj novca radite tek kada se kupac saglasi.
+
+Ako popravka ili zamena nije moguća ili je preskupa, ne odbijajte celu reklamaciju: izaberite **Delimično prihvaćena** i
+predložite umanjenje cene ili raskid ugovora.
 
 ![Promena statusa](slike/promena-statusa.png)
 
@@ -59,9 +62,9 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
   roba vraća i menja, na kasi se izdaje fiskalni račun „refundacija“. Upišite njegov broj.
 - **Opasna roba:** ako se iz reklamacije vidi da je proizvod opasan, odmah javite direktoru. Firma mora
   hitno i pisano da obavesti nadležni organ.
-- **Produži rok…** – jednom, uz **saglasnost kupca** i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
+- **Produži rok…** – jednom, uz **saglasnost kupca** datu pre isteka roka i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
 - **Zatvaranje:** kada kupac preuzme robu – status **Zatvorena** (i za odbijenu i za realizovanu).
-  Zatvorene su među **Završenim**.
+  Zatvorene su među **Završenim**. Reklamacija kupca se zatvara tek kada je upisan odgovor, i kada je odbijena.
 - **Storno** (samo rukovodilac): reklamacija uneta greškom – **Promeni status…** → **Stornirana**,
   uz razlog. Broj se ne oslobađa, a reklamacija ostaje u evidenciji.
 

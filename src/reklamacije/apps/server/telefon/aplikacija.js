@@ -469,12 +469,13 @@ function crtajOdgovor(r, g) {
     else if (odluka.value && g.zahtev && !predlog.value.trim()) { gotovPredlog.value = g.zahtev; upisiPredlog(); }
   } });
   ekranIzmene("Odgovor i odluka", r, [
-    polje("Datum slanja odgovora", h("input", { type: "date", name: "poslat", required: true, value: o.poslat || danas() })),
-    polje("Datum kada je kupac primio odgovor (prazno = još nije)", h("input", { type: "date", name: "primljen", value: o.primljen || "" })),
+    polje("Datum slanja odgovora", h("input", { type: "date", name: "poslat", required: true, max: danas(), value: o.poslat || danas() })),
+    polje("Datum kada je kupac primio odgovor (prazno = još nije)", h("input", { type: "date", name: "primljen", max: danas(), value: o.primljen || "" })),
     g.trazio ? h("p", {}, `Zahtev kupca: ${g.trazio}.`) : "",
     polje("Odluka", odluka),
     polje("Način dostavljanja", izbor("dostava", [["", "— izaberite —"], ...Object.entries(ja.dostave)], o.dostava)),
     g.teret ? h("p", { klasa: "bledo" }, g.teret) : "",
+    g.raniji_zakon ? h("p", {}, g.raniji_zakon) : "",
     polje("Gotovo obrazloženje", gotovo), polje("Obrazloženje odluke", obrazlozenje),
     polje("Gotov predlog", gotovPredlog), polje("Rešićemo do", rok), polje("Predlog: kako i do kada", predlog),
     h("p", { klasa: "bledo" }, "Gotov tekst izaberite samo ako odgovara onome što je pregledom utvrđeno. Možete da ga menjate."),
@@ -634,11 +635,11 @@ function ekranProduzenja(r) {
 
 function ekranResavanja(r) {
   const b2c = r.modul !== "B2B";
-  ekranIzmene("Rešavanje reklamacije", r, [dan("datum", "Datum rešavanja", r.resena || danas()),
+  ekranIzmene("Rešavanje reklamacije", r, [dan("datum", "Datum rešavanja", r.resena || danas(), { max: danas() }),
     tekst("nacin", "Način rešavanja", r.nacin_resavanja, { required: true }),
     b2c ? red1("refundacija", "Broj računa refundacije", "", { maxlength: 100 }) : "",
     b2c ? h("p", { klasa: "bledo" }, "Ako je kupcu vraćen novac (ceo ili deo) ili je roba vraćena i zamenjena, izdaje se fiskalni račun „refundacija“. Njegov broj se upisuje uz način rešavanja.") : ""],
-  "Sačuvaj rešenje", "resavanje", (v) => v, "Rešenje je sačuvano. Po potrebi promenite i status.");
+  "Sačuvaj rešenje", "resavanje", (v) => r.upozorenje_resavanja && !confirm(`${r.upozorenje_resavanja}\n\nIpak sačuvati rešenje?`) ? null : v, "Rešenje je sačuvano. Po potrebi promenite i status.");
 }
 
 function ekranZahteva(r) {

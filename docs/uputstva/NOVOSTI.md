@@ -1,5 +1,21 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 30 – 01.01.2027. (verzija 0.9.0)
+
+Program je ponovo upoređen sa Zakonom o zaštiti potrošača. Ovo važi za reklamacije kupaca, osim provere datuma, koja važi i za firme.
+
+- **Zatvaranje:** reklamacija ne može da se zatvori dok nije upisan odgovor kupcu, ni kada je odbijena.
+- **Rešeno…:** program upozorava ako nije upisan odgovor ili saglasnost kupca sa predlogom. Saglasnost uzmite pre popravke ili zamene.
+- **„Rešeno odmah pri prijemu“** može samo kada kupac dođe lično. Za reklamaciju primljenu telefonom, mejlom ili pisano izdaju se
+  potvrda i odgovor.
+- **Popravka ili zamena nije moguća:** to nije razlog da se cela reklamacija odbije. Izaberite **Delimično prihvaćena** i predložite
+  umanjenje cene ili raskid ugovora.
+- **Produži rok…:** datum saglasnosti kupca mora da bude pre isteka roka.
+- **Roba kupljena pre 2. avgusta 2026:** ako od kupovine nije prošlo šest meseci, program podseća da je kupac po ranijem zakonu imao širi
+  izbor. Koji zakon tada važi pitali smo advokata.
+- **Datumi** odgovora, izjašnjenja i rešavanja ne mogu da budu pre prijema reklamacije ni u budućnosti.
+- Nadogradite i server i računare.
+
 ## Izmena 29 – 29.12.2026. (verzija 0.9.0)
 
 - **Važna ispravka:** u izmenama 27 i 28 program se nije sam zaključavao posle neaktivnosti, radilo je samo dugme „Zaključaj program
