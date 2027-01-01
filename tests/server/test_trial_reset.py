@@ -92,6 +92,19 @@ def test_reset_clears_server_and_computers(live, server_db, firm, tmp_path):  # 
     assert rows(new, Complaint) == 1
 
 
+def test_first_real_complaint_in_new_year_after_reset(live, firm):  # noqa: F811
+    """Probne iz 2026, brisanje, pa prave: 2027. kreće od 1, naknadno uneta iz 2026. ima svoj niz."""
+    shop = firm.shop.login("ana")
+    shop.mode.sync()
+    assert [b2c(shop, firm.store).number for _ in range(3)] == ["P1-1/2026", "P1-2/2026", "P1-3/2026"]
+    firm.admin.conn.clear_trial_data("RESETUJ", PASSWORD)
+    new_year = datetime(2027, 1, 1, 0, 1)
+    assert b2c(shop, firm.store, received=new_year).number == "P1-1/2027"
+    assert b2c(shop, firm.store).number == "P1-1/2026"
+    live.stop()
+    assert b2c(shop, firm.store, received=new_year).number == "P1-2/2027"
+
+
 def test_reset_is_locked_after_the_start_date(live, firm, monkeypatch):  # noqa: F811
     monkeypatch.setattr(trial_reset, "LIVE_FROM", date(2000, 1, 1))
     firm.admin.mode.load_info()

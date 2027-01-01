@@ -120,10 +120,10 @@ def first_admin(live: LiveServer, tmp_path) -> Computer:
     return computer(live.url, tmp_path, reg.device_token, "admin")
 
 
-def b2c(pc: Computer, store, data: bytes | None = None):
+def b2c(pc: Computer, store, data: bytes | None = None, received: datetime = datetime(2026, 12, 9, 10)):
     return pc.complaints.create_b2c(pc.ctx, B2CInput(
         store_id=store, consumer=ConsumerData(name="Petar Petrović", phone="060111222"),
-        received_at=datetime(2026, 12, 9, 10), purchase_date=date(2026, 11, 20), proof_of_purchase="Račun 1",
+        received_at=received, purchase_date=date(2026, 11, 20), proof_of_purchase="Račun 1",
         consumer_request=ConsumerRequest.OPRAVKA, defect_description="Ne radi.", items=[ItemInput(name="Usisivač")],
         attachments=[AttachmentInput(filename="racun.pdf", data=data)] if data else []))
 

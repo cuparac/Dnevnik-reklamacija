@@ -216,34 +216,35 @@ def test_only_the_shop_computer_creates(live, firm, tmp_path):  # noqa: F811
 
 
 def test_replaced_computer_and_taken_number(live, server_db, firm, tmp_path):  # noqa: F811
+    now = datetime.now() - timedelta(minutes=1)  # ručno upisan sledeći broj važi za tekuću godinu
     old = firm.shop.login("ana")
     old.mode.sync()
     live.stop()
-    r1, r2, r3 = (b2c(old, firm.store) for _ in range(3))
+    r1, r2, r3 = (b2c(old, firm.store, received=now) for _ in range(3))
     live.start()
     # stari računar se ne javlja; administrator određuje novi, ali upiše premali sledeći broj (3 umesto 4)
     new_pc = pc(live, firm.admin, tmp_path, "Centar-2")
     firm.admin.conn.assign_store_device(firm.store, new_pc.device_id, 3)
     new = new_pc.login("bora")
     new.mode.sync()
-    assert b2c(new, firm.store).number == "P1-3/2026"
+    assert b2c(new, firm.store, received=now).number == f"P1-3/{now.year}"
     # stari se ipak javi: 1 i 2 se primaju pod istim brojem, 3 je zauzet – ništa se ne gubi
     assert old.mode.try_reconnect()
     old.mode.sync()
     left = old.mode.unsent()
     assert [(x.id, x.state, x.problem) for x in left] == [(r3.complaint_id, PROBLEM, NUMBER_TAKEN)]
     assert total(server_db, firm.store) == 3
-    assert old.complaints.get(old.ctx, r3.complaint_id)["complaint"].number_display == "P1-3/2026"
-    assert old.mode.assign_new_number(r3.complaint_id) == "P1-4/2026"
+    assert old.complaints.get(old.ctx, r3.complaint_id)["complaint"].number_display == f"P1-3/{now.year}"
+    assert old.mode.assign_new_number(r3.complaint_id) == f"P1-4/{now.year}"
     got = firm.admin.complaints.get(firm.admin.ctx, r3.complaint_id)["complaint"]
-    assert got.number_display == "P1-4/2026" and "P1-3/2026" in got.employee_note
+    assert got.number_display == f"P1-4/{now.year}" and f"P1-3/{now.year}" in got.employee_note
     old.mode.sync()
     assert old.mode.unsent() == [] and old.replica_rows()[1] == 4
     # stari računar više ne unosi, a novi nastavlja posle dodeljenog broja
     with pytest.raises(ValidationError, match="Centar-2"):
-        b2c(old, firm.store)
-    assert b2c(new, firm.store).number == "P1-5/2026"
-    assert {r1.number, r2.number} == {"P1-1/2026", "P1-2/2026"}
+        b2c(old, firm.store, received=now)
+    assert b2c(new, firm.store, received=now).number == f"P1-5/{now.year}"
+    assert {r1.number, r2.number} == {f"P1-1/{now.year}", f"P1-2/{now.year}"}
 
 
 def test_shop_computer_renumbers_its_own_past_waiting_ones(live, server_db, firm):  # noqa: F811
@@ -265,12 +266,13 @@ def test_shop_computer_renumbers_its_own_past_waiting_ones(live, server_db, firm
 
 
 def test_admin_changes_next_number_while_online(live, firm):  # noqa: F811
+    now = datetime.now() - timedelta(minutes=1)  # ručno upisan sledeći broj važi za tekuću godinu
     c = firm.shop.login("ana")
     c.mode.sync()
     firm.admin.conn.assign_store_device(firm.store, firm.shop.device_id, 100)
-    assert b2c(c, firm.store).number == "P1-100/2026"  # računar još nije video izmenu – uzima je pri čuvanju
+    assert b2c(c, firm.store, received=now).number == f"P1-100/{now.year}"  # računar još nije video izmenu – uzima je pri čuvanju
     live.stop()
-    assert b2c(c, firm.store).number == "P1-101/2026"
+    assert b2c(c, firm.store, received=now).number == f"P1-101/{now.year}"
 
 
 def test_rejected_data_leaves_nothing_behind(live, server_db, firm):  # noqa: F811
