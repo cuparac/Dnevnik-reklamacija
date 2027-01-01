@@ -90,7 +90,7 @@ jednokratnim kodom.
 <table>
   <tr>
     <td width="41%" align="center"><img src="docs/readme/veb-telefon.png" alt="Rad u pregledaču na telefonu: spisak i jedna reklamacija"><br><sub><b>Pregledač na telefonu</b>: ništa se ne instalira</sub></td>
-    <td width="59%" align="center"><img src="docs/readme/android.png" alt="Android aplikacija: spisak, radnje i slike reklamacije"><br><sub><b>Android aplikacija</b> (u probi): spisak, radnje i slike sa kamere</sub></td>
+    <td width="59%" align="center"><img src="docs/readme/android.png" alt="Android aplikacija: početna, spisak i tok reklamacije"><br><sub><b>Android aplikacija</b> (u probi): početna sa najhitnijim reklamacijama, spisak i tok reklamacije</sub></td>
   </tr>
 </table>
 

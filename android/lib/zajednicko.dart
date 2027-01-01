@@ -26,15 +26,91 @@ const navy = Color(0xFF1F3A5F);
 }
 
 ThemeData tema(Brightness b) {
-  final boje = ColorScheme.fromSeed(seedColor: navy, brightness: b);
+  final tamno = b == Brightness.dark;
+  final boje = ColorScheme.fromSeed(seedColor: navy, brightness: b).copyWith(primary: tamno ? null : navy);
+  final podloga = tamno ? const Color(0xFF10151C) : const Color(0xFFF3F5F9), povrs = tamno ? const Color(0xFF1B232E) : Colors.white;
+  OutlineInputBorder ivica(Color c, [double w = 1]) => OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c, width: w));
+  const dugme = StadiumBorder();
   return ThemeData(
     colorScheme: boje,
-    appBarTheme: AppBarTheme(
-        backgroundColor: b == Brightness.dark ? const Color(0xFF16202E) : navy, foregroundColor: Colors.white),
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50))),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48))),
+    scaffoldBackgroundColor: podloga,
+    // ovaj prelaz „nazad“ uvek prvo šalje aplikaciji; podrazumevani bi povlačenjem zatvorio i ekran ispod zaključanog
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()}),
+    appBarTheme: AppBarTheme(backgroundColor: podloga, foregroundColor: boje.onSurface, elevation: 0, scrolledUnderElevation: 0),
+    cardTheme: CardThemeData(color: povrs, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: povrs,
+      border: ivica(boje.outlineVariant),
+      enabledBorder: ivica(boje.outlineVariant),
+      focusedBorder: ivica(boje.primary, 2),
+    ),
+    navigationBarTheme: NavigationBarThemeData(backgroundColor: povrs, elevation: 0, height: 68),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: podloga, showDragHandle: true),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: dugme)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: dugme, side: BorderSide(color: boje.outlineVariant))),
   );
+}
+
+/// Naslovi i oznake su već krupni ili istaknuti, pa uz uvećana slova na telefonu rastu manje od običnog teksta.
+TextScaler uvecanje(BuildContext c, double najvise) => MediaQuery.textScalerOf(c).clamp(maxScaleFactor: najvise);
+
+/// Razmak na kraju liste: sadržaj ide do ivice, ali poslednji red ostaje iznad linije za geste ili dugmadi telefona.
+EdgeInsets okoListe(BuildContext c, {double dole = 16}) => EdgeInsets.fromLTRB(16, 8, 16, dole + MediaQuery.paddingOf(c).bottom);
+
+/// Izbor koji se otvara odozdo, na dohvat palca.
+Future<T?> odozdo<T>(BuildContext c, String naslov, List<Widget> Function(BuildContext) deca) => showModalBottomSheet<T>(
+      context: c,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewPaddingOf(c).bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(naslov, textScaler: uvecanje(c, 1.2), style: Theme.of(c).textTheme.titleLarge),
+          const SizedBox(height: 16),
+          ...deca(c),
+        ]),
+      ),
+    );
+
+/// Red reklamacije na početnoj i na spisku: prvo kupac i koliko je dana ostalo.
+class RedReklamacije extends StatelessWidget {
+  const RedReklamacije(this.r, this.opis, this.otvori, {super.key});
+  final Mapa r;
+  final String opis;
+  final VoidCallback otvori;
+
+  @override
+  Widget build(BuildContext context) {
+    final rok = r['rok'] as Mapa?;
+    final t = Theme.of(context).textTheme;
+    String s(String k) => (r[k] as String?) ?? '';
+    final ispod = MediaQuery.textScalerOf(context).scale(16) > 20; // pored uvećanog imena nema mesta za oznaku
+    final oznaka = rok == null ? null : Oznaka(dani(rok['dana'] as int), dana: rok['dana'] as int);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: otvori,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: Text(s('kupac').isEmpty ? '—' : s('kupac'), textScaler: uvecanje(context, 1.4), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
+                if (oznaka != null && !ispod) ...[const SizedBox(width: 8), oznaka],
+              ]),
+              if (oznaka != null && ispod) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: oznaka),
+              if (s('artikal').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s('artikal'))),
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(opis, style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 void poruka(BuildContext c, String tekst) {
@@ -55,9 +131,9 @@ class Oznaka extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     final (pozadina, slova) = dana == null ? (s.secondaryContainer, s.onSecondaryContainer) : bojeRoka(context, dana!);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: pozadina, borderRadius: BorderRadius.circular(6)),
-      child: Text(tekst, style: TextStyle(color: slova, fontSize: 13, fontWeight: FontWeight.w600)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: pozadina, borderRadius: BorderRadius.circular(20)),
+      child: Text(tekst, textScaler: uvecanje(context, 1.3), style: TextStyle(color: slova, fontSize: 13, fontWeight: FontWeight.w600)),
     );
   }
 }
@@ -71,7 +147,7 @@ class Kartica extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.only(bottom: 12),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (naslov.isNotEmpty) ...[Text(naslov, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
             ...deca,
@@ -182,6 +258,16 @@ class Ucitaj<T> extends StatelessWidget {
 /// Bez ovoga se tastatura vrati posle izbora i prekrije obrazac.
 void skloniFokus() => FocusManager.instance.primaryFocus?.unfocus();
 
+/// Proverava obrazac i dovodi na ekran prvo polje koje nije ispravno.
+bool proveri(GlobalKey<FormState> obrazac) {
+  final losa = obrazac.currentState!.validateGranularly();
+  if (losa.isEmpty) return true;
+  double vrh(FormFieldState<Object?> p) => (p.context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero).dy;
+  final prvo = losa.reduce((a, b) => vrh(b) < vrh(a) ? b : a);
+  Scrollable.ensureVisible(prvo.context, alignment: 0.2, duration: const Duration(milliseconds: 250));
+  return false;
+}
+
 const razmak = SizedBox(height: 12);
 
 /// Obično polje obrasca; [obavezno] ispisuje grešku ako ostane prazno.
@@ -268,6 +354,90 @@ class Dan extends StatelessWidget {
               ),
               child: vrednost == null ? null : Text(datum(zaServer(vrednost!))),
             ),
+          ),
+        ),
+      );
+}
+
+enum Stanje { gotovo, sada, ceka }
+
+/// Jedan korak toka reklamacije, sa linijom do sledećeg.
+class Korak extends StatelessWidget {
+  const Korak(this.naziv, this.stanje, {super.key, this.opis = '', this.rok, this.dete, this.poslednji = false});
+  final String naziv, opis;
+  final Stanje stanje;
+  final Mapa? rok;
+  final Widget? dete;
+  final bool poslednji;
+
+  @override
+  Widget build(BuildContext context) {
+    final boje = Theme.of(context).colorScheme, t = Theme.of(context).textTheme;
+    final (ikona, boja, glas) = switch (stanje) {
+      Stanje.gotovo => (Icons.check_circle, boje.primary, 'urađeno'),
+      Stanje.sada => (Icons.radio_button_checked, boje.primary, 'sledeće'),
+      Stanje.ceka => (Icons.radio_button_unchecked, boje.outline, 'nije urađeno'),
+    };
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Column(children: [
+          Icon(ikona, color: boja, size: 24, semanticLabel: glas),
+          if (!poslednji) Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 4), color: boje.outlineVariant)),
+        ]),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(top: 1, bottom: poslednji ? 0 : 18),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(naziv, textScaler: uvecanje(context, 1.4), style: t.titleMedium?.copyWith(fontWeight: stanje == Stanje.ceka ? FontWeight.w400 : FontWeight.w600)),
+              if (opis.isNotEmpty) Text(opis, style: t.bodyMedium?.copyWith(color: boje.onSurfaceVariant)),
+              if (rok != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (rok!['dana'] != null) Oznaka(dani(rok!['dana'] as int), dana: rok!['dana'] as int),
+                    Text('do ${datum(rok!['datum'] as String)}'),
+                  ]),
+                ),
+              if (dete != null) Padding(padding: const EdgeInsets.only(top: 6), child: dete),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Radnje pri dnu ekrana, na dohvat palca.
+class TrakaRadnji extends StatelessWidget {
+  const TrakaRadnji(this.radnje, {super.key});
+  final List<(IconData, String, VoidCallback?)> radnje;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Theme.of(context).navigationBarTheme.backgroundColor,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+            child: Row(children: [
+              for (final (ikona, naziv, posao) in radnje)
+                Expanded(
+                  child: TextButton(
+                    onPressed: posao,
+                    style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        foregroundColor: Theme.of(context).colorScheme.onSurface,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(ikona, size: 26),
+                      const SizedBox(height: 2),
+                      // četiri natpisa moraju da stanu i kada su slova na telefonu uvećana
+                      MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: Text(naziv, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                    ]),
+                  ),
+                ),
+            ]),
           ),
         ),
       );

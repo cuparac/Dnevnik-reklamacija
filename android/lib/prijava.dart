@@ -21,7 +21,7 @@ class Okvir extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Center(child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.asset('slike/ikonica.png', width: 84))),
                   const SizedBox(height: 16),
-                  Text(naslov, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+                  Text(naslov, textAlign: TextAlign.center, textScaler: uvecanje(context, 1.2), style: Theme.of(context).textTheme.headlineSmall),
                   if (razlog.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(razlog, textAlign: TextAlign.center)),
                   const SizedBox(height: 20),
                   ...deca,

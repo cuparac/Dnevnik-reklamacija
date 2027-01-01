@@ -1005,6 +1005,9 @@ pakuju. Alati su u `alati-android/`, van repozitorijuma.
 - **Veza:** samo HTTPS sa važećim sertifikatom; preusmeravanja se ne prate, da token ne ode na drugu adresu.
 - **Potpis:** ključ pravi i čuva vlasnik, van repozitorijuma, skriptom `android/napravi-apk.sh`. Lozinku traže `keytool` i `apksigner`
   pri svakoj izradi i nigde se ne čuva. APK bez tog ključa je samo za probu na emulatoru.
+- **Novi izgled (01.01.2027, odobrio vlasnik „Da, uradi kombinaciju“):** početna sa brojkama i najhitnijim reklamacijama, meni pri dnu,
+  reklamacija kao tok po koracima, unos u tri koraka. Server i zavisnosti se ne menjaju. Za „nazad“ se koristi prelaz
+  `FadeForwards`, jer podrazumevani gest može da zatvori ekran ispod zaključanog (test u `aplikacija_test.dart`).
 - **Otvoreno:** proba na pravom telefonu, ključ, Google provera programera (2027), L14 za lične telefone.
 
 ## ADR-055 Pregled priloga u programu – P (27.12.2026, zahtev vlasnika)

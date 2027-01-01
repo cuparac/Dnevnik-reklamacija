@@ -3,25 +3,26 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
-import 'detalj.dart';
 import 'sesija.dart';
-import 'unos.dart';
 import 'zajednicko.dart';
 
-const grupe = {'otvorene': 'Otvorene', 'istekao': 'Istekao rok', 'uskoro': 'Rok uskoro', 'sve': 'Sve'};
+const grupe = {'otvorene': 'Otvorene', 'istekao': 'Kasni', 'uskoro': 'Rok uskoro', 'sve': 'Sve'};
 
+/// Spisak sa pretragom. [brojke] uz grupe čita početna, pa [osveziBrojke] osvežava i nju.
 class EkranSpiska extends StatefulWidget {
-  const EkranSpiska(this.sesija, {super.key});
+  const EkranSpiska(this.sesija, this.brojke, this.otvori, this.osveziBrojke, {super.key});
   final Sesija sesija;
+  final Mapa? brojke;
+  final void Function(String id) otvori;
+  final Future<void> Function() osveziBrojke;
 
   @override
-  State<EkranSpiska> createState() => _EkranSpiskaState();
+  State<EkranSpiska> createState() => EkranSpiskaState();
 }
 
-class _EkranSpiskaState extends State<EkranSpiska> {
+class EkranSpiskaState extends State<EkranSpiska> {
   final _tekst = TextEditingController();
   final _redovi = <Mapa>[];
-  Mapa? _brojke;
   String _grupa = 'otvorene';
   String? _status, _prodavnica;
   String? _greska;
@@ -30,12 +31,13 @@ class _EkranSpiskaState extends State<EkranSpiska> {
   Timer? _sat;
 
   Mapa get _ja => widget.sesija.ja ?? const {};
-  Api get _api => widget.sesija.api;
+  Map<String, String> get _statusi => (_ja['statusi'] as Map? ?? const {}).cast<String, String>();
+  Map<String, String> get _prodavnice => {for (final p in (_ja['prodavnice'] as List? ?? const []).cast<Mapa>()) p['id'] as String: p['naziv'] as String};
 
   @override
   void initState() {
     super.initState();
-    _osvezi();
+    osvezi();
   }
 
   @override
@@ -45,11 +47,15 @@ class _EkranSpiskaState extends State<EkranSpiska> {
     super.dispose();
   }
 
-  Future<void> _osvezi() async {
-    unawaited(_api.zovi('/pregled').then((b) {
-      if (mounted) setState(() => _brojke = b as Mapa);
-    }, onError: (_) {})); // poruka je već uz spisak
-    await _trazi();
+  Future<void> osvezi() => _trazi();
+
+  /// Sa početne: samo ta grupa, bez ranije pretrage i filtera.
+  void prikazi(String grupa) {
+    _sat?.cancel();
+    _tekst.clear();
+    _status = _prodavnica = null;
+    _grupa = grupa;
+    _trazi();
   }
 
   Future<void> _trazi([int strana = 1]) async {
@@ -59,7 +65,7 @@ class _EkranSpiskaState extends State<EkranSpiska> {
       _greska = null;
     });
     try {
-      final d = await _api.zovi('/pretraga', {
+      final d = await widget.sesija.api.zovi('/pretraga', {
         'tekst': _tekst.text, 'grupa': _grupa, 'status': _status, 'prodavnica': _prodavnica, 'strana': strana,
       }) as Mapa;
       if (moj != _krug || !mounted) return; // zakasneli odgovor ranije pretrage
@@ -80,129 +86,114 @@ class _EkranSpiskaState extends State<EkranSpiska> {
     }
   }
 
-  Future<void> _otvori(String id) async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EkranReklamacije(widget.sesija, id)));
-    if (mounted && widget.sesija.ja != null) await _osvezi();
+  void _filter({String? status, String? prodavnica}) {
+    _status = status;
+    _prodavnica = prodavnica;
+    if (status != null) _grupa = 'sve';
+    _trazi();
   }
 
-  Future<void> _nova() async {
-    final id = await Navigator.of(context).push(MaterialPageRoute<String>(builder: (_) => EkranUnosa(widget.sesija)));
-    if (id != null && mounted) {
-      await _otvori(id);
-    } else if (mounted && widget.sesija.ja != null) {
-      await _osvezi();
-    }
+  Future<void> _filteri() async {
+    skloniFokus();
+    var status = _status ?? '', prodavnica = _prodavnica ?? '';
+    final da = await odozdo<bool>(context, 'Prikaži samo', (c) => [
+          Izbor('Status', {'': 'Svi statusi', ..._statusi}, status, (v) => status = v ?? ''),
+          if (_prodavnice.length > 1) Izbor('Prodavnica', {'': 'Sve prodavnice', ..._prodavnice}, prodavnica, (v) => prodavnica = v ?? ''),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Prikaži')),
+        ]);
+    if (da == true && mounted) _filter(status: status.isEmpty ? null : status, prodavnica: prodavnica.isEmpty ? null : prodavnica);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final prodavnice = (_ja['prodavnice'] as List? ?? const []).cast<Mapa>();
-    final ko = (_ja['prodavac'] as String?) ?? '';
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Reklamacije'),
-          Text([ko.isEmpty ? _ja['ime'] : ko, _ja['firma']].whereType<String>().where((x) => x.isNotEmpty).join(' · '),
-              style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
-        ]),
-        actions: [IconButton(tooltip: 'Odjava', icon: const Icon(Icons.logout), onPressed: widget.sesija.odjavi)],
-      ),
-      floatingActionButton: _ja['unos'] == true
-          ? FloatingActionButton.extended(onPressed: _nova, icon: const Icon(Icons.add), label: const Text('Nova reklamacija'))
-          : null,
-      body: RefreshIndicator(
-        onRefresh: _osvezi,
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: () => Future.wait([widget.osveziBrojke(), osvezi()]),
         child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
           itemCount: _redovi.length + 2,
-          itemBuilder: (context, i) => i == 0 ? _vrh(prodavnice) : i <= _redovi.length ? _red(_redovi[i - 1]) : _dno(),
+          itemBuilder: (context, i) => i == 0 ? _vrh() : i <= _redovi.length ? _red(_redovi[i - 1]) : _dno(),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _vrh(List<Mapa> prodavnice) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Wrap(spacing: 8, runSpacing: 4, children: [
+  Widget _vrh() {
+    final boje = Theme.of(context).colorScheme;
+    final okruglo = OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Reklamacije', textScaler: uvecanje(context, 1.2), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+      const SizedBox(height: 16),
+      TextField(
+        controller: _tekst,
+        maxLength: 100,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: IconButton(tooltip: 'Status i prodavnica', icon: const Icon(Icons.tune), onPressed: _filteri),
+          hintText: 'Broj, kupac, artikal…',
+          counterText: '',
+          border: okruglo,
+          enabledBorder: okruglo,
+        ),
+        onChanged: (_) {
+          _sat?.cancel();
+          _sat = Timer(const Duration(milliseconds: 350), _trazi);
+        },
+      ),
+      const SizedBox(height: 12),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        child: Row(children: [
           for (final g in grupe.entries)
-            ChoiceChip(
-              label: Text('${g.value} (${_brojke?[g.key] ?? '–'})'),
-              selected: _grupa == g.key,
-              onSelected: (_) {
-                _grupa = g.key;
-                _status = null;
-                _trazi();
-              },
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                showCheckmark: false,
+                shape: const StadiumBorder(),
+                side: BorderSide.none,
+                backgroundColor: Theme.of(context).cardTheme.color,
+                selectedColor: boje.primary,
+                labelStyle: TextStyle(color: _grupa == g.key ? boje.onPrimary : boje.onSurface, fontWeight: FontWeight.w500),
+                label: Text('${g.value} ${widget.brojke?[g.key] ?? '–'}'),
+                selected: _grupa == g.key,
+                onSelected: (_) {
+                  _grupa = g.key;
+                  _status = null;
+                  _trazi();
+                },
+              ),
             ),
         ]),
-        razmak,
-        TextField(
-          controller: _tekst,
-          maxLength: 100,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Broj, kupac, artikal, serijski broj…', counterText: ''),
-          onChanged: (_) {
-            _sat?.cancel();
-            _sat = Timer(const Duration(milliseconds: 350), _trazi);
-          },
+      ),
+      if (_status != null || _prodavnica != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(spacing: 8, children: [
+            if (_status != null)
+              InputChip(label: Text(_statusi[_status] ?? _status!), deleteButtonTooltipMessage: 'Ukloni', onDeleted: () => _filter(prodavnica: _prodavnica)),
+            if (_prodavnica != null)
+              InputChip(label: Text(_prodavnice[_prodavnica] ?? ''), deleteButtonTooltipMessage: 'Ukloni', onDeleted: () => _filter(status: _status)),
+          ]),
         ),
-        razmak,
-        Izbor('Status', {'': 'Svi statusi', ...(_ja['statusi'] as Map? ?? const {}).cast<String, String>()}, _status ?? '', (v) {
-          _status = v == null || v.isEmpty ? null : v;
-          if (_status != null) _grupa = 'sve';
-          _trazi();
-        }),
-        if (prodavnice.length > 1)
-          Izbor('Prodavnica', {'': 'Sve prodavnice', for (final p in prodavnice) p['id'] as String: p['naziv'] as String}, _prodavnica ?? '', (v) {
-            _prodavnica = v == null || v.isEmpty ? null : v;
-            _trazi();
-          }),
-        if (_greska == null && !_ucitava) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Pronađeno: $_ukupno')),
-      ]);
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(_greska == null && !_ucitava ? 'Pronađeno: $_ukupno' : '', style: Theme.of(context).textTheme.bodySmall),
+      ),
+    ]);
+  }
 
   Widget _dno() {
     if (_ucitava) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
     if (_greska != null) {
       return Column(children: [
         Padding(padding: const EdgeInsets.all(16), child: Text(_greska!, textAlign: TextAlign.center)),
-        FilledButton(onPressed: _osvezi, child: const Text('Pokušaj ponovo')),
+        FilledButton(onPressed: osvezi, child: const Text('Pokušaj ponovo')),
       ]);
     }
     if (_redovi.isEmpty) return const Padding(padding: EdgeInsets.all(24), child: Text('Nema reklamacija za ovaj izbor.', textAlign: TextAlign.center));
-    return Column(children: [
-      if (_imaJos) OutlinedButton(onPressed: () => _trazi(_strana + 1), child: const Text('Prikaži još')),
-      Padding(padding: const EdgeInsets.all(16), child: Text('Ovaj uređaj: ${_ja['uredjaj'] ?? ''}', style: Theme.of(context).textTheme.bodySmall)),
-    ]);
+    return _imaJos ? OutlinedButton(onPressed: () => _trazi(_strana + 1), child: const Text('Prikaži još')) : const SizedBox.shrink();
   }
 
-  Widget _red(Mapa r) {
-    final rok = r['rok'] as Mapa?;
-    final sitno = Theme.of(context).textTheme.bodySmall;
-    final statusi = _ja['statusi'] as Map? ?? const {};
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _otvori(r['id'] as String),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Text(r['broj'] as String, style: const TextStyle(fontWeight: FontWeight.w700))),
-              const SizedBox(width: 8),
-              Oznaka((statusi[r['status']] ?? r['status']) as String),
-            ]),
-            const SizedBox(height: 4),
-            Text((r['kupac'] as String?)?.isNotEmpty == true ? r['kupac'] as String : '—'),
-            if ((r['artikal'] as String?)?.isNotEmpty == true) Text(r['artikal'] as String, style: sitno),
-            Text(['Primljena ${datum(r['primljena'] as String?)}', r['prodavnica']].whereType<String>().where((x) => x.isNotEmpty).join(' · '), style: sitno),
-            if (rok != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Oznaka('${rok['vrsta']}: ${datum(rok['datum'] as String)} (${dani(rok['dana'] as int)})', dana: rok['dana'] as int),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
+  Widget _red(Mapa r) => RedReklamacije(
+      r,
+      ['Br. ${r['broj']}', _statusi[r['status']] ?? r['status'], if (_prodavnice.length > 1) r['prodavnica']].whereType<String>().where((x) => x.isNotEmpty).join(' · '),
+      () => widget.otvori(r['id'] as String));
 }

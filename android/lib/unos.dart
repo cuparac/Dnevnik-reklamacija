@@ -30,7 +30,10 @@ class EkranUnosa extends StatefulWidget {
 
 class _EkranUnosaState extends State<EkranUnosa> {
   late Future<Mapa> _podaci = _citaj();
-  final _obrazac = GlobalKey<FormState>();
+  static const _koraci = ['Kupac', 'Roba', 'Reklamacija'];
+  final _obrasci = [for (final _ in _koraci) GlobalKey<FormState>()];
+  final _klizac = ScrollController();
+  int _korak = 0;
   final _oznaka = novaOznaka(); // ista pri ponovnom slanju, pa prekid veze ne pravi drugu reklamaciju
   final _p = {
     for (final k in ['ime', 'telefon', 'email', 'adresa', 'mesto', 'postanski', 'racun', 'zahtev_napomena', 'opis', 'izjava', 'napomena']) k: TextEditingController(),
@@ -45,6 +48,7 @@ class _EkranUnosaState extends State<EkranUnosa> {
 
   @override
   void dispose() {
+    _klizac.dispose();
     for (final c in _p.values) {
       c.dispose();
     }
@@ -64,7 +68,7 @@ class _EkranUnosaState extends State<EkranUnosa> {
   }
 
   Future<void> _sacuvaj(Mapa u) async {
-    if (!_obrazac.currentState!.validate()) throw Greska('Popunite obavezna polja.');
+    if (!proveri(_obrasci[_korak])) throw Greska('Popunite obavezna polja.');
     if (_slike.fold(0, (n, s) => n + s.length) > 16000000) throw Greska('Slike su zajedno prevelike. Uklonite nekoliko, pa ih dodajte posle čuvanja.');
     final r = await widget.sesija.api.zovi('/reklamacije', {
       'oznaka': _oznaka, 'prodavnica': _prodavnica, 'primljena': u['sada'], 'nacin_prijema': _prijem, 'vrsta_robe': _vrsta,
@@ -83,12 +87,24 @@ class _EkranUnosaState extends State<EkranUnosa> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Broj: ${r['broj']}', style: Theme.of(c).textTheme.titleLarge),
           for (final n in (r['napomene'] as List)) Padding(padding: const EdgeInsets.only(top: 8), child: Text('$n')),
-          const Padding(padding: EdgeInsets.only(top: 8), child: Text('Kupcu dajte potvrdu o prijemu (Dokumenta → Napravi potvrdu o prijemu).')),
+          const Padding(padding: EdgeInsets.only(top: 8), child: Text('Kupcu dajte potvrdu o prijemu: otvorite reklamaciju i dodirnite „Napravi potvrdu“.')),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Otvori reklamaciju'))],
       ),
     );
     if (mounted) Navigator.of(context).pop(r['id'] as String);
+  }
+
+  Future<void> _dalje() async {
+    if (!proveri(_obrasci[_korak])) throw Greska('Popunite obavezna polja.');
+    if (_korak == 0 && _p['telefon']!.text.trim().isEmpty && _p['email']!.text.trim().isEmpty) throw Greska('Upišite telefon ili e-mail kupca.');
+    _na(_korak + 1);
+  }
+
+  void _na(int korak) {
+    skloniFokus();
+    setState(() => _korak = korak);
+    if (_klizac.hasClients) _klizac.jumpTo(0);
   }
 
   Future<void> _izadji() async {
@@ -112,11 +128,16 @@ class _EkranUnosaState extends State<EkranUnosa> {
   Widget build(BuildContext context) => PopScope<String>(
         canPop: _sacuvano,
         onPopInvokedWithResult: (otisao, _) {
-          if (!otisao && !_sacuvano) _izadji();
+          if (otisao || _sacuvano) return;
+          _korak > 0 ? _na(_korak - 1) : _izadji(); // „nazad“ vraća na prethodni korak
         },
         child: Scaffold(
-          appBar: AppBar(title: const Text('Nova reklamacija')),
+          appBar: AppBar(
+            leading: IconButton(tooltip: 'Zatvori', icon: const Icon(Icons.close), onPressed: _izadji),
+            title: const Text('Nova reklamacija'),
+          ),
           body: SafeArea(
+            top: false,
             child: Ucitaj<Mapa>(buducnost: _podaci, ponovo: () => setState(() {
                   _podaci = _citaj();
                 }), crtaj: _obrazacUnosa),
@@ -131,72 +152,105 @@ class _EkranUnosaState extends State<EkranUnosa> {
     _prodavnica ??= prodavnice.first['id'] as String;
     final vrste = _parovi(prodavnice.firstWhere((p) => p['id'] == _prodavnica)['vrste']);
     if (!vrste.containsKey(_vrsta)) _vrsta = vrste.keys.first;
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(12),
-      child: Form(
-        key: _obrazac,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Kartica('Prijem', [
-            const SizedBox(height: 4),
-            Izbor('Prodavnica', {for (final p in prodavnice) p['id'] as String: p['naziv'] as String}, _prodavnica, (v) => setState(() => _prodavnica = v), obavezno: true),
-            Izbor('Način prijema', _parovi(u['prijemi']), _prijem, (v) => _prijem = v),
-            Izbor('Vrsta robe/usluge', vrste, _vrsta, (v) => _vrsta = v),
-            Text('Vreme prijema: ${vreme(u['sada'] as String)}', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-          Kartica('Potrošač', [
-            const SizedBox(height: 4),
-            Polje('Ime i prezime', _p['ime']!, obavezno: true),
-            Polje('Telefon', _p['telefon']!, vrsta: TextInputType.phone, najvise: 60, pomoc: 'Upišite telefon ili e-mail.'),
-            Polje('E-mail', _p['email']!, vrsta: TextInputType.emailAddress),
-            Polje('Adresa', _p['adresa']!),
-            Polje('Mesto', _p['mesto']!, najvise: 100),
-            Polje('Poštanski broj', _p['postanski']!, vrsta: TextInputType.number, najvise: 20),
-          ]),
-          Kartica('Artikli', [
-            const SizedBox(height: 4),
-            for (final a in _artikli) ...[
-              Polje('Naziv artikla', a.naziv, obavezno: true),
-              Polje('Šifra', a.sifra, najvise: 60),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Polje('Količina', a.kolicina, obavezno: true, najvise: 20, vrsta: const TextInputType.numberWithOptions(decimal: true))),
-                const SizedBox(width: 10),
-                Expanded(child: Polje('Cena (RSD)', a.cena, najvise: 20, vrsta: const TextInputType.numberWithOptions(decimal: true))),
+    final boje = Theme.of(context).colorScheme, tekst = Theme.of(context).textTheme;
+    final poslednji = _korak == _koraci.length - 1;
+    return Column(children: [
+      Expanded(
+        child: SingleChildScrollView(
+          controller: _klizac,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Form(
+            key: _obrasci[_korak],
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError, // greška nestaje čim se polje popuni
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                for (var i = 0; i < _koraci.length; i++)
+                  Expanded(
+                    child: Container(
+                      height: 5,
+                      margin: EdgeInsets.only(right: i < _koraci.length - 1 ? 6 : 0),
+                      decoration: BoxDecoration(color: i <= _korak ? boje.primary : boje.outlineVariant, borderRadius: BorderRadius.circular(5)),
+                    ),
+                  ),
               ]),
-              Polje('Serijski broj', a.serijski, najvise: 500),
-              if (_artikli.length > 1)
-                TextButton(
-                  onPressed: () => setState(() {
-                    _artikli.remove(a);
-                    WidgetsBinding.instance.addPostFrameCallback((_) => a.dispose());
-                  }),
-                  child: const Text('Ukloni ovaj artikal'),
-                ),
-              const Divider(),
-            ],
-            if (_artikli.length < 30) OutlinedButton(onPressed: () => setState(() => _artikli.add(_Artikal())), child: const Text('+ Još jedan artikal')),
+              const SizedBox(height: 16),
+              Text('Korak ${_korak + 1} od ${_koraci.length}', style: tekst.bodyMedium?.copyWith(color: boje.onSurfaceVariant)),
+              Text(_koraci[_korak], textScaler: uvecanje(context, 1.2), style: tekst.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 16),
+              ...switch (_korak) { 0 => _kupac(u, prodavnice), 1 => _roba(u, vrste), _ => _reklamacija(u) },
+            ]),
+          ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (_korak > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8, bottom: 4),
+              child: TextButton(style: TextButton.styleFrom(minimumSize: const Size(84, 52)), onPressed: () => _na(_korak - 1), child: const Text('Nazad')),
+            ),
+          Expanded(child: poslednji ? Radnja('Sačuvaj', () => _sacuvaj(u), key: const ValueKey('sacuvaj')) : Radnja('Dalje', _dalje, key: ValueKey(_korak))),
+        ]),
+      ),
+    ]);
+  }
+
+  List<Widget> _kupac(Mapa u, List<Mapa> prodavnice) => [
+        Polje('Ime i prezime', _p['ime']!, obavezno: true),
+        Polje('Telefon', _p['telefon']!, vrsta: TextInputType.phone, najvise: 60, pomoc: 'Upišite telefon ili e-mail.'),
+        Polje('E-mail', _p['email']!, vrsta: TextInputType.emailAddress),
+        Polje('Adresa', _p['adresa']!),
+        Polje('Mesto', _p['mesto']!, najvise: 100),
+        Polje('Poštanski broj', _p['postanski']!, vrsta: TextInputType.number, najvise: 20),
+        if (prodavnice.length > 1)
+          Izbor('Prodavnica', {for (final p in prodavnice) p['id'] as String: p['naziv'] as String}, _prodavnica, (v) => setState(() => _prodavnica = v), obavezno: true),
+        Izbor('Način prijema', _parovi(u['prijemi']), _prijem, (v) => _prijem = v),
+        Text([if (prodavnice.length == 1) prodavnice.single['naziv'], 'Vreme prijema: ${vreme(u['sada'] as String)}'].join(' · '), style: Theme.of(context).textTheme.bodySmall),
+      ];
+
+  List<Widget> _roba(Mapa u, Map<String, String> vrste) => [
+        Izbor('Vrsta robe/usluge', vrste, _vrsta, (v) => _vrsta = v),
+        for (final a in _artikli) ...[
+          Polje('Naziv artikla', a.naziv, obavezno: true),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Polje('Količina', a.kolicina, obavezno: true, najvise: 20, vrsta: const TextInputType.numberWithOptions(decimal: true))),
+            const SizedBox(width: 10),
+            Expanded(child: Polje('Cena (RSD)', a.cena, najvise: 20, vrsta: const TextInputType.numberWithOptions(decimal: true))),
           ]),
-          Kartica('Reklamacija', [
-            const SizedBox(height: 4),
-            Polje('Račun / dokaz kupovine', _p['racun']!, obavezno: true),
-            Dan('Datum kupovine', _kupljeno, (d) => setState(() => _kupljeno = d), obavezno: true),
-            Izbor('Zahtev potrošača', _parovi(u['zahtevi']), _zahtev, (v) => _zahtev = v, obavezno: true),
-            Polje('Obrazloženje zahteva', _p['zahtev_napomena']!, najvise: 2000, redova: 2),
-            Polje('Opis nedostatka', _p['opis']!, obavezno: true, najvise: 5000, redova: 3),
-            Polje('Izjava potrošača', _p['izjava']!, najvise: 5000, redova: 2),
-            Polje('Napomena zaposlenog', _p['napomena']!, najvise: 2000, redova: 2),
-            CheckboxListTile(contentPadding: EdgeInsets.zero, value: _odmah, onChanged: (v) => setState(() => _odmah = v ?? false), title: const Text('Rešeno odmah pri prijemu')),
-          ]),
-          Kartica('Slike', [
-            Radnja('Slikaj', () => _slikaj(u, true), glavno: false, ikona: Icons.photo_camera),
-            Radnja('Dodaj iz galerije', () => _slikaj(u, false), glavno: false, ikona: Icons.photo_library),
-            if (_slike.isNotEmpty)
-              GridView.count(
+          Polje('Šifra', a.sifra, najvise: 60),
+          Polje('Serijski broj', a.serijski, najvise: 500),
+          if (_artikli.length > 1)
+            TextButton(
+              onPressed: () => setState(() {
+                _artikli.remove(a);
+                WidgetsBinding.instance.addPostFrameCallback((_) => a.dispose());
+              }),
+              child: const Text('Ukloni ovaj artikal'),
+            ),
+        ],
+        if (_artikli.length < 30)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(onPressed: () => setState(() => _artikli.add(_Artikal())), icon: const Icon(Icons.add), label: const Text('Još jedan artikal')),
+          ),
+        const SizedBox(height: 8),
+        Polje('Račun / dokaz kupovine', _p['racun']!, obavezno: true),
+        Dan('Datum kupovine', _kupljeno, (d) => setState(() => _kupljeno = d), obavezno: true),
+        Kartica('Slike', [
+          Radnja('Slikaj', () => _slikaj(u, true), glavno: false, ikona: Icons.photo_camera_outlined),
+          Radnja('Dodaj iz galerije', () => _slikaj(u, false), glavno: false, ikona: Icons.photo_library_outlined),
+          if (_slike.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: GridView.count(
+                padding: EdgeInsets.zero,
                 crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                 children: [
                   for (final s in _slike)
                     Stack(fit: StackFit.expand, children: [
-                      Image.memory(s, fit: BoxFit.cover, cacheWidth: 360),
+                      ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(s, fit: BoxFit.cover, cacheWidth: 360)),
                       Align(
                         alignment: Alignment.topRight,
                         child: IconButton.filledTonal(tooltip: 'Ukloni sliku', icon: const Icon(Icons.close), onPressed: () => setState(() => _slike.remove(s))),
@@ -204,11 +258,16 @@ class _EkranUnosaState extends State<EkranUnosa> {
                     ]),
                 ],
               ),
-          ]),
-          Radnja('Sačuvaj reklamaciju', () => _sacuvaj(u)),
-          const SizedBox(height: 24),
+            ),
         ]),
-      ),
-    );
-  }
+      ];
+
+  List<Widget> _reklamacija(Mapa u) => [
+        Izbor('Zahtev potrošača', _parovi(u['zahtevi']), _zahtev, (v) => _zahtev = v, obavezno: true),
+        Polje('Opis nedostatka', _p['opis']!, obavezno: true, najvise: 5000, redova: 3),
+        Polje('Obrazloženje zahteva', _p['zahtev_napomena']!, najvise: 2000, redova: 2),
+        Polje('Izjava potrošača', _p['izjava']!, najvise: 5000, redova: 2),
+        Polje('Napomena zaposlenog', _p['napomena']!, najvise: 2000, redova: 2),
+        CheckboxListTile(contentPadding: EdgeInsets.zero, value: _odmah, onChanged: (v) => setState(() => _odmah = v ?? false), title: const Text('Rešeno odmah pri prijemu')),
+      ];
 }

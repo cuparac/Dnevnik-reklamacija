@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'prijava.dart';
 import 'sesija.dart';
-import 'spisak.dart';
+import 'pocetna.dart';
 import 'uredjaj.dart';
 import 'zajednicko.dart';
 
@@ -84,7 +84,7 @@ class _AplikacijaState extends State<Aplikacija> with WidgetsBindingObserver {
           Faza.kod => EkranKoda(_s),
           Faza.prijava => EkranPrijave(_s),
           Faza.prodavac => EkranProdavca(_s),
-          _ => _s.ja == null ? const Scaffold(body: Center(child: CircularProgressIndicator())) : EkranSpiska(_s),
+          _ => _s.ja == null ? const Scaffold(body: Center(child: CircularProgressIndicator())) : Glavni(_s),
         },
       );
 }

@@ -1,13 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dnevnik_reklamacija/api.dart';
 import 'package:dnevnik_reklamacija/main.dart';
 import 'package:dnevnik_reklamacija/sesija.dart';
 import 'package:dnevnik_reklamacija/uredjaj.dart';
 import 'package:dnevnik_reklamacija/zajednicko.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ProbniUredjaj implements Uredjaj {
   final sef = <String, String>{};
@@ -191,7 +192,8 @@ void main() {
     await s.prijavi('ana', 'x');
     await t.pumpAndSettle();
     expect(find.text('Petar Petrović'), findsOneWidget);
-    expect(find.text('Odgovor: 26.12.2026 (kasni 1 dan)'), findsOneWidget);
+    expect(find.text('kasni 1 dan'), findsOneWidget);
+    expect(find.text('Br. 1/26 · odgovoriti kupcu do 26.12.2026'), findsOneWidget);
     u.otkljucano = false;
     s.uPozadinu();
     sada = sada.add(const Duration(minutes: 5));
@@ -215,7 +217,7 @@ void main() {
     api.odgovori['/ja'] = (_) => ja()..['statusi'] = {'primljena': 'Primljena', 'u_obradi': 'U obradi'};
     api.odgovori['/reklamacije/x'] = (_) => <String, dynamic>{
           'id': 'x', 'broj': '1/26', 'modul': 'B2C', 'status': status, 'verzija': verzija, 'primljena': '2026-12-20T10:00:00',
-          'kupac': <String, dynamic>{'name': 'Petar Petrović'}, 'rokovi': <Mapa>[], 'artikli': <Mapa>[], 'prilozi': <Mapa>[], 'istorija': <Mapa>[],
+          'kupac': <String, dynamic>{'name': 'Petar Petrović'}, 'rokovi': <Mapa>[{'vrsta': 'Odgovor na reklamaciju', 'datum': '2026-12-28', 'dana': 3}], 'artikli': <Mapa>[], 'prilozi': <Mapa>[], 'istorija': <Mapa>[],
           'odgovor': <String, dynamic>{}, 'sme': <String, dynamic>{'izmena': true, 'statusi': status == 'primljena' ? ['u_obradi'] : <String>[]},
         };
     api.odgovori['/reklamacije/x/status'] = (telo) {
@@ -230,7 +232,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Petar Petrović'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Promeni status'));
+    expect(find.text('Upiši odgovor'), findsOneWidget); // sledeći korak je odgovor, ne zatvaranje
+    await t.tap(find.text('Status'));
     await t.pumpAndSettle();
     await t.tap(find.text('Sačuvaj status'));
     await t.pumpAndSettle();
@@ -249,8 +252,108 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Status je promenjen.'), findsOneWidget);
     expect(find.text('U obradi'), findsOneWidget);
-    expect(find.text('Promeni status'), findsNothing);
+    expect(find.text('Status'), findsNothing);
     expect(find.textContaining('Greška'), findsNothing);
+  });
+
+  testWidgets('unos u tri koraka: prazna polja, „nazad“ na prethodni korak, ništa se ne gubi', (t) async {
+    final (s, api, _) = nova();
+    api.odgovori['/unos'] = (_) => {
+          'sada': '2026-12-20T10:00:00', 'slika_px': 1600, 'slika_najvise': 5,
+          'prijemi': [['licno', 'Lično']], 'zahtevi': [['zamena', 'Zamena']],
+          'prodavnice': [<String, dynamic>{'id': 'p', 'naziv': 'Centar', 'vrste': [['ostala', 'Ostala roba']]}],
+        };
+    Finder polje(String naziv) => find.ancestor(of: find.text(naziv), matching: find.byType(TextFormField));
+    Future<void> dodirni(String tekst) async {
+      await t.tap(find.text(tekst));
+      await t.pumpAndSettle();
+    }
+
+    await t.pumpWidget(Aplikacija(s));
+    await s.registruj('firma.rs', 'Proba', 'AAAA');
+    await s.prijavi('ana', 'x');
+    await t.pumpAndSettle();
+    await dodirni('Spisak');
+    await t.showKeyboard(find.byType(TextField).first);
+    await dodirni('Nova');
+    expect(find.text('Korak 1 od 3'), findsOneWidget);
+    await t.drag(find.byType(SingleChildScrollView).last, const Offset(0, -900));
+    await t.pumpAndSettle();
+    await dodirni('Dalje');
+    expect(polje('Ime i prezime *').hitTestable(), findsOneWidget); // ekran skače na prvo prazno polje
+    Finder greska() => find.descendant(of: polje('Ime i prezime *'), matching: find.text('Popunite ovo polje.'));
+    expect(greska(), findsOneWidget);
+    await t.enterText(polje('Ime i prezime *'), 'Petar');
+    await t.pumpAndSettle();
+    expect(greska(), findsNothing);
+    await dodirni('Dalje');
+    expect(find.text('Upišite telefon ili e-mail kupca.'), findsOneWidget);
+    await t.enterText(polje('Telefon'), '060');
+    await dodirni('Dalje');
+    expect(find.text('Korak 2 od 3'), findsOneWidget);
+    await t.enterText(polje('Naziv artikla *'), 'Guma');
+    await t.binding.handlePopRoute(); // dugme ili gest „nazad“
+    await t.pumpAndSettle();
+    expect(find.text('Korak 1 od 3'), findsOneWidget);
+    expect(find.text('Petar'), findsOneWidget);
+    await dodirni('Dalje');
+    expect(find.text('Guma'), findsOneWidget);
+    await dodirni('Dalje');
+    expect(find.text('Korak 2 od 3'), findsOneWidget); // nema računa ni datuma
+    expect(api.pozivi.any((p) => p.$1 == '/reklamacije'), isFalse);
+    await t.tap(find.byTooltip('Zatvori'));
+    await t.pumpAndSettle();
+    await dodirni('Odbaci');
+    expect(find.text('Petar Petrović'), findsOneWidget);
+    expect(t.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('meni pri dnu: pločica otvara grupu, „nazad“ vraća na početnu', (t) async {
+    final (s, api, _) = nova();
+    await t.pumpWidget(Aplikacija(s));
+    await s.registruj('firma.rs', 'Proba', 'AAAA');
+    await s.prijavi('ana', 'x');
+    await t.pumpAndSettle();
+    api.pozivi.clear();
+    await t.tap(find.text('Istekao rok'));
+    await t.pumpAndSettle();
+    expect((api.pozivi.single.$2! as Map)['grupa'], 'istekao');
+    expect(find.text('Pronađeno: 1'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Dobar dan, Ana'), findsOneWidget);
+  });
+
+  testWidgets('dok je zaključano, gest „nazad“ ne zatvara ekran ispod', (t) async {
+    var sada = DateTime(2026);
+    final (s, api, u) = nova(sat: () => sada);
+    api.odgovori['/reklamacije/x'] = (_) => <String, dynamic>{
+          'id': 'x', 'broj': '1/26', 'modul': 'B2C', 'status': 'primljena', 'verzija': 1, 'kupac': <String, dynamic>{'name': 'Petar Petrović'},
+          'rokovi': <Mapa>[], 'artikli': <Mapa>[], 'prilozi': <Mapa>[], 'istorija': <Mapa>[], 'odgovor': <String, dynamic>{},
+          'sme': <String, dynamic>{'izmena': true, 'statusi': <String>[]},
+        };
+    await t.pumpWidget(Aplikacija(s));
+    await s.registruj('firma.rs', 'Proba', 'AAAA');
+    await s.prijavi('ana', 'x');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Petar Petrović'));
+    await t.pumpAndSettle();
+    u.otkljucano = false;
+    s.uPozadinu();
+    sada = sada.add(const Duration(minutes: 5));
+    await s.izPozadine();
+    await t.pumpAndSettle();
+    Future<void> gest(String m, [Object? x]) => t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/backgesture', const StandardMethodCodec().encodeMethodCall(MethodCall(m, x)), (_) {});
+    final dodir = {'touchOffset': [5.0, 300.0], 'progress': 0.5, 'swipeEdge': 0};
+    await gest('startBackGesture', dodir);
+    await gest('updateBackGestureProgress', dodir);
+    await gest('commitBackGesture');
+    await t.pumpAndSettle();
+    u.otkljucano = true;
+    await t.tap(find.text('Otključaj'));
+    await t.pumpAndSettle();
+    expect(find.text('Odgovor kupcu'), findsOneWidget); // ista reklamacija je i dalje otvorena
   });
 
   testWidgets('prodavnički nalog prvo bira ko radi', (t) async {
@@ -263,6 +366,6 @@ void main() {
     await t.tap(find.text('Zoran'));
     await t.pumpAndSettle();
     expect(api.pozivi.any((p) => p.$1 == '/prodavac' && (p.$2 as Map)['ime'] == 'Zoran'), isTrue);
-    expect(find.text('Zoran · Firma A'), findsOneWidget);
+    expect(find.text('Dobar dan, Zoran'), findsOneWidget);
   });
 }

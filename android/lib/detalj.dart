@@ -19,6 +19,7 @@ class EkranReklamacije extends StatefulWidget {
 class _EkranReklamacijeState extends State<EkranReklamacije> {
   late Future<Mapa> _r = _citaj();
   final _slike = <String, Future<Uint8List>>{};
+  bool _salje = false;
 
   Api get _api => widget.sesija.api;
   Mapa get _ja => widget.sesija.ja ?? const {};
@@ -62,38 +63,202 @@ class _EkranReklamacijeState extends State<EkranReklamacije> {
     if (mounted) await _osvezi();
   }
 
+  Future<void> _slikaj() async {
+    final posao = await odozdo<bool>(context, 'Dodaj slike', (c) => [
+          FilledButton.icon(onPressed: () => Navigator.pop(c, true), icon: const Icon(Icons.photo_camera), label: const Text('Slikaj')),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, false), icon: const Icon(Icons.photo_library_outlined), label: const Text('Dodaj iz galerije')),
+        ]);
+    if (posao == null || !mounted) return;
+    setState(() => _salje = true);
+    try {
+      await _dodajSlike(posao);
+    } catch (g) {
+      if (mounted && (g is! Greska || !g.obradjena)) poruka(context, tekstGreske(g));
+    }
+    if (mounted) setState(() => _salje = false);
+  }
+
+  Future<void> _dokumenta(Mapa r) {
+    final izmena = (r['sme'] as Mapa)['izmena'] as bool, o = r['odgovor'] as Mapa;
+    final sve = [for (final p in (r['prilozi'] as List).cast<Mapa>()) if (p['slika'] != true) p];
+    final potvrda = _imaPotvrdu(r), odgovor = izmena && o['poslat'] != null && o['odluka'] != null;
+    return odozdo<void>(context, 'Dokumenta', (c) {
+      Future<void> pa(Future<void> Function() posao) async {
+        await posao();
+        if (c.mounted) Navigator.pop(c);
+      }
+
+      return [
+        for (final p in sve)
+          p['pdf'] == true
+              ? Radnja(p['naziv'] as String, () => _dokument(p['naziv'] as String, '/prilozi/${p['id']}'), glavno: false, ikona: Icons.picture_as_pdf_outlined)
+              : Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${p['naziv']} (otvara se u programu ili u pregledaču)')),
+        if (sve.isEmpty) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Još nema dokumenata.')),
+        if (izmena) Radnja(potvrda ? 'Napravi novu potvrdu o prijemu' : 'Napravi potvrdu o prijemu', () => pa(() => _izdaj('potvrda_prijema', 'Potvrda o prijemu')), glavno: !potvrda),
+        if (odgovor) Radnja('Napravi odgovor kupcu', () => pa(() => _izdaj('odgovor', 'Odgovor kupcu')), glavno: potvrda),
+      ];
+    });
+  }
+
+  bool _imaPotvrdu(Mapa r) => r['potvrda'] != null;
+
   @override
-  Widget build(BuildContext context) => Ucitaj<Mapa>(
-        buducnost: _r,
-        ponovo: _osvezi,
-        crtaj: _sadrzaj,
-      ).uOkviru(_r, _osvezi);
+  Widget build(BuildContext context) => FutureBuilder<Mapa>(
+        future: _r,
+        builder: (context, s) {
+          final r = s.connectionState == ConnectionState.done && s.hasData ? s.data : null;
+          return Scaffold(
+            appBar: AppBar(actions: [
+              IconButton(tooltip: 'Osveži', icon: const Icon(Icons.refresh), onPressed: _osvezi),
+              if (r != null)
+                IconButton(
+                    tooltip: 'Svi podaci',
+                    icon: const Icon(Icons.info_outline),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EkranPodataka(r, _ja)))),
+            ]),
+            body: SafeArea(top: false, bottom: false, child: Ucitaj<Mapa>(buducnost: _r, ponovo: _osvezi, crtaj: _sadrzaj)),
+            bottomNavigationBar: r == null ? null : _traka(r),
+          );
+        },
+      );
+
+  Widget _traka(Mapa r) {
+    final sme = r['sme'] as Mapa;
+    return TrakaRadnji([
+      if ((sme['statusi'] as List).isNotEmpty) (Icons.swap_horiz, 'Status', () => _otvori(EkranStatusa(widget.sesija, r))),
+      if (sme['izmena'] as bool) ...[
+        (_salje ? Icons.hourglass_empty : Icons.photo_camera_outlined, 'Slikaj', _salje ? null : _slikaj),
+        (Icons.edit_note, 'Beleška', () => _otvori(EkranNapomene(widget.sesija, r))),
+      ],
+      (Icons.description_outlined, 'Dokumenta', () => _dokumenta(r)),
+    ]);
+  }
+
+  Mapa? _rok(Mapa r, String pocetak) => (r['rokovi'] as List).cast<Mapa>().where((x) => (x['vrsta'] as String).startsWith(pocetak)).firstOrNull;
+
+  List<Widget> _koraci(Mapa r) {
+    final o = r['odgovor'] as Mapa, status = r['status'] as String;
+    final b2c = r['modul'] != 'B2B', izmena = (r['sme'] as Mapa)['izmena'] as bool;
+    final zavrsena = status == 'zatvorena' || status == 'stornirana';
+    final istorija = (r['istorija'] as List).cast<Mapa>();
+    final odbijena = status == 'odbijena' || o['odluka'] == 'odbijena';
+    final slika = (r['prilozi'] as List).where((p) => (p as Mapa)['slika'] == true).length;
+    final odgovoreno = o['poslat'] != null, reseno = r['resena'] != null;
+    final rokOdgovora = _rok(r, 'Odgovor'), rokResavanja = _rok(r, 'Rešavanje');
+    // po novom zakonu rok za odgovor nema samo reklamacija rešena odmah pri prijemu (čl. 63); za ranije se rok unosi ručno
+    final odmah = b2c && !odgovoreno && rokOdgovora == null && ((r['primljena'] as String?) ?? '').compareTo('2026-08-02') >= 0;
+    final cekaOdgovor = !zavrsena && !odgovoreno && !odmah && !(reseno && rokOdgovora == null);
+    final cekaResavanje = !zavrsena && !cekaOdgovor && !reseno && !odbijena;
+    final cekaZatvaranje = !zavrsena && !cekaOdgovor && !cekaResavanje;
+    final saglasan = (r['izjasnjenje'] as Mapa?)?['saglasan'] as bool?;
+    String spoj(List<String?> x) => x.whereType<String>().where((y) => y.isNotEmpty).join(' · ');
+
+    return [
+      Korak('Primljena', Stanje.gotovo, opis: spoj([vreme(r['primljena'] as String?), istorija.isEmpty ? null : istorija.last['ko'] as String?])),
+      if (b2c)
+        Korak('Potvrda o prijemu', _imaPotvrdu(r) ? Stanje.gotovo : Stanje.ceka,
+            opis: spoj([_imaPotvrdu(r) ? 'izdata ${datum(r['potvrda'] as String?)}' : 'nije izdata', if (slika > 0) 'slika: $slika']),
+            dete: izmena && !_imaPotvrdu(r)
+                ? Radnja('Napravi potvrdu', () => _izdaj('potvrda_prijema', 'Potvrda o prijemu'), glavno: false, ikona: Icons.description_outlined)
+                : null),
+      Korak('Odgovor kupcu', odgovoreno || odmah ? Stanje.gotovo : cekaOdgovor ? Stanje.sada : Stanje.ceka,
+          opis: odgovoreno
+              ? spoj(['poslat ${datum(o['poslat'] as String?)}', (_ja['odluke'] as Map? ?? const {})[o['odluka']] as String?,
+                  if (saglasan != null) saglasan ? 'kupac je saglasan' : 'kupac nije saglasan'])
+              : odmah ? 'nije potreban, rešeno odmah pri prijemu' : cekaOdgovor ? '' : 'nije upisan',
+          rok: cekaOdgovor ? rokOdgovora : null,
+          dete: !izmena
+              ? null
+              : odgovoreno
+                  ? Align(alignment: Alignment.centerLeft, child: TextButton(style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 12)), onPressed: () => _otvori(EkranOdgovora(widget.sesija, r)), child: const Text('Izmeni odgovor')))
+                  : cekaOdgovor ? Radnja('Upiši odgovor', () => _otvori(EkranOdgovora(widget.sesija, r))) : null),
+      Korak('Rešavanje', reseno ? Stanje.gotovo : cekaResavanje ? Stanje.sada : Stanje.ceka,
+          opis: reseno
+              ? spoj([datum(r['resena'] as String?), r['nacin_resavanja'] as String?])
+              : odbijena ? 'reklamacija nije prihvaćena'
+              : cekaResavanje && izmena ? 'Upisuje se u programu ili u pregledaču.' : '',
+          rok: zavrsena || reseno || odbijena ? null : rokResavanja),
+      Korak(status == 'stornirana' ? 'Stornirana' : 'Zatvaranje', zavrsena ? Stanje.gotovo : cekaZatvaranje ? Stanje.sada : Stanje.ceka,
+          opis: zavrsena && istorija.isNotEmpty ? spoj([datum(istorija.first['kada'] as String?), istorija.first['ko'] as String?]) : '',
+          dete: cekaZatvaranje && ((r['sme'] as Mapa)['statusi'] as List).isNotEmpty ? Radnja('Promeni status', () => _otvori(EkranStatusa(widget.sesija, r))) : null,
+          poslednji: true),
+    ];
+  }
 
   Widget _sadrzaj(Mapa r) {
-    final sme = (r['sme'] as Mapa);
-    final izmena = sme['izmena'] as bool;
-    final o = r['odgovor'] as Mapa;
-    final k = r['kupac'] as Mapa;
+    final k = r['kupac'] as Mapa, statusi = _ja['statusi'] as Map? ?? const {};
+    final artikli = (r['artikli'] as List).cast<Mapa>();
+    final slike = [for (final p in (r['prilozi'] as List).cast<Mapa>()) if (p['slika'] == true) p];
+    final t = Theme.of(context).textTheme, boje = Theme.of(context).colorScheme;
+    String s(String kljuc) => (r[kljuc] as String?) ?? '';
+    return RefreshIndicator(
+      onRefresh: _osvezi,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        Text((k['name'] as String?) ?? '—', textScaler: uvecanje(context, 1.2), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+        if (artikli.isNotEmpty) Text('${artikli.first['naziv']}${artikli.length > 1 ? ' i još ${artikli.length - 1}' : ''}', style: t.bodyLarge),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Oznaka((statusi[r['status']] ?? r['status']) as String),
+          Text('Br. ${r['broj']} · ${r['modul'] == 'B2B' ? 'firma' : 'potrošač'}', style: t.bodyMedium?.copyWith(color: boje.onSurfaceVariant)),
+        ]),
+        const SizedBox(height: 16),
+        Kartica('', _koraci(r)),
+        if (slike.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: GridView.count(
+              padding: EdgeInsets.zero,
+              crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              children: [for (final p in slike) _slicica(p)],
+            ),
+          ),
+        if (s('opis').isNotEmpty || s('zahtev').isNotEmpty)
+          Kartica('', [Podatak('Opis nedostatka', s('opis')), Podatak('Zahtev', s('zahtev')), Podatak('Telefon', k['phone'] as String?), Podatak('Napomena zaposlenog', s('napomena'))]),
+      ]),
+    );
+  }
+
+  Widget _slicica(Mapa p) {
+    final id = p['id'] as String;
+    final bajtovi = _slike[id] ??= _api.fajl('/prilozi/$id');
+    return FutureBuilder<Uint8List>(
+      future: bajtovi,
+      builder: (context, s) {
+        if (s.hasError) {
+          return IconButton(tooltip: 'Slika nije učitana. Pokušaj ponovo', icon: const Icon(Icons.refresh), onPressed: () => setState(() {
+                    _slike.remove(id);
+                  }));
+        }
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        return Semantics(
+          button: true,
+          label: 'Otvori sliku ${p['naziv']}',
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EkranStrana(p['naziv'] as String, [s.data!]))),
+            child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: 360)),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Svi podaci reklamacije, za čitanje.
+class EkranPodataka extends StatelessWidget {
+  const EkranPodataka(this.r, this.ja, {super.key});
+  final Mapa r, ja;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = r['odgovor'] as Mapa, k = r['kupac'] as Mapa;
     final b2c = r['modul'] != 'B2B';
-    final prilozi = (r['prilozi'] as List).cast<Mapa>();
-    final slike = [for (final p in prilozi) if (p['slika'] == true) p];
-    final dokumenta = [for (final p in prilozi) if (p['slika'] != true) p];
-    final statusi = _ja['statusi'] as Map? ?? const {};
+    final statusi = ja['statusi'] as Map? ?? const {};
     final sitno = Theme.of(context).textTheme.bodySmall;
     String s(String kljuc) => (r[kljuc] as String?) ?? '';
-
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      Kartica('', [
-        Row(children: [Oznaka((statusi[r['status']] ?? r['status']) as String), const Spacer(), Text(b2c ? 'Potrošač (B2C)' : 'Firma (B2B)', style: sitno)]),
-        const SizedBox(height: 8),
-        if ((sme['statusi'] as List).isNotEmpty) Radnja('Promeni status', () => _otvori(EkranStatusa(widget.sesija, r))),
-        if (izmena) ...[
-          Radnja(o['poslat'] != null ? 'Izmeni odgovor' : 'Upiši odgovor i odluku', () => _otvori(EkranOdgovora(widget.sesija, r)), glavno: false),
-          Radnja('Slikaj', () => _dodajSlike(true), glavno: false, ikona: Icons.photo_camera),
-          Radnja('Dodaj slike iz galerije', () => _dodajSlike(false), glavno: false, ikona: Icons.photo_library),
-          Radnja('Dodaj napomenu', () => _otvori(EkranNapomene(widget.sesija, r)), glavno: false),
-        ],
-      ]),
+    return Scaffold(
+      appBar: AppBar(title: Text('Reklamacija ${r['broj']}')),
+      body: SafeArea(top: false, bottom: false, child: ListView(padding: okoListe(context), children: [
       Kartica('Rokovi', [
         if ((r['rokovi'] as List).isEmpty) const Text('Nema rokova.'),
         for (final x in (r['rokovi'] as List).cast<Mapa>())
@@ -143,29 +308,12 @@ class _EkranReklamacijeState extends State<EkranReklamacije> {
       ]),
       if (o['poslat'] != null || o['odluka'] != null)
         Kartica('Odgovor i odluka', [
-          Podatak('Odluka', (_ja['odluke'] as Map? ?? const {})[o['odluka']] as String?),
+          Podatak('Odluka', (ja['odluke'] as Map? ?? const {})[o['odluka']] as String?),
           Podatak('Poslat', datum(o['poslat'] as String?)),
           Podatak('Kupac primio', datum(o['primljen'] as String?)),
-          Podatak('Način dostavljanja', (_ja['dostave'] as Map? ?? const {})[o['dostava']] as String?),
+          Podatak('Način dostavljanja', (ja['dostave'] as Map? ?? const {})[o['dostava']] as String?),
           Podatak('Obrazloženje', o['obrazlozenje'] as String?),
           Podatak('Predlog', o['predlog'] as String?),
-        ]),
-      Kartica('Dokumenta', [
-        if (izmena) Radnja('Napravi potvrdu o prijemu', () => _izdaj('potvrda_prijema', 'Potvrda o prijemu'), glavno: false, ikona: Icons.description),
-        if (izmena && o['poslat'] != null && o['odluka'] != null)
-          Radnja('Napravi odgovor kupcu', () => _izdaj('odgovor', 'Odgovor kupcu'), glavno: false, ikona: Icons.description),
-        for (final p in dokumenta)
-          p['pdf'] == true
-              ? Radnja(p['naziv'] as String, () => _dokument(p['naziv'] as String, '/prilozi/${p['id']}'), glavno: false)
-              : Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('${p['naziv']} (otvara se u programu ili u pregledaču)', style: sitno)),
-        if (dokumenta.isEmpty && !izmena) const Text('Nema dokumenata.'),
-      ]),
-      if (slike.isNotEmpty)
-        Kartica('Slike', [
-          GridView.count(
-            crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            children: [for (final p in slike) _slicica(p)],
-          ),
         ]),
       Kartica('Istorija', [
         for (final x in (r['istorija'] as List).cast<Mapa>())
@@ -178,43 +326,9 @@ class _EkranReklamacijeState extends State<EkranReklamacije> {
             ]),
           ),
       ]),
-    ]);
-  }
-
-  Widget _slicica(Mapa p) {
-    final id = p['id'] as String;
-    final bajtovi = _slike[id] ??= _api.fajl('/prilozi/$id');
-    return FutureBuilder<Uint8List>(
-      future: bajtovi,
-      builder: (context, s) {
-        if (s.hasError) {
-          return IconButton(tooltip: 'Slika nije učitana. Pokušaj ponovo', icon: const Icon(Icons.refresh), onPressed: () => setState(() {
-                    _slike.remove(id);
-                  }));
-        }
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        return Semantics(
-          button: true,
-          label: 'Otvori sliku ${p['naziv']}',
-          child: InkWell(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EkranStrana(p['naziv'] as String, [s.data!]))),
-            child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(s.data!, fit: BoxFit.cover, cacheWidth: 360)),
-          ),
-        );
-      },
+      ])),
     );
   }
-}
-
-extension on Ucitaj<Mapa> {
-  /// Broj reklamacije u naslovu čim se učita; povlačenje nadole osvežava.
-  Widget uOkviru(Future<Mapa> r, Future<void> Function() osvezi) => Scaffold(
-        appBar: AppBar(
-          title: FutureBuilder<Mapa>(future: r, builder: (_, s) => Text(s.hasData ? s.data!['broj'] as String : 'Reklamacija')),
-          actions: [IconButton(tooltip: 'Osveži', icon: const Icon(Icons.refresh), onPressed: osvezi)],
-        ),
-        body: this,
-      );
 }
 
 /// Slika ili strane dokumenta, sa uvećavanjem prstima.
@@ -226,12 +340,15 @@ class EkranStrana extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(naziv, overflow: TextOverflow.ellipsis)),
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Center(
-            child: strane.length == 1
-                ? Image.memory(strane.single, semanticLabel: naziv)
-                : ListView(children: [for (final s in strane) Padding(padding: const EdgeInsets.only(bottom: 8), child: Image.memory(s))]),
+        body: SafeArea(
+          top: false,
+          child: InteractiveViewer(
+            maxScale: 6,
+            child: Center(
+              child: strane.length == 1
+                  ? Image.memory(strane.single, semanticLabel: naziv)
+                  : ListView(children: [for (final s in strane) Padding(padding: const EdgeInsets.only(bottom: 8), child: Image.memory(s))]),
+            ),
           ),
         ),
       );
@@ -254,7 +371,7 @@ abstract class _IzmenaState<T extends _Izmena> extends State<T> {
   Future<Mapa?> telo();
 
   Future<void> _sacuvaj() async {
-    if (!obrazac.currentState!.validate()) return;
+    if (!proveri(obrazac)) return;
     final t = await telo();
     if (t == null) return;
     await widget.sesija.api.zovi('/reklamacije/${widget.r['id']}/$putanja', {...t, 'verzija': widget.r['verzija']});
@@ -268,7 +385,7 @@ abstract class _IzmenaState<T extends _Izmena> extends State<T> {
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.all(16),
-            child: Form(key: obrazac, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...polja(), Radnja(dugme, _sacuvaj)])),
+            child: Form(key: obrazac, autovalidateMode: AutovalidateMode.onUserInteractionIfError, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...polja(), Radnja(dugme, _sacuvaj)])),
           ),
         ),
       );

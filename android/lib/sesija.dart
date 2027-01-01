@@ -72,6 +72,8 @@ class Sesija extends ChangeNotifier {
     _na(Faza.rad);
   }
 
+  void promeniProdavca() => _na(Faza.prodavac);
+
   /// Otključavanje otiskom, licem ili PIN-om telefona.
   Future<void> otkljucaj() async {
     if (!await uredjaj.otkljucaj()) return;
