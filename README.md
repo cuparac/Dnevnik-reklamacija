@@ -39,8 +39,10 @@
 
 | | |
 |---|---|
-| **Reklamacije** | Prijem, statusi, istorija svake promene, prilozi sa pregledom slika, PDF-a, Word-a i Excel-a u programu, slanje robe na pregled |
-| **Rokovi** | Računanje rokova za odgovor i rešavanje, upozorenje pre isteka i posle njega |
+| **Reklamacije** | Prijem, statusi, istorija svake promene, prilozi sa pregledom slika, PDF-a, Word-a i Excel-a u programu, video snimci, slanje robe na pregled |
+| **Rokovi** | Računanje rokova za odgovor i rešavanje uz državne praznike, upozorenje pre isteka i posle njega, produženje uz saglasnost kupca |
+| **Provere po zakonu** | Reklamacija se ne zatvara bez odgovora kupcu; upozorenje kada nedostaje saglasnost kupca ili datumi nisu ispravni |
+| **Odgovor i poruka kupcu** | Gotova obrazloženja i predlozi, tekst SMS poruke sa podacima koje zakon traži i telom za vansudsko rešavanje prema mestu |
 | **Dokumenti** | Potvrda o prijemu, odgovor kupcu i drugi, u PDF-u, latinicom ili ćirilicom |
 | **Izveštaji** | Po periodu, prodavnici, zaposlenom i partneru, u PDF-u i Excel-u |
 | **Više firmi** | Posebna numeracija, artikli, partneri i delatnosti za svaku firmu |
@@ -122,9 +124,12 @@ flowchart LR
 
 - Baza i prilozi na računaru su šifrovani, a ključ je u sistemskom skladištu (Windows DPAPI, macOS Keychain).
 - Administrator određuje koje prodavnice i firme korisnik vidi. To proverava i server, ne samo program.
+- Program se zaključava posle neaktivnosti i tada sakriva sve prozore. Vreme određuje administrator.
 - Nema podrazumevanih lozinki. Evidencija aktivnosti se ne može menjati iz programa.
 - Rezervne kopije se prave automatski i pre svake nadogradnje baze, uz proveru ispravnosti.
 - Veza sa serverom ide preko HTTPS-a, a prilozi su i na serveru šifrovani.
+- Administrator vidi prijave i neuspele pokušaje sa IP adresom i može odmah da opozove uređaj.
+- Android aplikacija se zaključava posle 2 minuta van upotrebe i otključava otiskom prsta ili PIN-om telefona.
 - U lokalnom radu podaci ne napuštaju računar. Program se povezuje na internet samo za ono što administrator
   koristi: proveru nadogradnje i slanje mejla.
 
@@ -178,8 +183,8 @@ Za server i povezivanje više računara pratite [vodič za instalaciju](docs/ins
 
 | | |
 |---|---|
-| **Pre početka rada** | Proba na Windows-u: štampa, rad prodavnice bez interneta, vraćanje rezervne kopije servera |
-| **Telefon** | Rad u pregledaču, na telefonu i računaru, je napravljen; aplikacija za Android je u probi ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
+| **Pre zvaničnog izdanja** | Pravna provera rokova i dokumenata, početak rada u prodavnicama |
+| **Telefon** | Aplikacija za Android: proba na pravim telefonima, pa podela zaposlenima ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
 | **Verzija 1.0** | Instalacija za Windows i potpisan program, uz portable pakete |
 
 ## Za programere

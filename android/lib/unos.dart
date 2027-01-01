@@ -132,12 +132,11 @@ class _EkranUnosaState extends State<EkranUnosa> {
           _korak > 0 ? _na(_korak - 1) : _izadji(); // „nazad“ vraća na prethodni korak
         },
         child: Scaffold(
-          appBar: AppBar(
+          appBar: _tesno(context) ? null : AppBar(
             leading: IconButton(tooltip: 'Zatvori', icon: const Icon(Icons.close), onPressed: _izadji),
             title: const Text('Nova reklamacija'),
           ),
           body: SafeArea(
-            top: false,
             child: Ucitaj<Mapa>(buducnost: _podaci, ponovo: () => setState(() {
                   _podaci = _citaj();
                 }), crtaj: _obrazacUnosa),
@@ -153,7 +152,18 @@ class _EkranUnosaState extends State<EkranUnosa> {
     final vrste = _parovi(prodavnice.firstWhere((p) => p['id'] == _prodavnica)['vrste']);
     if (!vrste.containsKey(_vrsta)) _vrsta = vrste.keys.first;
     final boje = Theme.of(context).colorScheme, tekst = Theme.of(context).textTheme;
-    final poslednji = _korak == _koraci.length - 1;
+    final poslednji = _korak == _koraci.length - 1, tesno = _tesno(context);
+    final dugmad = Padding(
+      padding: EdgeInsets.fromLTRB(tesno ? 0 : 16, 4, tesno ? 0 : 16, 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        if (_korak > 0)
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 4),
+            child: TextButton(style: TextButton.styleFrom(minimumSize: const Size(84, 52)), onPressed: () => _na(_korak - 1), child: const Text('Nazad')),
+          ),
+        Expanded(child: poslednji ? Radnja('Sačuvaj', () => _sacuvaj(u), key: const ValueKey('sacuvaj')) : Radnja('Dalje', _dalje, key: ValueKey(_korak))),
+      ]),
+    );
     return Column(children: [
       Expanded(
         child: SingleChildScrollView(
@@ -179,23 +189,17 @@ class _EkranUnosaState extends State<EkranUnosa> {
               Text(_koraci[_korak], textScaler: uvecanje(context, 1.2), style: tekst.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
               const SizedBox(height: 16),
               ...switch (_korak) { 0 => _kupac(u, prodavnice), 1 => _roba(u, vrste), _ => _reklamacija(u) },
+              if (tesno) dugmad,
             ]),
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (_korak > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 8, bottom: 4),
-              child: TextButton(style: TextButton.styleFrom(minimumSize: const Size(84, 52)), onPressed: () => _na(_korak - 1), child: const Text('Nazad')),
-            ),
-          Expanded(child: poslednji ? Radnja('Sačuvaj', () => _sacuvaj(u), key: const ValueKey('sacuvaj')) : Radnja('Dalje', _dalje, key: ValueKey(_korak))),
-        ]),
-      ),
+      if (!tesno) dugmad,
     ]);
   }
+
+  /// Položen telefon sa otvorenom tastaturom: naslov i dugmad ustupaju mesto polju u koje se piše.
+  static bool _tesno(BuildContext c) => MediaQuery.sizeOf(c).height - MediaQuery.viewInsetsOf(c).bottom < 320;
 
   List<Widget> _kupac(Mapa u, List<Mapa> prodavnice) => [
         Polje('Ime i prezime', _p['ime']!, obavezno: true),

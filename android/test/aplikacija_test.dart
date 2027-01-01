@@ -286,6 +286,15 @@ void main() {
     await t.enterText(polje('Ime i prezime *'), 'Petar');
     await t.pumpAndSettle();
     expect(greska(), findsNothing);
+    // položen telefon sa tastaturom: polje u koje se piše ostaje vidljivo
+    t.view.physicalSize = const Size(914, 411) * t.view.devicePixelRatio;
+    t.view.viewInsets = FakeViewPadding(bottom: 260 * t.view.devicePixelRatio);
+    await t.showKeyboard(polje('Ime i prezime *'));
+    await t.pumpAndSettle();
+    expect(polje('Ime i prezime *').hitTestable(), findsOneWidget);
+    t.view.reset();
+    await t.pumpAndSettle();
+    expect(find.text('Petar'), findsOneWidget);
     await dodirni('Dalje');
     expect(find.text('Upišite telefon ili e-mail kupca.'), findsOneWidget);
     await t.enterText(polje('Telefon'), '060');
