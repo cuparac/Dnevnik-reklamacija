@@ -204,11 +204,11 @@ class _EkranUnosaState extends State<EkranUnosa> {
 
   List<Widget> _kupac(Mapa u, List<Mapa> prodavnice) => [
         Polje('Ime i prezime', _p['ime']!, obavezno: true),
-        Polje('Telefon', _p['telefon']!, vrsta: TextInputType.phone, najvise: 60, pomoc: 'Upišite telefon ili e-mail.'),
+        Polje('Telefon', _p['telefon']!, vrsta: TextInputType.phone, najvise: 50, pomoc: 'Upišite telefon ili e-mail.'),
         Polje('E-mail', _p['email']!, vrsta: TextInputType.emailAddress),
         Polje('Adresa', _p['adresa']!),
         Polje('Mesto', _p['mesto']!, najvise: 100),
-        Polje('Poštanski broj', _p['postanski']!, vrsta: TextInputType.number, najvise: 20),
+        Polje('Poštanski broj', _p['postanski']!, vrsta: TextInputType.number, najvise: 10),
         if (prodavnice.length > 1)
           Izbor('Prodavnica', {for (final p in prodavnice) p['id'] as String: p['naziv'] as String}, _prodavnica, (v) => setState(() => _prodavnica = v), obavezno: true),
         Izbor('Način prijema', _parovi(u['prijemi']), _prijem, (v) => _prijem = v),

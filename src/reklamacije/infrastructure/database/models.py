@@ -16,9 +16,11 @@ from typing import Any
 
 from sqlalchemy import (
     JSON, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index,
-    Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, Uuid, text,
+    Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, Uuid, event, inspect, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from reklamacije.core.errors import ValidationError
 
 
 def utcnow() -> datetime:
@@ -47,6 +49,38 @@ class SyncMixin:
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+FIELD_NAMES = {
+    "name": "Naziv ili ime", "full_name": "Puno poslovno ime", "display_name": "Ime i prezime", "username": "Korisničko ime",
+    "phone": "Telefon", "email": "E-mail", "website": "Internet adresa", "address": "Adresa", "city": "Mesto",
+    "postal_code": "Poštanski broj", "pib": "PIB", "maticni_broj": "Matični broj", "contact_person": "Kontakt osoba",
+    "responsible_person": "Odgovorno lice", "code": "Šifra ili oznaka", "serial_number": "Serijski brojevi",
+    "proof_of_purchase": "Račun / dokaz kupovine", "invoice_number": "Broj fakture", "delivery_note_number": "Broj otpremnice",
+    "price": "Cena", "purchase_price": "Nabavna cena", "quantity": "Količina", "prefix": "Prefiks", "suffix": "Sufiks",
+}
+
+
+@event.listens_for(SyncMixin, "before_insert", propagate=True)
+@event.listens_for(SyncMixin, "before_update", propagate=True)
+def _fits_server(_mapper: Any, _connection: Any, row: Any) -> None:
+    """SQLite ne sprovodi dužinu polja, a PostgreSQL sprovodi: bez ove provere server bi odbio ono što je računar sačuvao
+    bez veze (ADR-074). Gleda se samo ono što se menja, da stariji predugačak podatak ne smeta drugim izmenama."""
+    state = inspect(row)
+    for attr in state.mapper.column_attrs:
+        value, kind = state.dict.get(attr.key), attr.columns[0].type
+        if not isinstance(value, (str, Decimal)) or not state.attrs[attr.key].history.has_changes():
+            continue
+        name = FIELD_NAMES.get(attr.key, "Podatak")
+        if isinstance(value, Decimal):
+            if isinstance(kind, Numeric) and kind.precision and abs(value) >= 10 ** (kind.precision - (kind.scale or 0)):
+                raise ValidationError(f"{name}: broj je prevelik. Proverite da nije upisan bar-kod ili serijski broj.")
+            continue
+        if "\0" in value:  # PostgreSQL ne prima nulti znak (nevidljiv, iz nalepljenog teksta)
+            value = value.replace("\0", "")
+            setattr(row, attr.key, value)
+        if isinstance(kind, String) and kind.length and len(value) > kind.length:
+            raise ValidationError(f"{name}: najviše {kind.length} znakova, a upisano je {len(value)}.")
 
 
 def tenant_fk(col: str, table: str, name: str) -> ForeignKeyConstraint:

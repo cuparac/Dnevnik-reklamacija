@@ -1242,3 +1242,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Odobrio vlasnik oba nalaza petog pregleda 02.01.2027.
 - Svaki tekst u Excel izveštaju upisuje se izričito kao tekst, nikad kao formula, a kontrolni znakovi koje Excel format ne dozvoljava
   zamenjuju se razmakom. Podaci u reklamaciji se ne menjaju. Isti kod koriste program i server (veb).
+
+## ADR-074: Dužina podataka i neispravan prilog (02.01.2027, izmena 38)
+
+- Odobrio vlasnik oba nalaza šestog pregleda 02.01.2027.
+- Pre svakog upisa poslovnog zapisa proverava se da li podatak staje u polje baze (dužina teksta, veličina broja), prema opisu baze, isto
+  na računaru i na serveru. SQLite to sam ne proverava. Gledaju se samo podaci koji se menjaju. Nulti znak se izostavlja.
+- Prilog ili logo koji server ne može da pošalje preskače se i pokušava ponovo pri sledećoj sinhronizaciji. Prekid veze, istekla
+  prijava i opoziv računara i dalje zaustavljaju sinhronizaciju.

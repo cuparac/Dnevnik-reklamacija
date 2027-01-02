@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from reklamacije.core.errors import AuthenticationError
+from reklamacije.core.errors import AuthenticationError, DomainError
 from reklamacije.core.security.permissions import AuthContext, Scope
 from reklamacije.infrastructure.database.datastore import DataState, DataStore
 from reklamacije.infrastructure.database.models import (
@@ -407,7 +407,13 @@ class Replica:
         n = 0
         for doc_id, blob_id in missing:
             if blob_id not in have:
-                _name, data = connection.services["complaints"].open_attachment(ctx, doc_id)
+                try:
+                    _name, data = connection.services["complaints"].open_attachment(ctx, doc_id)
+                except AuthenticationError:
+                    raise
+                except (DomainError, RuntimeError) as exc:  # jedan neispravan prilog ne zaustavlja ostale; probaće se opet
+                    log.warning("Prilog nije preuzet sa servera: %s", type(exc).__name__)
+                    continue
                 att.put_with_id(blob_id, data)
                 have.add(blob_id)
                 n += 1
@@ -416,7 +422,13 @@ class Replica:
         for entity_id, ref in logos:
             blob_id = uuid.UUID(ref)
             if blob_id not in have:
-                data = connection.services["org"].get_logo(ctx, entity_id)
+                try:
+                    data = connection.services["org"].get_logo(ctx, entity_id)
+                except AuthenticationError:
+                    raise
+                except (DomainError, RuntimeError) as exc:
+                    log.warning("Logo nije preuzet sa servera: %s", type(exc).__name__)
+                    continue
                 if data:
                     att.put_with_id(blob_id, data)
                     have.add(blob_id)

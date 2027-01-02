@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 38 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle šestog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35, 36 i 37.
+
+- **Unos bez veze:** program odmah javlja ako je neki podatak predugačak (na primer telefon duži od 50 znakova) ili je cena prevelika, i kaže
+  koje je polje. Ranije je takva reklamacija uneta bez veze ostajala na računaru, jer je server nije primao.
+- Ista jasna poruka stiže i za partnere, prodavnice i ispravke podataka, umesto „Greška na serveru“.
+- **Sinhronizacija:** jedan prilog koji server ne može da otvori više ne zaustavlja preuzimanje ostalih.
+
 ## Izmena 37 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle petog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35 i 36.

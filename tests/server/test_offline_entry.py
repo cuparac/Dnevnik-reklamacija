@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
 import pytest
 from sqlalchemy import func, select
 
+from reklamacije.core.complaints.enums import ConsumerRequest
 from reklamacije.core.devices import DeviceKind
 from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role, Scope
-from reklamacije.core.services.complaints import AttachmentInput, SaveResult
+from reklamacije.core.services.complaints import AttachmentInput, B2CInput, ConsumerData, ItemInput, SaveResult
 from reklamacije.core.services.org import EntityData, NumberingSettings, StoreData
 from reklamacije.infrastructure.database.models import AuditLog, Complaint, ComplaintStatusHistory, Customer
 from reklamacije.infrastructure.paths import AppPaths
@@ -536,3 +538,52 @@ def test_lock_minutes_reach_other_computers(live, firm):  # noqa: F811
     live.stop()
     offline = firm.shop.login_offline(firm.users["ana"])
     assert offline.mode.lock_minutes == 3
+
+
+def test_offline_entry_is_checked_as_on_server(live, server_db, firm):  # noqa: F811
+    """Računar bez veze ne sme da sačuva ono što server posle ne može da primi (ADR-074)."""
+    c = firm.shop.login("ana")
+    c.mode.sync()
+
+    def enter(phone: str = "064123", price: Decimal | None = None, text: str = "Opis") -> SaveResult:
+        return c.complaints.create_b2c(c.ctx, B2CInput(
+            store_id=firm.store, consumer=ConsumerData(name="Petar Petrović", phone=phone), received_at=datetime(2026, 12, 9, 10),
+            purchase_date=date(2026, 11, 20), proof_of_purchase="Račun 1", consumer_request=ConsumerRequest.OPRAVKA,
+            defect_description=text, items=[ItemInput(name="Usisivač", price=price)]))
+
+    def refused() -> None:
+        with pytest.raises(ValidationError, match="Telefon: najviše 50 znakova, a upisano je 51"):
+            enter(phone="0" * 51)
+        with pytest.raises(ValidationError, match="Cena: broj je prevelik"):
+            enter(price=Decimal("8600123456789"))
+
+    refused()
+    live.stop()
+    refused()
+    assert c.mode.unsent() == []
+    assert enter(phone="0" * 50, price=Decimal("999999999999.99"), text="a\0b").number == "P1-1/2026"  # broj nije potrošen
+    live.start()
+    assert c.mode.try_reconnect()
+    c.mode.sync()
+    assert c.mode.unsent() == [] and total(server_db, firm.store) == 1
+
+
+def test_one_bad_attachment_does_not_stop_others(live, server_db, firm, tmp_path, monkeypatch):  # noqa: F811
+    from reklamacije.infrastructure.database.attachments import AttachmentError
+
+    c = firm.shop.login("ana")
+    c.mode.sync()
+    docs = [c.complaints.get(c.ctx, b2c(c, firm.store, data=b"%PDF-1.4 " + x).complaint_id)["documents"][0] for x in (b"1", b"2")]
+    server = type(server_db.system.attachments)  # samo skladište servera; računar ima svoje
+    real = server.get
+
+    def get(self, blob_id: uuid.UUID) -> bytes:  # noqa: ANN001
+        if blob_id == docs[0].blob_id:
+            raise AttachmentError("oštećen")
+        return real(self, blob_id)
+
+    monkeypatch.setattr(server, "get", get)
+    new = pc(live, firm.admin, tmp_path, "Centar-2").login("ana")
+    result = new.mode.sync()
+    assert result is not None and result.attachments == 1 and not new.mode.sync_failed
+    assert new.replica.store.attachments is not None and new.replica.store.attachments.ids() == {docs[1].blob_id}

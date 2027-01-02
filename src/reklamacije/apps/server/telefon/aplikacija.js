@@ -911,9 +911,9 @@ function izborPartnera(firma, sme) {
   const u = (n, naziv, opis) => polje(naziv, h("input", { name: `p_${n}`, maxlength: 200, ...opis }));
   const greska = h("p", { klasa: "greska", role: "alert", hidden: true });
   const nov = h("details", { klasa: "stavka" }, h("summary", {}, "Novi partner"), h("div", { klasa: "dva" },
-    u("naziv", "Naziv"), u("pib", "PIB", { inputmode: "numeric", maxlength: 20 }), u("maticni", "Matični broj", { inputmode: "numeric", maxlength: 20 }),
-    u("adresa", "Adresa"), u("mesto", "Mesto", { maxlength: 100 }), u("postanski", "Poštanski broj", { maxlength: 20 }), u("osoba", "Kontakt osoba"),
-    u("telefon", "Telefon", { type: "tel", maxlength: 60 }), u("email", "E-mail", { inputmode: "email", autocapitalize: "none" }),
+    u("naziv", "Naziv"), u("pib", "PIB", { inputmode: "numeric", maxlength: 9 }), u("maticni", "Matični broj", { inputmode: "numeric", maxlength: 8 }),
+    u("adresa", "Adresa"), u("mesto", "Mesto", { maxlength: 100 }), u("postanski", "Poštanski broj", { maxlength: 10 }), u("osoba", "Kontakt osoba"),
+    u("telefon", "Telefon", { type: "tel", maxlength: 50 }), u("email", "E-mail", { inputmode: "email", autocapitalize: "none" }),
     u("rok_odgovor", "Ugovoren rok za odgovor (dana)", { type: "number", min: 1, max: 365 }), u("rok_resavanje", "Ugovoren rok za rešavanje (dana)", { type: "number", min: 1, max: 365 }),
     polje("Vrsta dana", izbor("p_dani", [["calendar", "Kalendarski"], ["working", "Radni"]], "calendar"))),
   greska, h("button", { type: "button", klasa: "sporedno", onclick: async (e) => {
@@ -1004,11 +1004,11 @@ function obrazacUnosa(d, b2b) {
     b2b ? h("section", { klasa: "kartica" }, h("h2", {}, "Poslovni partner"), partner)
       : h("section", { klasa: "kartica" }, h("h2", {}, "Potrošač"), h("div", { klasa: "dva" },
         obavezno("Ime i prezime", unos("ime", { required: true, maxlength: 200 })),
-        obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 60 })),
+        obavezno("Telefon (ili e-mail)", unos("telefon", { type: "tel", maxlength: 50 })),
         polje("E-mail", unos("email", { inputmode: "email", autocapitalize: "none", maxlength: 200 })),
         polje("Adresa", unos("adresa", { maxlength: 200 })), polje("Mesto (izaberite ili upišite)", unos("mesto", { maxlength: 100, list: "mesta" })),
         h("datalist", { id: "mesta" }, (d.mesta || []).map((m) => h("option", { value: m }))),
-        polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 20 }))),
+        polje("Poštanski broj", unos("postanski", { inputmode: "numeric", maxlength: 10 }))),
       h("p", { klasa: "bledo" }, "Unosite samo podatke potrebne za komunikaciju sa potrošačem. Prema mestu se kupcu navodi telo za vansudsko rešavanje spora; ako je mesto prazno, uzima se mesto prodavnice.")),
     h("section", { klasa: "kartica" }, h("h2", {}, "Artikli"), artikli,
       h("button", { type: "button", klasa: "sporedno", onclick: dodajArtikal }, "+ Još jedan artikal")),
