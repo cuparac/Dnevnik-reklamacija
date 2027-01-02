@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 33 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite i server i računare. Ova izmena sadrži i sve iz izmena 31 i 32.
+
+- **Obriši prodavnicu…:** prodavnica koja je imala računar za unos ne može da se obriše, nego se isključuje. Na tom računaru mogu biti
+  reklamacije koje još nisu poslate.
+- Prodavnica može da se obriše kada korisniku promenite opseg, a poruka sada kaže kom korisniku treba da ga promenite.
+
 ## Izmena 32 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite i server i računare. Ova izmena sadrži i sve iz izmene 31.

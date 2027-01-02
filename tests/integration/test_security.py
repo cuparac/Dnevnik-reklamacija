@@ -398,13 +398,14 @@ def test_only_store_without_complaints_can_be_deleted(world):
     wrong = org.create_store(world.admin, world.entity, StoreData(name="Greškom", code="X"))
     seller = users.create_user(world.admin, "greska", "Greška", PASSWORD, Role.OPERATOR)
     users.set_scopes(world.admin, seller, [Scope(business_entity_id=world.entity, store_id=wrong, module="B2C")])
-    with pytest.raises(ValidationError, match="opsegu"):
+    with pytest.raises(ValidationError, match="opsegu korisnika: greska"):
         org.delete_store(world.admin, wrong)
-    users.delete_user(world.admin, seller)
-    org.assign_device(world.admin, wrong, new_id(), "Kasa")
-    with pytest.raises(ValidationError, match="neposlate"):
-        org.delete_store(world.admin, wrong)
-    org.assign_device(world.admin, wrong, None, "")
+    users.set_scopes(world.admin, seller, [Scope(business_entity_id=world.entity, store_id=world.store_a, module="B2C")])
+    had_computer = org.create_store(world.admin, world.entity, StoreData(name="Kasa", code="K"))
+    for device in (new_id(), None):  # i posle uklanjanja na računaru mogu biti neposlate reklamacije
+        org.assign_device(world.admin, had_computer, device, "Kasa")
+        with pytest.raises(ValidationError, match="neposlate"):
+            org.delete_store(world.admin, had_computer)
     oper = users.create_user(world.admin, "oper", "Oper", PASSWORD, Role.OPERATOR)
     with pytest.raises(PermissionDenied):
         org.delete_store(world.svc["auth"].context(oper, world.tenant), wrong)

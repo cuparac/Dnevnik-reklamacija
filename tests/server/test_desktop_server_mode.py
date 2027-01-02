@@ -258,10 +258,13 @@ def test_deleted_store_disappears_from_other_computers(live, tmp_path):
     a = first_admin(live, tmp_path)
     entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
     wrong = a.org.create_store(a.ctx, entity, StoreData(name="Greškom", code="X"))
+    seller = a.users.create_user(a.ctx, "prodavac", "Prodavac", PASSWORD, Role.OPERATOR)
+    a.users.set_scopes(a.ctx, seller, [Scope(business_entity_id=entity, store_id=wrong, module="B2C")])
     reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
     b = computer(live.url, tmp_path, reg.device_token, "admin")
     b.mode.sync()
     assert len(b.mode.local["org"].list_stores(b.ctx, entity)) == 1
+    a.users.set_scopes(a.ctx, seller, [Scope(business_entity_id=entity, module="B2C")])  # nekadašnji opseg ostaje u bazi
     a.org.delete_store(a.ctx, wrong)
     b.mode.sync()
     assert b.mode.local["org"].list_stores(b.ctx, entity) == []

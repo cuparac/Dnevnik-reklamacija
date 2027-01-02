@@ -22,7 +22,7 @@ Meni **Organizacija**:
 ![Organizacija: gore pravna lica, dole prodavnice](slike/organizacija.png)
 
 **Prodavnica koja više ne radi:** **Izmeni prodavnicu i numeraciju…** → skinite **Aktivna**. Stare reklamacije ostaju.
-Prodavnica uneta greškom, bez ijedne reklamacije, briše se sa **Obriši prodavnicu…**
+Prodavnica uneta greškom, bez ijedne reklamacije i bez računara za unos, briše se sa **Obriši prodavnicu…**
 
 **Delatnost** (pravno lice → **Izmeni…**): štiklirajte čime se firma bavi (1), može i više. Prodavci te firme
 pri unosu vide samo vrste robe za njene delatnosti. Klik na delatnost ispod liste pokazuje koje vrste ona

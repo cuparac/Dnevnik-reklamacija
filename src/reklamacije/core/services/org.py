@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, fields
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from reklamacije.core.contact import sort_contact
 from reklamacije.core.complaints import activities
@@ -18,7 +18,9 @@ from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, numbering
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.text import natural_key
-from reklamacije.infrastructure.database.models import BusinessEntity, Complaint, NumberingSequence, Store, UserPermission
+from reklamacije.infrastructure.database.models import (
+    AuditLog, BusinessEntity, Complaint, NumberingSequence, Store, TenantUser, User, UserPermission,
+)
 
 
 @dataclass
@@ -261,20 +263,30 @@ class OrgService(ServiceBase):
                 raise NotFound("Prodavnica nije pronađena.")
             # isti redosled brava kao pri unosu (numeracija, pa prodavnica): unos koji je u toku prvo se završi
             seq = numbering.lock(s, numbering.sequence_for(s, tid, "B2C", st.business_entity_id, st.id).id)
+            if seq is None:  # u međuvremenu ju je obrisao neko drugi
+                raise NotFound("Prodavnica nije pronađena.")
             s.refresh(st, with_for_update=True)
             if s.scalar(select(Complaint.id).where(Complaint.store_id == st.id).limit(1)) is not None:
                 raise ValidationError("Prodavnica ima reklamacije, pa se ne može obrisati. Isključite je: Izmeni prodavnicu "
                                       "i numeraciju… → skinite „Aktivna“.")
-            if st.device_id is not None:  # na tom računaru mogu biti reklamacije koje još nisu poslate
-                raise ValidationError("Prodavnica ima računar za unos, a na njemu mogu biti neposlate reklamacije. Pošaljite ih, "
-                                      "pa u „Računar za unos…“ uklonite računar i ponovite brisanje.")
-            if s.scalar(select(UserPermission.id).where(UserPermission.store_id == st.id).limit(1)) is not None:
-                # bez opsega bi korisnik video celu firmu, zato se opseg ne briše sam
-                raise ValidationError("Prodavnica je u opsegu nekog korisnika. U delu Korisnici mu prvo promenite opseg.")
+            # i računar koji više nije određen može da ima neposlate reklamacije: server to ne zna, a brisanje bi mu
+            # zaustavilo sinhronizaciju
+            if st.device_id is not None or s.scalar(select(AuditLog.id).where(
+                    AuditLog.tenant_id == tid, AuditLog.action == "prodavnica.racunar",
+                    AuditLog.object_id == str(st.id)).limit(1)) is not None:
+                raise ValidationError("Prodavnica je imala računar za unos, a na njemu mogu biti neposlate reklamacije, pa se ne može "
+                                      "obrisati. Isključite je: Izmeni prodavnicu i numeraciju… → skinite „Aktivna“.")
+            # bez opsega bi korisnik video celu firmu, zato se važeći opseg ne briše sam
+            users = s.scalars(select(User.username).join(TenantUser, TenantUser.user_id == User.id).join(
+                UserPermission, UserPermission.tenant_user_id == TenantUser.id).where(
+                UserPermission.store_id == st.id, UserPermission.deleted_at.is_(None)).distinct().order_by(User.username)).all()
+            if users:
+                raise ValidationError(f"Prodavnica je u opsegu korisnika: {', '.join(users)}. U delu Korisnici prvo promenite opseg "
+                                      "(isključeni se vide uz „Prikaži i neaktivne“).")
             name = st.name
-            if seq is not None:
-                s.delete(seq)
-                s.flush()  # redom: numeracija, prodavnica (strani ključevi)
+            s.execute(delete(UserPermission).where(UserPermission.store_id == st.id))  # ostali su samo nekadašnji opsezi
+            s.delete(seq)
+            s.flush()  # redom: numeracija, prodavnica (strani ključevi)
             s.delete(st)
             s.flush()
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="prodavnica.obrisana",

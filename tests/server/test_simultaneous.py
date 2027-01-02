@@ -149,6 +149,31 @@ def test_store_is_not_deleted_while_a_complaint_is_entered(live, server_db, firm
     assert saved.number and isinstance(refused, ValidationError) and "ima reklamacije" in str(refused)
 
 
+def test_store_deleted_twice_at_once(live, server_db, firm, monkeypatch):  # noqa: F811
+    from reklamacije.core.errors import NotFound
+    from reklamacije.core.services import numbering
+    from reklamacije.core.services.org import OrgService, StoreData
+
+    a = firm.admin
+    store = a.org.create_store(a.ctx, firm.entity, StoreData(name="Nova", code="N"))
+    org, both = OrgService(server_db.data), threading.Barrier(2)
+    real = numbering.sequence_for
+
+    def read_together(*x, **k):  # noqa: ANN002, ANN003, ANN202
+        r = real(*x, **k)
+        both.wait(10)
+        return r
+
+    monkeypatch.setattr(numbering, "sequence_for", read_together)
+
+    def remove() -> None:
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            org.delete_store(a.ctx, store)
+
+    out = together(remove, remove)
+    assert sorted(type(x).__name__ for x in out) == ["NoneType", NotFound.__name__]
+
+
 def test_closed_complaint_keeps_its_attachments(live, server_db, firm):  # noqa: F811
     a = firm.admin
     cid = b2c(firm.shop.login("ana"), firm.store, data=b"%PDF-1.4 racun").complaint_id

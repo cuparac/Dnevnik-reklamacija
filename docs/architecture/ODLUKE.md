@@ -1199,7 +1199,9 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 ## ADR-069: Brisanje prodavnice bez reklamacija (02.01.2027, izmena 32)
 
 - Odobrio vlasnik 02.01.2027. Briše administrator, trajno, zajedno sa numeracijom; u evidenciji ostaje naziv.
-- Odbija se ako prodavnica ima ijednu reklamaciju (istorija i brojevi ostaju), određen računar za unos (moguće neposlate reklamacije, ADR-045) ili
-  ako je u opsegu nekog korisnika: brisanjem opsega korisnik bi video celu firmu.
+- Odbija se ako prodavnica ima ijednu reklamaciju (istorija i brojevi ostaju), ako je ikada imala računar za unos ili ako je u važećem opsegu nekog
+  korisnika: brisanjem opsega korisnik bi video celu firmu. Nekadašnji (uklonjeni) opsezi brišu se sa prodavnicom.
+- Računar za unos (izmena 33): i posle uklanjanja računar može da ima neposlate reklamacije (ADR-045), a server to ne zna. Kopija na njemu bi posle
+  brisanja prodavnice odbijala svaku sinhronizaciju. Zato se gleda evidencija (`prodavnica.racunar`), a ne samo sadašnje stanje.
 - Brave idu redom numeracija pa prodavnica, kao pri unosu, pa se brisanje i unos ne čekaju uzajamno. Kopije na računarima dobijaju brisanje
   postojećom sinhronizacijom. Uz stariji server dugme se ne prikazuje.
