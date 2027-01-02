@@ -64,8 +64,10 @@ class _EkranUnosaState extends State<EkranUnosa> {
   Future<void> _slikaj(Mapa u, bool kamera) async {
     final mesta = (u['slika_najvise'] as int) - _slike.length;
     if (mesta <= 0) throw Greska('Dodato je najviše slika (${u['slika_najvise']}).');
-    final nove = await widget.sesija.uredjaj.slikaj(kamera: kamera, px: u['slika_px'] as int, najvise: mesta);
-    if (mounted) setState(() => _slike.addAll(nove));
+    final (nove, visak) = await widget.sesija.uredjaj.slikaj(kamera: kamera, px: u['slika_px'] as int, najvise: mesta);
+    if (!mounted) return;
+    setState(() => _slike.addAll(nove));
+    if (visak > 0) poruka(context, viskovi(visak, u['slika_najvise'] as int).trim());
   }
 
   Future<void> _sacuvaj(Mapa u) async {

@@ -536,8 +536,16 @@ class VirtualTable(wx.ListCtrl):
         self.Bind(wx.EVT_LIST_COL_CLICK, self._col_click)
 
     def set_rows(self, rows: list[Any]) -> None:
+        """Označena ostaje ista reklamacija, a ne isti red – spisak se osvežava i sam, kad stignu promene."""
+        old, index = self.selected(), self.GetFirstSelected()
+        new = next((i for i, r in enumerate(rows) if old is not None and r.id == old.id), -1)
         self.rows = rows
+        if index not in (-1, new):
+            self.Select(index, False)
         self.SetItemCount(len(rows))
+        if new not in (-1, index):
+            self.Select(new)
+            self.Focus(new)
         self.Refresh()
 
     def selected(self) -> Any | None:

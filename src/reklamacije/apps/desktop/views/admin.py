@@ -108,12 +108,17 @@ class OrganizationView(wx.Panel):
         s.Add(_toolbar(self, items), 0, wx.LEFT | wx.BOTTOM, 18)
         self.SetSizer(s)
 
-    def refresh_all(self) -> None:
+    def refresh_all(self, select: uuid.UUID | None = None) -> None:
+        """Izabrano ostaje isto pravno lice (ili ``select``, npr. tek dodato) – inače bi nova prodavnica otišla u prvo."""
+        current = self.entities.selected()
+        wanted = select or (current.id if current is not None else None)
         ents = run_action(self, lambda: self.state.org.list_business_entities(self.state.user)) or []
         self.entities.set_rows([(e, [e.name, e.pib, e.maticni_broj, e.city, "da" if e.logo_ref else "",
                                     activity_names(e.activities)]) for e in ents])
         if ents:
-            self.entities.Select(0)
+            i = next((n for n, e in enumerate(ents) if e.id == wanted), 0)
+            self.entities.Select(i)
+            self.entities.EnsureVisible(i)
         self._load_stores()
 
     def _entity(self):  # noqa: ANN202
@@ -132,7 +137,7 @@ class OrganizationView(wx.Panel):
 
     def _run(self, dlg: wx.Dialog) -> None:
         if dlg.ShowModal() == wx.ID_OK:
-            self.refresh_all()
+            self.refresh_all(dlg.entity_id if isinstance(dlg, ad.EntityDialog) else None)
             self.on_changed()
         dlg.Destroy()
 
@@ -348,7 +353,7 @@ class UsersView(wx.Panel):
             return
         dlg = wx.PasswordEntryDialog(self, _(f"Nova lozinka za {r.display_name}:"), _("Nova lozinka"))
         if dlg.ShowModal() == wx.ID_OK:
-            pwd = dlg.GetValue()
+            pwd = dlg.GetValue().strip()  # kao pri prijavi: nalepljen razmak ne sme da ostane u lozinki
             if run_action(self, lambda: self.state.users.reset_password(self.state.user, r.user_id, pwd) or True):
                 show_info(self, _("Lozinka je postavljena."))
         dlg.Destroy()

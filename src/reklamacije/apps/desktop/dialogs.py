@@ -142,7 +142,7 @@ def unlock(parent: wx.Window | None, state: AppState) -> bool:
             f"Program je zaključan (ručno ili zbog neaktivnosti).\nKorisnik: {state.username}\n\nUnesite lozinku:"),
             _("Program je zaključan"))
         ok = dlg.ShowModal() == wx.ID_OK
-        pwd = dlg.GetValue()
+        pwd = dlg.GetValue().strip()  # kao pri prijavi
         dlg.Destroy()
         if not ok:
             return False

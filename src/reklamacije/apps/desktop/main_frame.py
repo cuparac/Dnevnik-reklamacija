@@ -71,6 +71,7 @@ class MainFrame(wx.Frame):
         self._backup_told = False
         self._disk_told = 0  # 1 – malo prostora na serveru, 2 – server ne prima snimke
         self._sent_seen = 0
+        self._changes_seen = 0
         self._problems_told: set[uuid.UUID] = set()
         self._telling = False
         apply_icon(self)
@@ -312,6 +313,10 @@ class MainFrame(wx.Frame):
         if mode.sent_count != self._sent_seen:
             self._sent_seen = mode.sent_count
             self.refresh_current()
+        if mode.change_count != self._changes_seen:  # samo tabla: na drugim stranicama bi se izgubio izbor ili izveštaj
+            self._changes_seen = mode.change_count
+            if self.sidebar.active == "dashboard":
+                self.refresh_current()
         new = {r.id for r in mode.unsent() if r.state == PROBLEM} - self._problems_told
         if not new or self._telling:
             return
@@ -490,6 +495,8 @@ class MainFrame(wx.Frame):
             self.Layout()
             self.lock_timer.Start(15_000)
             self._seller_removed()
+            if self.sidebar.active in ("dashboard", "notifications"):  # možda je u međuvremenu počeo nov dan
+                self.refresh_current()
         else:
             self.close_program()  # „Prekid“ na zaključanom ekranu zatvara program (ne vodi na prijavu)
 

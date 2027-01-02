@@ -99,3 +99,104 @@ def test_sign_in_question_waits_for_open_entry(frame, monkeypatch):
     MainFrame._ask_relogin(me)  # type: ignore[arg-type]
     MainFrame._ask_relogin(me)  # type: ignore[arg-type]
     assert asked == [1]
+
+
+@pytest.mark.local_only
+def test_chosen_entity_stays_after_saving(world, frame):
+    from reklamacije.apps.desktop.views.admin import OrganizationView
+    from reklamacije.core.services.org import EntityData
+
+    st = state(world)
+    added = [st.org.create_business_entity(world.admin, EntityData(name=n)) for n in ("Žuta firma", "Žuta firma 2")]
+    view = OrganizationView(frame, st, lambda: None)
+    view.refresh_all(added[0])
+    assert view.entities.selected().id == added[0]  # type: ignore[union-attr]
+    view.refresh_all()
+    assert view.entities.selected().id == added[0]  # type: ignore[union-attr]
+    st.org.archive_business_entity(world.admin, added[0])
+    view.refresh_all()
+    assert view.entities.selected() is not None
+
+
+def test_dashboard_follows_server_changes():
+    from reklamacije.apps.desktop.main_frame import MainFrame
+
+    done: list[str] = []
+    me = SimpleNamespace(IsShown=lambda: True, _sent_seen=0, _changes_seen=0, _problems_told=set(), _telling=False,
+                         sidebar=SimpleNamespace(active="dashboard"), refresh_current=lambda: done.append(me.sidebar.active))
+    mode = SimpleNamespace(sent_count=0, change_count=1, unsent=lambda: [])
+    for active, count in (("dashboard", 1), ("dashboard", 1), ("reports", 2), ("dashboard", 3)):
+        me.sidebar.active, mode.change_count = active, count
+        MainFrame._unsent_news(me, mode)  # type: ignore[arg-type]
+    assert done == ["dashboard", "dashboard"]  # bez promene i na drugoj stranici se ne osvežava
+
+
+def test_mark_all_stops_at_first_error(frame, monkeypatch):
+    from reklamacije.apps.desktop import widgets
+    from reklamacije.apps.desktop.views.notifications import NotificationsView
+
+    told: list[str] = []
+    monkeypatch.setattr(widgets, "show_error", lambda _p, text: told.append(text))
+
+    def refuse(*_a):
+        raise ValidationError("Nema veze")
+
+    me = SimpleNamespace(list=SimpleNamespace(data=[SimpleNamespace(id=i) for i in range(14)]), refresh_all=lambda: None,
+                         state=SimpleNamespace(user=None, settings=SimpleNamespace(mark_read=refuse)))
+    NotificationsView._mark_all(me, None)  # type: ignore[arg-type]
+    assert told == ["Nema veze"]
+    marked: list[int] = []
+    me.state.settings.mark_read = lambda _u, i: marked.append(i)
+    NotificationsView._mark_all(me, None)  # type: ignore[arg-type]
+    assert len(marked) == 14
+
+
+def test_long_preview_shows_first_pages(frame, monkeypatch):
+    import io
+
+    from reportlab.pdfgen.canvas import Canvas
+
+    from reklamacije.apps.desktop import pdf_preview
+
+    out = io.BytesIO()
+    c = Canvas(out, pagesize=(300, 300))
+    for _ in range(5):
+        c.drawString(50, 50, "x")
+        c.showPage()
+    c.save()
+    for limit, pages, text in ((10**9, 5, "Strana: 5"), (1, 1, "prvih 1 od 5")):
+        monkeypatch.setattr(pdf_preview, "MAX_PREVIEW", limit)
+        dlg = pdf_preview.PdfPreviewDialog(frame, out.getvalue(), "t", "t.pdf")
+        assert dlg.pages_sizer.GetItemCount() == pages and text in dlg.pages_label.GetLabel()
+        dlg.Destroy()
+
+
+def test_new_password_without_pasted_space(frame, monkeypatch):
+    from reklamacije.apps.desktop.views import admin
+
+    class Entry:
+        def __init__(self, *_a) -> None: ...
+        def ShowModal(self) -> int: return wx.ID_OK  # noqa: N802, E704
+        def GetValue(self) -> str: return "proba123 "  # noqa: N802, E704
+        def Destroy(self) -> None: ...  # noqa: N802
+
+    saved: list[str] = []
+    monkeypatch.setattr(wx, "PasswordEntryDialog", Entry)
+    monkeypatch.setattr(admin, "show_info", lambda *_a: None)
+    me = SimpleNamespace(_sel=lambda: SimpleNamespace(display_name="Ana", user_id=1), state=SimpleNamespace(
+        user=None, users=SimpleNamespace(reset_password=lambda _c, _u, pwd: saved.append(pwd))))
+    admin.UsersView._reset(me, None)  # type: ignore[arg-type]
+    assert saved == ["proba123"]
+
+
+def test_table_keeps_the_same_complaint_selected(frame):
+    from reklamacije.apps.desktop.widgets import Column, VirtualTable
+
+    table = VirtualTable(frame, [Column("Broj", 80, lambda r: str(r.id))])
+    a, b, c = (SimpleNamespace(id=i) for i in "abc")
+    table.set_rows([a, b])
+    table.Select(0)
+    table.set_rows([c, a, b])  # nova reklamacija na vrhu
+    assert table.selected() is a and table.GetSelectedItemCount() == 1
+    table.set_rows([c, b])
+    assert table.selected() is None

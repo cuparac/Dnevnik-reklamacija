@@ -19,6 +19,8 @@ from reklamacije.core.errors import ValidationError
 
 ZOOMS = (0.75, 1.0, 1.25, 1.5)
 PRINT_DPI_MAX = 300  # dovoljno za tekst; veće samo usporava štampu
+# shortcut: piksela u pregledu (oko 600 MB; A4 na 100 % ≈ 168 strana); kada zatreba više, crtati samo vidljive strane
+MAX_PREVIEW = 150_000_000
 
 
 def page_bitmap(pdf: pdfium.PdfDocument, index: int, scale: float) -> wx.Bitmap:
@@ -74,14 +76,14 @@ class PdfPreviewDialog(wx.Dialog):
         self.save_btn = wx.Button(self, label=_("Sačuvaj kao PDF…"))
         self.zoom_choice = wx.Choice(self, choices=[f"{int(z * 100)} %" for z in ZOOMS])
         self.zoom_choice.SetSelection(ZOOMS.index(1.0))
-        pages = wx.StaticText(self, label=_(f"Strana: {len(self.pdf)}"))
+        self.pages_label = wx.StaticText(self)
         close = wx.Button(self, wx.ID_CLOSE, _("Zatvori"))
         for w in (self.print_btn, self.save_btn):
             bar.Add(w, 0, wx.RIGHT, 6)
             w.Enable(can_output)
         bar.Add(wx.StaticText(self, label=_("Uvećanje")), 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
         bar.Add(self.zoom_choice, 0, wx.LEFT, 6)
-        bar.Add(pages, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
+        bar.Add(self.pages_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 12)
         bar.Add(close, 0, wx.LEFT, 12)
 
         self.scroll = wx.ScrolledWindow(self, style=wx.VSCROLL | wx.HSCROLL)
@@ -110,7 +112,13 @@ class PdfPreviewDialog(wx.Dialog):
         try:
             self.pages_sizer.Clear(delete_windows=True)
             scale = self.zoom * self.GetContentScaleFactor() * 96 / 72  # 100 % ≈ stvarna veličina na ekranu
+            shown = pixels = 0
             for i in range(len(self.pdf)):
+                w, h = self.pdf[i].get_size()
+                pixels += round(w * scale) * round(h * scale)
+                if i and pixels > MAX_PREVIEW:
+                    break
+                shown += 1
                 bmp = page_bitmap(self.pdf, i, scale)
                 bmp.SetScaleFactor(self.GetContentScaleFactor())
                 page = wx.StaticBitmap(self.scroll, bitmap=wx.BitmapBundle(bmp))
@@ -118,6 +126,10 @@ class PdfPreviewDialog(wx.Dialog):
             self.scroll.FitInside()
         finally:
             self.scroll.Thaw()
+        total = len(self.pdf)
+        self.pages_label.SetLabel(_(f"Strana: {total}") if shown == total else
+                                  _(f"Prikazano prvih {shown} od {total} strana – štampa i PDF sadrže sve"))
+        self.Layout()
 
     def _zoom_changed(self, _evt: wx.CommandEvent) -> None:
         self.zoom = ZOOMS[self.zoom_choice.GetSelection()]

@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 class ProbniUredjaj implements Uredjaj {
   final sef = <String, String>{};
   bool brava = true, otkljucano = true;
+  (List<Uint8List>, int) slike = (const [], 0);
   @override
   Future<String?> citaj(String kljuc) async => sef[kljuc];
   @override
@@ -22,7 +23,7 @@ class ProbniUredjaj implements Uredjaj {
   @override
   Future<bool> otkljucaj() async => otkljucano;
   @override
-  Future<List<Uint8List>> slikaj({required bool kamera, required int px, required int najvise}) async => [];
+  Future<(List<Uint8List>, int)> slikaj({required bool kamera, required int px, required int najvise}) async => slike;
   @override
   Future<List<Uint8List>> straneDokumenta(Uint8List pdf) async => [];
 }
@@ -184,7 +185,7 @@ void main() {
 
   testWidgets('zaključan ekran sakriva reklamacije; odjava ih sklanja', (t) async {
     var sada = DateTime(2026);
-    final (s, _, u) = nova(sat: () => sada);
+    final (s, api, u) = nova(sat: () => sada);
     await t.pumpWidget(Aplikacija(s));
     await t.pumpAndSettle();
     expect(find.text('Odobravanje uređaja'), findsOneWidget);
@@ -202,9 +203,11 @@ void main() {
     expect(find.text('Zaključano'), findsOneWidget);
     expect(find.text('Petar Petrović'), findsNothing);
     u.otkljucano = true;
+    api.odgovori['/pregled'] = (_) => {'otvorene': 7, 'istekao': 5, 'uskoro': 0, 'sve': 7};
     await t.tap(find.text('Otključaj'));
     await t.pumpAndSettle();
     expect(find.text('Petar Petrović'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget); // rok istekao dok je bilo zaključano
     await s.odjavi();
     await t.pumpAndSettle();
     expect(find.text('Prijavi se'), findsOneWidget);
@@ -257,7 +260,8 @@ void main() {
   });
 
   testWidgets('unos u tri koraka: prazna polja, „nazad“ na prethodni korak, ništa se ne gubi', (t) async {
-    final (s, api, _) = nova();
+    final (s, api, u) = nova();
+    u.slike = (const [], 3);
     api.odgovori['/unos'] = (_) => {
           'sada': '2026-12-20T10:00:00', 'slika_px': 1600, 'slika_najvise': 5,
           'prijemi': [['licno', 'Lično']], 'zahtevi': [['zamena', 'Zamena']],
@@ -302,6 +306,13 @@ void main() {
     await dodirni('Dalje');
     expect(find.text('Korak 2 od 3'), findsOneWidget);
     await t.enterText(polje('Naziv artikla *'), 'Guma');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Dodaj iz galerije'));
+    await t.pumpAndSettle();
+    await dodirni('Dodaj iz galerije');
+    expect(find.text('Nije dodato: 3 – odjednom može najviše 5.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5)); // poruka nestane
+    await t.pumpAndSettle();
     await t.binding.handlePopRoute(); // dugme ili gest „nazad“
     await t.pumpAndSettle();
     expect(find.text('Korak 1 od 3'), findsOneWidget);

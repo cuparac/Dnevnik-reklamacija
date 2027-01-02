@@ -81,5 +81,6 @@ class NotificationsView(wx.Panel):
 
     def _mark_all(self, _evt: wx.CommandEvent) -> None:
         for n in list(self.list.data):
-            run_action(self, lambda n=n: self.state.settings.mark_read(self.state.user, n.id))
+            if not run_action(self, lambda n=n: self.state.settings.mark_read(self.state.user, n.id) or True):
+                break  # npr. nema veze – jedna poruka, a ne po jedna za svako obaveštenje
         self.refresh_all()

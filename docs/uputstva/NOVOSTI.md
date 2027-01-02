@@ -1,5 +1,17 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 57 – 02.01.2027. (verzija 0.9.0)
+
+Menja se samo program na računarima; server može da ostane na izmeni 56. Android važi kada se napravi nova aplikacija.
+
+- **Organizacija:** posle čuvanja ostaje izabrano isto pravno lice, a tek dodato se odmah izabere. Ranije se izbor vraćao na prvo, pa je
+  nova prodavnica mogla da se doda pogrešnoj firmi.
+- **Kontrolna tabla** se sama osveži kada sa servera stignu promene (npr. reklamacija uneta telefonom) i posle otključavanja.
+- **Veoma dugačak dokument:** pregled prikazuje prve strane i piše koliko ih je ukupno. Štampa i PDF i dalje sadrže sve.
+- **„Označi sve kao pročitano“ bez veze** javlja grešku jednom, a ne za svako obaveštenje.
+- **Nova lozinka** nalepljena sa razmakom na kraju sada radi pri prijavi.
+- **Android:** posle otključavanja se ponovo čitaju rokovi i spisak. Ako izaberete previše slika, piše koliko ih nije dodato.
+
 ## Izmena 56 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.

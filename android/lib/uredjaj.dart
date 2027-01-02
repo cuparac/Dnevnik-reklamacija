@@ -14,8 +14,8 @@ abstract class Uredjaj {
   Future<bool> imaZakljucavanje();
   Future<bool> otkljucaj();
 
-  /// Slike smanjene na [px] po dužoj strani, kao JPEG.
-  Future<List<Uint8List>> slikaj({required bool kamera, required int px, required int najvise});
+  /// Slike smanjene na [px] po dužoj strani, kao JPEG, i koliko izabranih je izostavljeno jer ih je više od [najvise].
+  Future<(List<Uint8List>, int)> slikaj({required bool kamera, required int px, required int najvise});
 
   /// Strane PDF-a kao slike; dokument ne napušta aplikaciju.
   Future<List<Uint8List>> straneDokumenta(Uint8List pdf);
@@ -58,7 +58,7 @@ class PraviUredjaj implements Uredjaj {
   }
 
   @override
-  Future<List<Uint8List>> slikaj({required bool kamera, required int px, required int najvise}) async {
+  Future<(List<Uint8List>, int)> slikaj({required bool kamera, required int px, required int najvise}) async {
     final izabrane = kamera ? [?await _slike.pickImage(source: ImageSource.camera)] : await _slike.pickMultiImage();
     final out = <Uint8List>[];
     for (final s in izabrane) {
@@ -67,7 +67,7 @@ class PraviUredjaj implements Uredjaj {
       final b = await _kanal.invokeMethod<Uint8List>('slika', {'putanja': s.path, 'px': px, 'zadrzi': out.length < najvise});
       if (b != null) out.add(saPodacimaOSnimanju(b, original));
     }
-    return out;
+    return (out, izabrane.length - out.length);
   }
 
   @override

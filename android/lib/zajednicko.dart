@@ -119,6 +119,9 @@ void poruka(BuildContext c, String tekst) {
     ..showSnackBar(SnackBar(content: Text(tekst)));
 }
 
+/// Nastavak poruke kada je izabrano više slika nego što može odjednom.
+String viskovi(int visak, int najvise) => visak > 0 ? ' Nije dodato: $visak – odjednom može najviše $najvise.' : '';
+
 String tekstGreske(Object g) => g is Greska ? g.poruka : 'Greška u aplikaciji. Pokušajte ponovo.';
 
 class Oznaka extends StatelessWidget {

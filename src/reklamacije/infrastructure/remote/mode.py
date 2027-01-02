@@ -111,6 +111,7 @@ class ServerMode:
         self._sync_lock = threading.Lock()
         self.outbox, self.device_id = outbox, device_id
         self.sent_count = 0  # poslate naknadno (ekran se osvežava kad se promeni)
+        self.change_count = 0  # sinhronizacije koje su donele promene sa servera
         self._send_lock = threading.RLock()  # jedna reklamacija se nikad ne šalje iz dve niti istovremeno
         self._retry_problems = True  # posle svake prijave i neuspele se probaju još jednom
         self.copy_pending = False  # radi se pre kraja prve kopije – broj se do tada ne dodeljuje iz nje
@@ -508,6 +509,7 @@ class ServerMode:
             self.flush(problems=problems)
             result = self.replica.sync(self.connection, self.ctx, progress=report)
             self._after_replacing(result)
+            self.change_count += bool(result.changes)
             self._learn()
             self.copy_pending = False
             self.sync_failed = False

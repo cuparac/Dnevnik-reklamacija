@@ -233,8 +233,13 @@ def test_recomputed_deadlines_sync_to_second_computer(live, tmp_path):
     b = computer(live.url, tmp_path, reg.device_token, "prodavac")
     b.mode.sync()
     before = {d.id for d in b.mode.local["complaints"].get(b.ctx, r.complaint_id)["deadlines"].values()}
+    b.mode.sync()
+    seen = b.mode.change_count
+    b.mode.sync()
+    assert b.mode.change_count == seen  # ništa novo – kontrolna tabla se ne osvežava
     a.complaints.change_status(a.ctx, r.complaint_id, Status_.U_OBRADI)
     b.mode.sync()  # pre ispravke: IntegrityError
+    assert b.mode.change_count == seen + 1
     after = b.mode.local["complaints"].get(b.ctx, r.complaint_id)["deadlines"]
     assert after and before.isdisjoint({d.id for d in after.values()})  # zaista novi redovi
 

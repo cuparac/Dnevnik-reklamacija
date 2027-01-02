@@ -1385,3 +1385,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   artikal ili partnera ne čeka.
 - Red tabele u PDF-u sme da se prelomi na sledeću stranu kada je tekst dug ili ima mnogo redova (`_long`, isto za podatke i tabele).
 - Menjaju se server i program na računaru; `SERVER_REVISION` je 56.
+
+## ADR-091: Osvežavanje prikaza i izbor pravnog lica (02.01.2027, izmena 57)
+
+- Odobrio vlasnik 02.01.2027. posle dvadeset trećeg pregleda.
+- Sinhronizacija koja je donela promene osvežava samo kontrolnu tablu: na ostalim stranicama bi se izgubio izbor ili prikazan izveštaj.
+- Pregled PDF-a crta strane dok ukupno ne pređu 150 miliona piksela (`MAX_PREVIEW`), zbog memorije na 32-bitnom Windows-u.
+- Menjaju se program na računaru i Android aplikacija (nov APK); `SERVER_REVISION` ostaje 56.

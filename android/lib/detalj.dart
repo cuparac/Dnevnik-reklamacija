@@ -44,11 +44,11 @@ class _EkranReklamacijeState extends State<EkranReklamacije> {
 
   Future<void> _dodajSlike(bool kamera) async {
     final u = await _api.zovi('/unos') as Mapa;
-    final slike = await widget.sesija.uredjaj.slikaj(kamera: kamera, px: u['slika_px'] as int, najvise: u['slika_najvise'] as int);
+    final (slike, visak) = await widget.sesija.uredjaj.slikaj(kamera: kamera, px: u['slika_px'] as int, najvise: u['slika_najvise'] as int);
     if (slike.isEmpty) return;
     await _api.zovi('/reklamacije/${widget.id}/slike', {'slike': [for (final s in slike) base64Encode(s)]});
     if (!mounted) return;
-    poruka(context, slike.length == 1 ? 'Slika je dodata.' : 'Dodato slika: ${slike.length}.');
+    poruka(context, '${slike.length == 1 ? 'Slika je dodata.' : 'Dodato slika: ${slike.length}.'}${viskovi(visak, u['slika_najvise'] as int)}');
     await _osvezi();
   }
 
