@@ -49,7 +49,7 @@ def reminder_days(s: Session, tenant_id: uuid.UUID | None = None) -> int:
     return int(m.value) if m else DEFAULT_DAYS_BEFORE
 
 
-def recompute(s: Session, c: Complaint, today: date) -> list[str]:
+def recompute(s: Session, c: Complaint) -> list[str]:
     """Izračuna i upiše rokove reklamacije i podsetnike. Vraća napomene/pretpostavke."""
     s.execute(delete(ComplaintDeadline).where(ComplaintDeadline.complaint_id == c.id))
     s.execute(delete(Notification).where(Notification.complaint_id == c.id))  # pročitano: notification_reads
@@ -67,7 +67,7 @@ def recompute(s: Session, c: Complaint, today: date) -> list[str]:
         else:
             d = compute(ComplaintTimeline(received, c.response_delivered_at, c.consumer_reply_received_at,
                                           c.extension_until, c.resolved_on_receipt),
-                        resp, reso, reply, hol, today)
+                        resp, reso, reply, hol)
             notes.extend(d.assumptions)
             review = any(r is not None and r.requires_legal_review for r in (resp, reso, reply))
             if d.response_due:
@@ -94,7 +94,7 @@ def recompute(s: Session, c: Complaint, today: date) -> list[str]:
                                 rule_code=code, fulfilled_at=fulfilled.get(DeadlineKind(kind)),
                                 requires_legal_review=review, note="; ".join(notes)[:2000]))
     if c.status not in FINAL:
-        _reminders(s, c, due, fulfilled, received, reminder_days(s, c.tenant_id), today)
+        _reminders(s, c, due, fulfilled, received, reminder_days(s, c.tenant_id))
     return notes
 
 
@@ -103,7 +103,7 @@ LABEL = {DeadlineKind.ODGOVOR: "odgovor", DeadlineKind.RESAVANJE: "rešavanje",
 
 
 def _reminders(s: Session, c: Complaint, due: dict, fulfilled: dict, received: date,  # noqa: ANN001
-               before: int, today: date) -> None:
+               before: int) -> None:
     def add(kind: str, on: date, d: date, msg: str) -> None:
         s.add(Notification(tenant_id=c.tenant_id, complaint_id=c.id, kind=kind, remind_on=on,
                            due_date=d, message=f"{c.number_display}: {msg}"))

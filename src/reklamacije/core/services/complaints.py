@@ -338,7 +338,7 @@ class ComplaintService(ServiceBase):
                                      changed_at=min(entry.created_at, self.clock()) if entry else self.clock(),
                                      seller_name=ctx.seller))
         s.flush()
-        warnings.extend(deadlines.recompute(s, c, self.today()))
+        warnings.extend(deadlines.recompute(s, c))
         details: dict[str, Any] = {"broj": c.number_display, "modul": c.module, "prilozi": len(blobs)}
         if entry is not None:
             details |= {"uneo": str(ctx.user_id), "uneto": entry.created_at.isoformat(), "racunar": True}
@@ -617,7 +617,7 @@ class ComplaintService(ServiceBase):
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=old,
                                          to_status=new, user_id=ctx.user_id, note=note, seller_name=ctx.seller,
                                          changed_at=self.clock()))
-            deadlines.recompute(s, c, self.today())
+            deadlines.recompute(s, c)
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action="reklamacija.status", object_type="complaint", object_id=c.id,
                          details={"staro": old.value, "novo": new.value})
@@ -726,8 +726,6 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Rok za rešavanje je već produžen. Produženje je moguće samo jednom.")
             if not reason.strip():
                 raise ValidationError("Razlog produženja je obavezan.")
-            deadlines.recompute(s, c, self.today())  # zastoj raste iz dana u dan, a upisan rok je od poslednje izmene
-            s.flush()
             cur = s.scalar(select(ComplaintDeadline.due_date).where(
                 ComplaintDeadline.complaint_id == c.id, ComplaintDeadline.kind == "resavanje"))
             if cur is not None and new_due <= cur:
@@ -754,7 +752,7 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
             self._bump(c, ctx, expected_version)  # pre provera radnje: uz zastareo prikaz korisnik treba da ga osveži
             apply(s, c)
-            deadlines.recompute(s, c, self.today())
+            deadlines.recompute(s, c)
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action=f"reklamacija.{name}", object_type="complaint", object_id=c.id)
 

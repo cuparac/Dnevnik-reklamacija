@@ -48,8 +48,7 @@ def test_shift_applies_once_after_stall():
 def test_shifted_reply_deadline_does_not_prolong_stall():
     res, izj = (Rule(r.code, r.kind, r.days, shift_if_nonworking=True) for r in (RES, IZJ))
     # odgovor primljen u četvrtak 10.12: rok za izjašnjenje nedelja 13.12 → ponedeljak 14.12; zastoj ostaje 3 dana
-    d = compute(ComplaintTimeline(date(2026, 12, 7), response_delivered=date(2026, 12, 10)), ODG, res, izj,
-                today=date(2026, 12, 30))
+    d = compute(ComplaintTimeline(date(2026, 12, 7), response_delivered=date(2026, 12, 10)), ODG, res, izj)
     assert (d.consumer_reply_due, d.stall_days, d.resolution_due) == (date(2026, 12, 14), 3, date(2026, 12, 25))
 
 
@@ -70,11 +69,24 @@ def test_stall_between_delivery_and_consumer_reply():
 
 def test_stall_without_reply_is_capped_by_reply_deadline():
     t = ComplaintTimeline(date(2026, 12, 7), response_delivered=date(2026, 12, 10))
-    assert compute(t, ODG, RES, IZJ, today=date(2026, 12, 11)).stall_days == 1
-    d = compute(t, ODG, RES, IZJ, today=date(2026, 12, 30))
+    d = compute(t, ODG, RES, IZJ)
     assert d.stall_days == 3  # najviše 3 dana roka za izjašnjenje
     assert d.resolution_due == date(2026, 12, 25)
     assert any(a.startswith("N4") for a in d.assumptions)
+
+
+def test_late_reply_does_not_prolong_stall():
+    def due(reply, rule=IZJ):
+        d = compute(ComplaintTimeline(date(2026, 12, 7), date(2026, 12, 10), reply), ODG, RES, rule)
+        return d.stall_days, d.resolution_due
+
+    assert due(date(2026, 12, 13)) == (3, date(2026, 12, 25))  # poslednji dan roka
+    assert due(date(2026, 12, 14)) == (3, date(2026, 12, 25))  # dan kasnije
+    assert due(date(2026, 12, 22)) == (3, date(2026, 12, 25))
+    # rok za izjašnjenje pomeren sa nedelje na ponedeljak: izjašnjenje u ponedeljak je na vreme
+    shifted = Rule("IZJ", DeadlineKind.IZJASNJENJE, 3, shift_if_nonworking=True)
+    assert due(date(2026, 12, 14), shifted) == (4, date(2026, 12, 26))
+    assert due(date(2026, 12, 15), shifted) == (3, date(2026, 12, 25))
 
 
 def test_extension_overrides_resolution_due():

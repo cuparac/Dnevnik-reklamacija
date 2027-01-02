@@ -90,7 +90,6 @@ def compute(
     resolution_rule: Rule,
     reply_rule: Rule | None,
     holidays: Iterable[date] = (),
-    today: date | None = None,
 ) -> Deadlines:
     hol = frozenset(holidays)
     notes: list[str] = []
@@ -103,14 +102,14 @@ def compute(
     stall = 0
     if t.response_delivered is not None and reply_rule is not None:
         reply_due = add_days(t.response_delivered, reply_rule, hol)
-        if t.consumer_reply_received is not None:
+        if t.consumer_reply_received is not None and t.consumer_reply_received <= reply_due:
             stall_end = t.consumer_reply_received
         else:
-            # N4: bez izjašnjenja zastoj traje najduže do isteka roka za izjašnjenje. Dok to pravnik ne
-            # potvrdi, pomeranje tog roka zbog neradnog dana ne produžava zastoj (raniji rok za trgovca).
-            last = _last_day(t.response_delivered, reply_rule, hol)
-            stall_end = min(last, today) if today else last
-            notes.append("N4: potrošač se nije izjasnio – zastoj se računa do isteka roka za izjašnjenje")
+            # N4: bez izjašnjenja u roku zastoj traje do isteka roka za izjašnjenje, i kada izjašnjenje stigne kasnije.
+            # Dok to pravnik ne potvrdi, pomeranje tog roka zbog neradnog dana ne produžava zastoj (raniji rok za trgovca).
+            # Upisan rok ne zavisi od današnjeg dana, jer se računa samo pri izmeni reklamacije (ADR-075).
+            stall_end = _last_day(t.response_delivered, reply_rule, hol)
+            notes.append("N4: potrošač se nije izjasnio u roku – zastoj se računa do isteka roka za izjašnjenje")
         stall = max(0, (stall_end - t.response_delivered).days)
 
     # Pomera se tek konačan rok (posle zastoja), ne i osnovni – inače bi se neradni dan računao dvaput.

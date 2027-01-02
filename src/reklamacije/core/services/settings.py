@@ -132,13 +132,12 @@ class SettingsService(ServiceBase):
 
     def _recompute_open(self, s: Session, tid: uuid.UUID | None) -> int:
         """Rokovi otvorenih reklamacija firme; ``None`` – svih firmi (praznici na serveru)."""
-        today = self.today()
         q = select(Complaint).where(Complaint.status.not_in([f.value for f in FINAL]))
         if tid is not None:
             q = q.where(Complaint.tenant_id == tid)
         n = 0
         for c in s.scalars(q):
-            deadlines.recompute(s, c, today)
+            deadlines.recompute(s, c)
             n += 1
         return n
 

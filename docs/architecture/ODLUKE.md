@@ -1250,3 +1250,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   na računaru i na serveru. SQLite to sam ne proverava. Gledaju se samo podaci koji se menjaju. Nulti znak se izostavlja.
 - Prilog ili logo koji server ne može da pošalje preskače se i pokušava ponovo pri sledećoj sinhronizaciji. Prekid veze, istekla
   prijava i opoziv računara i dalje zaustavljaju sinhronizaciju.
+
+## ADR-075: Zastoj roka ne zavisi od dana računanja (02.01.2027, izmena 39)
+
+- Odobrio vlasnik oba nalaza sedmog pregleda 02.01.2027.
+- Rok se upisuje samo pri izmeni reklamacije, pa ne sme da zavisi od današnjeg dana. Dok izjašnjenja nema, zastoj je odmah ceo rok za
+  izjašnjenje (3 dana). Izjašnjenje primljeno u roku skraćuje ga na stvaran broj dana.
+- Izjašnjenje primljeno posle roka ne produžava zastoj. To je oprezno tumačenje (raniji rok za trgovca) dok advokat ne odgovori na N4.
+- Rokove računa server, pa stariji programi posle nadogradnje servera dobijaju ispravne rokove.

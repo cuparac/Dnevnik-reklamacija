@@ -70,7 +70,7 @@ poslednji dan u neradni dan). Aplikacija zato koristi podesiva pravila i, dok pr
 | N1 | Da li dan prijema ulazi u rok? | Ne ulazi; rok počinje narednog dana (opšte pravilo obligacionog prava, nije provereno u izvoru) |
 | N2 | Kalendarski ili radni dani? | Kalendarski. **Potvrdio advokat 20.12.2026** |
 | N3 | Ako poslednji dan pada u neradni dan/praznik – pomera li se? | **Pomera se na prvi naredni radni dan – advokat, 20.12.2026** (ADR-046; ZOO čl. 77). Nedelja i uneti praznici; da li je subota neradna nije odgovoreno, pa se ne pomera (raniji rok) |
-| N4 | Ako se potrošač ne izjasni u roku od 3 dana – kada se završava zastoj? | Zastoj se završava istekom roka od 3 dana |
+| N4 | Ako se potrošač ne izjasni u roku od 3 dana – kada se završava zastoj? | Zastoj se završava istekom roka od 3 dana, i kada izjašnjenje stigne kasnije (ADR-075) |
 | N5 | Da li rok za rešavanje počinje od „podnošenja“ ili „prijema“ (različiti izrazi u st. 9) | Isti dan – datum prijema reklamacije |
 | N6 | Da li rok za odgovor (8 dana) teče i za reklamacije rešene na licu mesta | Ne (st. 12) – opcija „rešeno pri prijemu“ |
 | N7 | Datum početka primene: 01.08. ili 02.08.2026 | 02.08.2026 (Paragraf); razlika utiče samo na reklamacije primljene 01.08.2026 |

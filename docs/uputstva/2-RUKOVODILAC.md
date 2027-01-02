@@ -80,7 +80,7 @@ ugovoreni rokovi partnera, ne Zakon o zaštiti potrošača.
 | Tehnička roba (uređaji na struju, bateriju ili motor), nameštaj | 8 dana | 30 dana |
 
 Od dana kada kupac primi odgovor do dana kada se izjasni rok za rešavanje stoji. Ako se kupac ne
-izjasni, program računa 3 dana zastoja (ovo tumačenje još čeka potvrdu pravnika).
+izjasni u roku od 3 dana, program računa 3 dana zastoja, i kada se javi kasnije (ovo tumačenje još čeka potvrdu pravnika).
 
 ![Kartica „Rokovi“](slike/rokovi.png)
 

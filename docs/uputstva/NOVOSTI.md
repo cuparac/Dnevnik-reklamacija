@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 39 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle sedmog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35, 36, 37 i 38.
+
+- **Rok za rešavanje:** dok se kupac ne izjasni o odgovoru, program odmah računa 3 dana zastoja. Ranije je rok mogao da se prikaže kao
+  istekao do 3 dana pre vremena. Ako se kupac izjasni ranije, rok se sam skraćuje.
+- Ako se kupac izjasni posle isteka 3 dana, rok se više ne pomera do dana kada se javio.
+
 ## Izmena 38 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle šestog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35, 36 i 37.
