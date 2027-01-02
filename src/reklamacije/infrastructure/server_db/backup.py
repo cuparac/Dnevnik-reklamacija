@@ -1,4 +1,4 @@
-"""Rezervne kopije baze servera (ADR-030, ADR-034): ``pg_dump`` / ``pg_restore`` (alati PostgreSQL-a).
+"""Rezervne kopije baze servera (ADR-030, ADR-034): ``pg_dump`` / ``pg_restore`` / ``psql`` (alati PostgreSQL-a).
 
 * **jedna kopija = jedan fajl** ``dnevnik-{auto|rucno}-DATUM-VREME.kopija`` (ZIP bez sažimanja):
   ``baza.dump`` (``pg_dump -Fc`` bez sadržaja priloga – tabela ``blob_chunks``), ``opis.json`` (spisak
@@ -375,18 +375,15 @@ def restore(url: str, path: Path) -> None:
 
     Uloga ``dnevnik_app`` mora postojati (``dnevnik-server migriraj`` na novom serveru je pravi)."""
     verify(path)
-    target, env = _libpq(url)
-    args = [_tool("pg_restore"), "--clean", "--if-exists", "--no-owner", "--single-transaction",
-            "--exit-on-error", "--dbname", target]
     seq = _sync_position(url)
     if path.suffix == OLD_SUFFIX:
-        _run([*args, str(path)], env)
+        _replace_database(url, path)
         _new_copies(url, seq)
         return
     index = _index(path)
     dump = _extract_dump(path)
     try:
-        _run([*args, str(dump)], env)
+        _replace_database(url, dump)
     finally:
         dump.unlink(missing_ok=True)
     _new_copies(url, seq)
@@ -395,6 +392,21 @@ def restore(url: str, path: Path) -> None:
     except (BackupError, OSError, KeyError, struct.error, zipfile.BadZipFile) as exc:
         raise BackupError(f"Baza je vraćena, ali sadržaj priloga nije ({exc}). Ponovite vraćanje iste "
                           "kopije ili vratite kopiju stanja pre vraćanja.") from exc
+
+
+def _replace_database(url: str, dump: Path) -> None:
+    """Prazni celu bazu i upisuje kopiju, u jednoj transakciji. ``pg_restore --clean`` briše samo ono što postoji u kopiji,
+    pa bi tabele iz novije šeme ostale i kasnija nadogradnja ne bi uspela (ADR-085)."""
+    target, env = _libpq(url)
+    sql = dump.with_name(dump.name + ".sql.baza-provera")
+    try:
+        sql.touch(mode=0o600)
+        _run([_tool("pg_restore"), "--no-owner", "--file", str(sql), str(dump)], env)
+        _run([_tool("psql"), "--quiet", "--no-psqlrc", "--single-transaction", "--set", "ON_ERROR_STOP=1", "--dbname", target,
+              "--command", "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO PUBLIC",
+              "--file", str(sql)], env)
+    finally:
+        sql.unlink(missing_ok=True)
 
 
 def _sync_position(url: str) -> int:

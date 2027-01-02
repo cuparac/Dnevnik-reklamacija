@@ -1,5 +1,12 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 49 – 02.01.2027. (verzija 0.9.0)
+
+Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 48.
+
+- **Vraćanje rezervne kopije na serveru:** može da se vrati i kopija napravljena pre nadogradnje koja je promenila bazu, i na novom
+  računaru sa novijom verzijom servera. Ranije je vraćanje takve kopije moglo da stane, ili server posle toga nije mogao da se pokrene.
+
 ## Izmena 48 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite računare; server može da ostane na izmeni 46. Ova izmena sadrži i sve iz ranijih izmena.

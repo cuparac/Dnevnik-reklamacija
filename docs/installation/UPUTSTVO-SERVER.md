@@ -134,6 +134,7 @@ prenesite kopije na spoljni disk ili drugi računar – to je odgovornost firme.
 
 Vraćanje **zamenjuje sve podatke na serveru** stanjem iz kopije; pre vraćanja se pravi kopija
 trenutnog stanja. Računari posle vraćanja dobijaju podatke iz kopije pri sledećoj sinhronizaciji.
+Može da se vrati i kopija napravljena pre nadogradnje servera: baza se sama nadogradi kada se server pokrene (od izmene 49).
 
 Linux:
 ```

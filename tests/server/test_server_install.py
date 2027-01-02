@@ -186,6 +186,48 @@ def test_backup_verify_and_restore(server_db, tmp_path, pg_bin):
         backup.restore(server_db.url, b.path)
 
 
+def test_restore_of_backup_from_before_schema_upgrade(pg_uri, tmp_path, pg_bin, monkeypatch):
+    """ADR-085: tabele iz novije šeme ne ostaju posle vraćanja, pa nadogradnja ponovo uspeva; neuspeh ne menja bazu."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine import make_url
+
+    from reklamacije.infrastructure.server_db.migrate import current_revision, head_revision, upgrade
+
+    name = f"t_{uuid.uuid4().hex[:12]}"
+    admin = create_engine(make_url(pg_uri).set(drivername="postgresql+psycopg"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as c:
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    url = make_url(pg_uri).set(database=name)
+    engine = create_engine(url.set(drivername="postgresql+psycopg"))
+    plain = url.render_as_string(hide_password=False)
+    upgrade(engine, "s0009")
+    old = backup.create(plain, tmp_path / "kopije")
+    upgrade(engine)
+    run = backup._run  # noqa: SLF001
+
+    def broken(args, env):
+        out = run(args, env)
+        if "--file" in args and "--no-owner" in args and "--format=custom" not in args:
+            with Path(args[args.index("--file") + 1]).open("a") as f:
+                f.write("\nSELECT 1/0;\n")
+        return out
+
+    monkeypatch.setattr(backup, "_run", broken)
+    with pytest.raises(backup.BackupError, match="psql"):
+        backup.restore(plain, old.path)
+    assert current_revision(engine) == head_revision()
+    monkeypatch.setattr(backup, "_run", run)
+    for _ in range(2):  # i kopija već vraćene baze mora da može da se vrati
+        backup.restore(plain, old.path)
+        assert current_revision(engine) == "s0009"
+        old = backup.create(plain, tmp_path / "kopije", now=datetime.now(UTC) + timedelta(minutes=1))
+        upgrade(engine)
+        assert current_revision(engine) == head_revision()
+    assert not list((tmp_path / "kopije").glob("*.baza-provera"))
+    engine.dispose()
+    admin.dispose()
+
+
 def test_backup_one_file_each_attachments_once_merged_on_prune(server_db, tmp_path, pg_bin, monkeypatch, capsys):
     """ADR-034: kopija = jedan fajl (baza + samo novi prilozi); brisanjem najstarije prilozi prelaze u
     preostalu; vraćanje uzima priloge iz ranijih kopija u istom folderu."""

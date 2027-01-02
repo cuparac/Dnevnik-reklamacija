@@ -12,7 +12,7 @@ procesa):
   i posebnu kopiju ključa – bez njega se prilozi iz rezervne kopije ne mogu pročitati, ADR-029);
 * ``DNEVNIK_SERVER_SERTIFIKATI`` – folder HTTPS sertifikata (``sertifikat`` ga popunjava, ADR-030);
 * ``DNEVNIK_SERVER_KOPIJE`` – folder rezervnih kopija baze; ``DNEVNIK_SERVER_PG_BIN`` – folder sa
-  ``pg_dump``/``pg_restore`` ako nisu u putanji (Windows: ``C:\\Program Files\\PostgreSQL\\17\\bin``);
+  ``pg_dump``/``pg_restore``/``psql`` ako nisu u putanji (Windows: ``C:\\Program Files\\PostgreSQL\\17\\bin``);
 * ``DNEVNIK_SERVER_ADRESA`` / ``DNEVNIK_SERVER_PORT`` – gde server sluša (podrazumevano 127.0.0.1:8443).
 
 Promenljive se mogu upisati u fajl podešavanja ``KLJUČ=vrednost`` (``--podesavanja F``, promenljiva

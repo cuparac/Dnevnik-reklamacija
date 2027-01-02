@@ -1331,3 +1331,12 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Veličina lista upisana u fajlu se zanemaruje (`reset_dimensions`), kao i u pregledu priloga; čita se do poslednjeg reda.
 - Matični broj sa 7 cifara dobija nulu na početku, kao telefon. Ostale dužine se i dalje odbacuju.
 - Menja se samo program na računaru; `SERVER_REVISION` ostaje 46.
+
+## ADR-085: Vraćanje kopije starije šeme na server (02.01.2027, izmena 49)
+
+- Odobrio vlasnik 02.01.2027. posle šesnaestog pregleda.
+- Pre vraćanja se prazni cela šema `public`, u istoj transakciji sa upisom kopije: `pg_restore` pravi SQL, a izvršava ga `psql`
+  (isti paket alata kao do sada). Ako upis ne uspe, baza ostaje kakva je bila. Posle vraćanja starije kopije šemu nadograđuje
+  `migriraj`, pri pokretanju servera.
+- Privremeni SQL fajl je u folderu kopije, čitljiv samo nalogu servera, i briše se odmah.
+- Menja se samo server; `SERVER_REVISION` je 49.
