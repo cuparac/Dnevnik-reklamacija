@@ -14,7 +14,7 @@ from reklamacije.core.services.complaints import AttachmentInput, ComplaintServi
 from reklamacije.core.services.org import OrgService
 from reklamacije.core.services.transfer import DataTransferService, describe
 from reklamacije.infrastructure.database.datastore import DataStore
-from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument, NumberingSequence, Store
+from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument, NumberingSequence, Notification, Store
 from reklamacije.infrastructure.paths import AppPaths, ensure_layout
 from reklamacije.infrastructure.security.keystore import MemoryKeyStore
 
@@ -58,6 +58,7 @@ def test_export_and_import_into_new_installation(world, tmp_path):
         res = DataTransferService(other, world.clock).import_new(zip_path)
         assert res.inserted["complaints"] == 2 and not res.conflicts and not res.rejected
         assert res.blobs_added == 2
+        assert count(other, Notification) == count(world.store, Notification) > 0  # podsetnici (ADR-082)
         auth = AuthService(other, world.clock)
         uid = auth.login("admin", PASSWORD)  # isti korisnik i lozinka
         ctx = auth.context(uid, res.tenant_id)
@@ -102,7 +103,8 @@ def test_merge_restores_missing_and_fixes_numbering(world, tmp_path):
                 seq.next_number = 1  # namerno zastareo brojač
         res = DataTransferService(other, world.clock).import_merge(
             AuthService(other, world.clock).context(world.admin_id, world.tenant), zip_path)
-        assert res.total_inserted == 0
+        assert res.total_inserted == 0 and not res.rejected  # isti rokovi, pa nema odbijenih
+        assert count(other, Notification) == count(world.store, Notification)
         with other.session() as s:
             assert all(seq.next_number >= 2 for seq in s.scalars(select(NumberingSequence))
                        if s.scalar(select(func.count()).where(Complaint.sequence_id == seq.id)))

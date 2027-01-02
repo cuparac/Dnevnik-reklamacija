@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import UTC, date
+from datetime import date
 
 from sqlalchemy import select
 
@@ -25,6 +25,7 @@ from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
 from reklamacije.core.services.complaints import SNAP_ENTITY, SNAP_STORE, AttachmentInput, ComplaintService
+from reklamacije.core.text import local_time
 from reklamacije.infrastructure.database.models import BusinessEntity, LegalRule, User
 from reklamacije.infrastructure.database.models import Store as StoreRow
 
@@ -57,8 +58,7 @@ class DocumentService(ServiceBase):
         if entity is not None and entity.logo_ref:
             logo = self.blobs.get(uuid.UUID(entity.logo_ref))
         users = data["users"]
-        history = [(h.changed_at.replace(tzinfo=UTC).astimezone() if h.changed_at.tzinfo is None
-                    else h.changed_at.astimezone(),
+        history = [(local_time(h.changed_at),
                     LABELS.get(Status(h.from_status), "") if h.from_status else "",
                     LABELS.get(Status(h.to_status), str(h.to_status)), str(users.get(h.user_id, "")))
                    for h in data["history"]]

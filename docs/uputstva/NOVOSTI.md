@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 46 – 02.01.2027. (verzija 0.9.0)
+
+Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43 (bez veze sa serverom prikazuju vreme po starom).
+
+- **Interni list:** vreme izdavanja potvrde o prijemu sada je po našem vremenu. Ranije je pisao sat manje zimi, a dva leti. Isto važi za
+  datum potvrde u izveštaju „Evidencija reklamacija“.
+- **Uvoz podataka firme i prebacivanje firme na server:** podsetnici za rokove se prave odmah posle uvoza.
+
 ## Izmena 45 – 02.01.2027. (verzija 0.9.0)
 
 Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43.

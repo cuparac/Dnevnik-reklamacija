@@ -30,7 +30,7 @@ from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import Clock, ServiceBase, Store, utc_clock
 from reklamacije.core.services.complaints import SNAP_ENTITY, ComplaintService
-from reklamacije.core.text import natural_key
+from reklamacije.core.text import local_time, natural_key
 from reklamacije.core.wire import ADDED
 from reklamacije.infrastructure.database.models import (
     BusinessEntity, Complaint, ComplaintDeadline, ComplaintItem, User,
@@ -426,7 +426,7 @@ class ReportService(ServiceBase):
             if b2c:
                 rcpt = c.receipt_confirmation_at
                 row += [label(REQUEST_LABELS, ConsumerRequest, c.consumer_request),
-                        rcpt.date() if rcpt else None]
+                        local_time(rcpt).date() if rcpt else None]
             row += [_decision_short(c.decision), c.proposed_resolution.strip(), c.response_sent_at,
                     c.response_delivered_at,
                     label(DELIVERY_LABELS, DeliveryMethod, c.response_delivery_method)]

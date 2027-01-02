@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from reklamacije.core.errors import AuthenticationError, ConflictError, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import AuthContext, Role
-from reklamacije.core.services import audit
+from reklamacije.core.services import audit, deadlines
 from reklamacije.core.services.auth import aware
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.server_access import (
@@ -99,6 +99,7 @@ class ServerMigrationService(ServiceBase):
                     raise ConflictError("Podaci firme ne mogu da se upišu na server bez izmena "
                                         "(neki zapisi već postoje ili nisu ispravni) – ništa nije upisano.")
                 transfer._fix_sequences(s, tid)
+                deadlines.add_missing_reminders(s, tid)
                 tenant = s.get(Tenant, tid)
                 assert tenant is not None
                 tenant.status = "active"

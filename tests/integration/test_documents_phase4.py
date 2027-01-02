@@ -218,3 +218,31 @@ def test_many_serial_numbers_continue_on_next_page(world):
     ds = svc(world)
     text = "".join(pdf_pages(ds.render(ds.prepare(world.admin, r.complaint_id, "potvrda_prijema"))))
     assert all(x in text for x in serials)
+
+
+def test_receipt_confirmation_time_is_local(world, monkeypatch):
+    """ADR-082: potvrda izdata 08.12. u 00:30 po našem vremenu (u bazi 07.12. u 23:30 UTC)."""
+    import time
+    from datetime import UTC, date, datetime
+
+    from reklamacije.core.complaints.enums import Module
+    from reklamacije.core.documents.model import Fields
+    from reklamacije.core.services.reports import ReportFilter
+
+    tzset = getattr(time, "tzset", None)
+    if tzset is None:
+        pytest.skip("zona se na Windows-u ne menja iz testa")
+    try:
+        with monkeypatch.context() as m:
+            m.setenv("TZ", "Europe/Belgrade")
+            tzset()
+            cid = b2c(world).complaint_id
+            world.svc["complaints"].record_receipt_confirmation(world.admin, cid, datetime(2026, 12, 7, 23, 30, tzinfo=UTC))
+            sheet = world.svc["documents"].prepare(world.admin, cid, "interni")
+            rows = [r for b in sheet.blocks if isinstance(b, Fields) for r in b.rows]
+            assert ("Potvrda o prijemu izdata", "08.12.2026 u 00:30") in rows
+            rep = world.svc["reports"].build(world.admin, "evidencija", ReportFilter(
+                world.entity, Module.B2C, date(2026, 12, 1), date(2026, 12, 31)))
+            assert rep.rows[0][[c.title for c in rep.columns].index("Potvrda")] == date(2026, 12, 8)
+    finally:
+        tzset()

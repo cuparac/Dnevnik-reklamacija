@@ -101,6 +101,18 @@ def recompute(s: Session, c: Complaint) -> list[str]:
     return notes
 
 
+def add_missing_reminders(s: Session, tenant_id: uuid.UUID) -> None:
+    """Posle uvoza: podsetnici nisu deo izvoza, pa se prave iz uvezenih rokova (ADR-082). Rokovi se ne menjaju, da
+    ponovljen uvoz istog fajla ne bi prijavio razlike."""
+    before = reminder_days(s, tenant_id)
+    for c in s.scalars(select(Complaint).where(
+            Complaint.tenant_id == tenant_id, Complaint.status.not_in([f.value for f in FINAL]),
+            Complaint.id.not_in(select(Notification.complaint_id).where(Notification.tenant_id == tenant_id)))).all():
+        rows = s.scalars(select(ComplaintDeadline).where(ComplaintDeadline.complaint_id == c.id)).all()
+        _reminders(s, c, {r.kind: (r.due_date, r.rule_code, r.requires_legal_review) for r in rows},
+                   {DeadlineKind(r.kind): r.fulfilled_at for r in rows}, c.received_at.date(), before)
+
+
 LABEL = {DeadlineKind.ODGOVOR: "odgovor", DeadlineKind.RESAVANJE: "rešavanje",
          DeadlineKind.IZJASNJENJE: "izjašnjenje potrošača"}
 

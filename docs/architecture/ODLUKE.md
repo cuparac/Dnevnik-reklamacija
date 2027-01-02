@@ -1309,3 +1309,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   prošloj, i važi za tekuću godinu.
 - Kada se godišnji početak isključi, brojač ide iza najvećeg broja iz svih godina. Podešavanje numeracije zaključava brojač, kao i dodela
   broja.
+
+## ADR-082: Vreme potvrde na dokumentima i podsetnici posle uvoza (02.01.2027, izmena 46)
+
+- Odobrio vlasnik 02.01.2027. posle trinaestog pregleda.
+- Vreme izdavanja potvrde čuva se u UTC, a na internom listu i u evidenciji ispisuje se po lokalnom vremenu, kao i istorija.
+- Podsetnici nisu deo izvoza. Posle uvoza i prelaska na server prave se iz uvezenih rokova, za otvorene reklamacije koje ih nemaju. Rokovi
+  se pri tome ne računaju ponovo, da ponovljen uvoz istog fajla ne bi prijavio razlike.

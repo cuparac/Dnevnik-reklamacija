@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 from reklamacije.core.errors import ValidationError
@@ -18,6 +19,11 @@ def like_escape(text: str) -> str:
 
 def contains(text: str) -> str:
     return f"%{like_escape(text.strip())}%"
+
+
+def local_time(d: datetime) -> datetime:
+    """Sistemsko vreme (istorija, potvrda o prijemu) čuva se u UTC, a SQLite ga vraća bez zone."""
+    return (d.replace(tzinfo=UTC) if d.tzinfo is None else d).astimezone()
 
 
 def natural_key(text: str) -> tuple[tuple[int, int, str], ...]:

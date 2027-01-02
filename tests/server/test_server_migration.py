@@ -104,6 +104,8 @@ def test_local_firm_moves_to_server(live, tmp_path, monkeypatch):
     rows, total = pc.complaints.rows(pc.ctx, __import__("reklamacije.core.services.complaints",
                                                          fromlist=["SearchFilter"]).SearchFilter())
     assert total == 3
+    later = datetime.now(UTC).date() + timedelta(days=400)
+    assert pc.settings.notifications(pc.ctx, later)  # podsetnici nisu deo izvoza (ADR-082)
     first = min(rows, key=lambda r: r.number)
     full = pc.complaints.get(pc.ctx, first.id)
     docs = full["documents"]

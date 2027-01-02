@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from reklamacije import __version__
 from reklamacije.core.errors import ConflictError, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext, Role
-from reklamacije.core.services import audit
+from reklamacije.core.services import audit, deadlines
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.infrastructure.database.models import AppMeta, Base, Complaint, NumberingSequence, User
 
@@ -302,6 +302,7 @@ class DataTransferService(ServiceBase):
             for name in TABLES:
                 self._import_table(s, name, data[name], res)
             self._fix_sequences(s, tid)
+            deadlines.add_missing_reminders(s, tid)
             admin = actor or next((uuid.UUID(r["user_id"]) for r in data["tenant_users"]
                                    if r.get("role_code") == Role.TENANT_ADMIN.value), None)
             audit.record(s, self.clock(), user_id=admin, tenant_id=tid, action="podaci.uvezeni",

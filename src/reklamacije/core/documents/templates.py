@@ -29,6 +29,7 @@ from reklamacije.core.documents.model import (
 from reklamacije.core.documents.style import DEFAULT_STYLE, DocumentStyle, fill
 from reklamacije.core.errors import ValidationError
 from reklamacije.core.script import Raw
+from reklamacije.core.text import local_time
 
 KINDS: dict[str, str] = {
     "potvrda_prijema": "Potvrda o prijemu reklamacije",
@@ -351,7 +352,7 @@ def internal_sheet(inp: DocInput) -> Document:
         ("Zahtev potrošača", _request(c)),
         ("Dokaz o kupovini", c.proof_of_purchase), ("Datum kupovine", _d(c.purchase_date)),
         ("Broj fakture", Raw(c.invoice_number or "")), ("Broj otpremnice", Raw(c.delivery_note_number or "")),
-        ("Potvrda o prijemu izdata", _dt(c.receipt_confirmation_at)),
+        ("Potvrda o prijemu izdata", _dt(c.receipt_confirmation_at and local_time(c.receipt_confirmation_at))),
         ("Odluka", label(DECISION_LABELS, Decision, c.decision)),
         ("Odgovor poslat / primljen", _join(_d(c.response_sent_at), _d(c.response_delivered_at), sep=" / ")),
         ("Način dostavljanja odgovora", label(DELIVERY_LABELS, DeliveryMethod, c.response_delivery_method)),
