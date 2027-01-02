@@ -1392,3 +1392,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Sinhronizacija koja je donela promene osvežava samo kontrolnu tablu: na ostalim stranicama bi se izgubio izbor ili prikazan izveštaj.
 - Pregled PDF-a crta strane dok ukupno ne pređu 150 miliona piksela (`MAX_PREVIEW`), zbog memorije na 32-bitnom Windows-u.
 - Menjaju se program na računaru i Android aplikacija (nov APK); `SERVER_REVISION` ostaje 56.
+
+## ADR-092: Otvorena reklamacija posle otključavanja (02.01.2027, izmena 58)
+
+- Odobrio vlasnik 02.01.2027. posle pregleda izmene 57.
+- Posle otključavanja otvorena reklamacija se ponovo čita, osim kada je iz nje otvoren drugi prozor: započeta izmena ostaje vezana za
+  verziju sa kojom je počela, pa provera istovremenih izmena i dalje važi.
+- Menjaju se program na računaru i Android aplikacija (nov APK); `SERVER_REVISION` ostaje 56.

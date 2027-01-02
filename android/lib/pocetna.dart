@@ -28,7 +28,6 @@ class _GlavniState extends State<Glavni> {
   String? _greska;
   bool _ucitava = true;
   int _kartica = 0, _krug = 0;
-  bool _zakljucano = false;
 
   Api get _api => widget.sesija.api;
   Mapa get _ja => widget.sesija.ja ?? const {};
@@ -36,21 +35,14 @@ class _GlavniState extends State<Glavni> {
   @override
   void initState() {
     super.initState();
-    widget.sesija.addListener(_otkljucano);
+    widget.sesija.otkljucavanja.addListener(_sve);
     _osvezi();
   }
 
   @override
   void dispose() {
-    widget.sesija.removeListener(_otkljucano);
+    widget.sesija.otkljucavanja.removeListener(_sve);
     super.dispose();
-  }
-
-  /// Dok je telefon bio zaključan rokovi su možda istekli, pa se posle otključavanja sve čita ponovo.
-  void _otkljucano() {
-    final faza = widget.sesija.faza;
-    if (_zakljucano && faza == Faza.rad) _sve();
-    _zakljucano = faza == Faza.zakljucano;
   }
 
   /// Od izmene 55 server prvo šalje najhitnije; stariji počinje od najnovijih, pa se zbog njega čita i poslednja strana.

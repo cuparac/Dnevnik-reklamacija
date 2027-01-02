@@ -310,13 +310,11 @@ class MainFrame(wx.Frame):
         """Naknadno poslate reklamacije osvežavaju prikaz; za odbijenu se jednom pojavi poruka (ADR-045)."""
         if not self.IsShown():
             return
-        if mode.sent_count != self._sent_seen:
-            self._sent_seen = mode.sent_count
+        sent, changed = mode.sent_count != self._sent_seen, mode.change_count != self._changes_seen
+        self._sent_seen, self._changes_seen = mode.sent_count, mode.change_count
+        # tuđe promene osvežavaju samo tablu: na drugim stranicama bi se izgubio izbor ili izveštaj
+        if sent or (changed and self.sidebar.active == "dashboard"):
             self.refresh_current()
-        if mode.change_count != self._changes_seen:  # samo tabla: na drugim stranicama bi se izgubio izbor ili izveštaj
-            self._changes_seen = mode.change_count
-            if self.sidebar.active == "dashboard":
-                self.refresh_current()
         new = {r.id for r in mode.unsent() if r.state == PROBLEM} - self._problems_told
         if not new or self._telling:
             return
@@ -497,8 +495,17 @@ class MainFrame(wx.Frame):
             self._seller_removed()
             if self.sidebar.active in ("dashboard", "notifications"):  # možda je u međuvremenu počeo nov dan
                 self.refresh_current()
+            self._reload_open_complaint()
         else:
             self.close_program()  # „Prekid“ na zaključanom ekranu zatvara program (ne vodi na prijavu)
+
+    def _reload_open_complaint(self) -> None:
+        """Otvorena reklamacija posle otključavanja. Ako je iz nje otvorena izmena, ne dira se: izmena mora da ostane
+        vezana za podatke sa kojima je počela (inače bi tuđa novija izmena bila prepisana bez upozorenja)."""
+        windows = [w for w in wx.GetTopLevelWindows() if w.IsShown()]  # pyright: ignore[reportCallIssue] – greška u wx stub-u
+        for w in windows:
+            if isinstance(w, ComplaintDetailDialog) and not any(x.GetParent() is w for x in windows):
+                w.reload()
 
     def _seller_removed(self) -> None:
         """Administrator je sa spiska uklonio prodavca koji je ovde radio: posle otključavanja se bira ponovo."""

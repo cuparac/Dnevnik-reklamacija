@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 58 – 02.01.2027. (verzija 0.9.0)
+
+Menja se samo program na računarima; server može da ostane na izmeni 56. Android važi kada se napravi nova aplikacija.
+
+- **Kontrolna tabla:** kada stigne nova reklamacija, spisak ostaje na mestu do kog ste ga pomerili.
+- **Otvorena reklamacija** se posle otključavanja ponovo učita, pa rok i status nisu od juče. Ako je u njoj započeta izmena, ostaje kako
+  je bila. Isto važi u Android aplikaciji.
+- **Vraćanje oštećene baze iz kopije:** lozinka nalepljena sa razmakom na kraju sada radi, kao i pri prijavi.
+
 ## Izmena 57 – 02.01.2027. (verzija 0.9.0)
 
 Menja se samo program na računarima; server može da ostane na izmeni 56. Android važi kada se napravi nova aplikacija.

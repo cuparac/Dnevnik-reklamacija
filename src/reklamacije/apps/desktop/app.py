@@ -179,7 +179,7 @@ def offer_restore(ctx: AppContext, exc: CorruptedDatabaseError) -> bool:
             return False
         pw_dlg = wx.PasswordEntryDialog(None, _("Lozinka administratora:"), title)
         ok = pw_dlg.ShowModal() == wx.ID_OK
-        password = pw_dlg.GetValue()
+        password = pw_dlg.GetValue().strip()  # kao pri prijavi
         pw_dlg.Destroy()
         if not ok:
             return False

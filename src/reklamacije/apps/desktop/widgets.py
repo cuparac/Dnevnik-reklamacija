@@ -545,7 +545,7 @@ class VirtualTable(wx.ListCtrl):
         self.SetItemCount(len(rows))
         if new not in (-1, index):
             self.Select(new)
-            self.Focus(new)
+            self.SetItemState(new, wx.LIST_STATE_FOCUSED, wx.LIST_STATE_FOCUSED)  # ``Focus`` bi i pomerio spisak
         self.Refresh()
 
     def selected(self) -> Any | None:

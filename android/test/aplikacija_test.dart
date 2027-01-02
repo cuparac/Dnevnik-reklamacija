@@ -215,7 +215,8 @@ void main() {
   });
 
   testWidgets('promena statusa: šalje verziju, vraća se i osvežava prikaz', (t) async {
-    final (s, api, _) = nova();
+    var sada = DateTime(2026);
+    final (s, api, _) = nova(sat: () => sada);
     var status = 'primljena', verzija = 3;
     api.odgovori['/ja'] = (_) => ja()..['statusi'] = {'primljena': 'Primljena', 'u_obradi': 'U obradi'};
     api.odgovori['/reklamacije/x'] = (_) => <String, dynamic>{
@@ -236,6 +237,13 @@ void main() {
     await t.tap(find.text('Petar Petrović'));
     await t.pumpAndSettle();
     expect(find.text('Upiši odgovor'), findsOneWidget); // sledeći korak je odgovor, ne zatvaranje
+    api.pozivi.clear();
+    s.uPozadinu();
+    sada = sada.add(const Duration(hours: 11));
+    await s.izPozadine();
+    await s.otkljucaj();
+    await t.pumpAndSettle();
+    expect(api.pozivi.where((p) => p.$1 == '/reklamacije/x'), hasLength(1)); // posle otključavanja rok nije od juče
     await t.tap(find.text('Status'));
     await t.pumpAndSettle();
     await t.tap(find.text('Sačuvaj status'));

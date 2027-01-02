@@ -25,6 +25,18 @@ class _EkranReklamacijeState extends State<EkranReklamacije> {
   Mapa get _ja => widget.sesija.ja ?? const {};
   Future<Mapa> _citaj() async => await _api.zovi('/reklamacije/${widget.id}') as Mapa;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.sesija.otkljucavanja.addListener(_osvezi);
+  }
+
+  @override
+  void dispose() {
+    widget.sesija.otkljucavanja.removeListener(_osvezi);
+    super.dispose();
+  }
+
   Future<void> _osvezi() async {
     final nova = _citaj();
     setState(() {

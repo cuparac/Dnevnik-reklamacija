@@ -82,8 +82,12 @@ class Sesija extends ChangeNotifier {
       await _udji();
     } else {
       _na((ja!['prodavci'] as List).isNotEmpty && ((ja!['prodavac'] as String?) ?? '').isEmpty ? Faza.prodavac : Faza.rad);
+      if (faza == Faza.rad) otkljucavanja.value++;
     }
   }
+
+  /// Dok je telefon bio zaključan rokovi su možda istekli, pa ekrani na ovo ponovo čitaju podatke.
+  final otkljucavanja = ValueNotifier(0);
 
   void uPozadinu() => _uPozadini ??= _sat();
 

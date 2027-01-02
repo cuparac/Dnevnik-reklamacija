@@ -129,6 +129,9 @@ def test_dashboard_follows_server_changes():
         me.sidebar.active, mode.change_count = active, count
         MainFrame._unsent_news(me, mode)  # type: ignore[arg-type]
     assert done == ["dashboard", "dashboard"]  # bez promene i na drugoj stranici se ne osvežava
+    mode.sent_count, mode.change_count = 1, 4
+    MainFrame._unsent_news(me, mode)  # type: ignore[arg-type]
+    assert len(done) == 3  # poslato i primljeno zajedno – jedno osvežavanje
 
 
 def test_mark_all_stops_at_first_error(frame, monkeypatch):
@@ -200,3 +203,41 @@ def test_table_keeps_the_same_complaint_selected(frame):
     assert table.selected() is a and table.GetSelectedItemCount() == 1
     table.set_rows([c, b])
     assert table.selected() is None
+
+
+def test_list_stays_where_the_user_scrolled(frame):
+    from reklamacije.apps.desktop.widgets import Column, VirtualTable
+
+    table = VirtualTable(frame, [Column("Broj", 80, lambda r: str(r.id))])
+    table.SetSize(300, 200)
+    rows = [SimpleNamespace(id=i) for i in range(60)]
+    table.set_rows(rows)
+    table.Select(0)
+    table.EnsureVisible(50)
+    top = table.GetTopItem()
+    assert top > 1
+    table.set_rows([SimpleNamespace(id=99), *rows])
+    assert table.GetTopItem() == top and table.selected() is rows[0]
+
+
+@pytest.mark.local_only
+def test_open_complaint_reloads_after_unlock(world, frame, tmp_path):
+    from reklamacije.apps.desktop.main_frame import MainFrame
+    from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
+    from reklamacije.core.complaints.status import Status
+    from integration.test_complaints import b2c
+
+    complaints = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    dlg = ComplaintDetailDialog(frame, state(world), cid, tmp_path)
+    dlg.Show()
+    before = dlg.c.status
+    complaints.change_status(world.admin, cid, Status.U_OBRADI)
+    edit = wx.Dialog(dlg)
+    edit.Show()
+    MainFrame._reload_open_complaint(SimpleNamespace())  # type: ignore[arg-type]
+    assert dlg.c.status == before  # započeta izmena ostaje vezana za stare podatke
+    edit.Destroy()
+    MainFrame._reload_open_complaint(SimpleNamespace())  # type: ignore[arg-type]
+    assert dlg.c.status == Status.U_OBRADI
+    dlg.Destroy()
