@@ -115,6 +115,40 @@ def test_same_web_entry_sent_twice_at_once(live, server_db, firm, monkeypatch): 
     assert one.number == two.number and one.complaint_id == two.complaint_id == own
 
 
+def test_store_is_not_deleted_while_a_complaint_is_entered(live, server_db, firm, monkeypatch):  # noqa: F811
+    """ADR-069: unos koji je počeo pre brisanja se sačuva, a brisanje se odbije – bez uzajamnog čekanja."""
+    from reklamacije.core.services import numbering
+    from reklamacije.core.services.org import OrgService, StoreData
+
+    a = firm.admin
+    store = a.org.create_store(a.ctx, firm.entity, StoreData(name="Nova", code="N"))
+    svc, org, started = ComplaintService(server_db.data), OrgService(server_db.data), threading.Event()
+    real = numbering.allocate
+
+    def slow_number(*x, **k):  # noqa: ANN002, ANN003, ANN202
+        r = real(*x, **k)
+        started.set()
+        time.sleep(0.5)
+        return r
+
+    monkeypatch.setattr(numbering, "allocate", slow_number)
+    d = B2CInput(store_id=store, consumer=ConsumerData(name="Petar", phone="060"), received_at=datetime(2026, 12, 9, 10),
+                 purchase_date=date(2026, 11, 20), proof_of_purchase="1", consumer_request=ConsumerRequest.OPRAVKA,
+                 defect_description="Ne radi.", items=[ItemInput(name="Fen")])
+
+    def enter():  # noqa: ANN202
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            return svc.create_from_web(a.ctx, d, uuid.uuid4())
+
+    def remove() -> None:
+        assert started.wait(10)
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            org.delete_store(a.ctx, store)
+
+    saved, refused = together(enter, remove)
+    assert saved.number and isinstance(refused, ValidationError) and "ima reklamacije" in str(refused)
+
+
 def test_closed_complaint_keeps_its_attachments(live, server_db, firm):  # noqa: F811
     a = firm.admin
     cid = b2c(firm.shop.login("ana"), firm.store, data=b"%PDF-1.4 racun").complaint_id

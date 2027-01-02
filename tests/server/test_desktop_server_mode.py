@@ -253,6 +253,20 @@ def test_deleted_user_name_reused_syncs(live, tmp_path):
             if u.username == "prodavac"] == [("prodavac", "Prodavac Novi")]
 
 
+def test_deleted_store_disappears_from_other_computers(live, tmp_path):
+    """ADR-069: brisanje prodavnice stiže i u kopiju drugog računara."""
+    a = first_admin(live, tmp_path)
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Trgovina d.o.o.", city="Beograd"))
+    wrong = a.org.create_store(a.ctx, entity, StoreData(name="Greškom", code="X"))
+    reg = ServerConnection(HttpTransport(live.url)).register_device(a.conn.create_device_code(), "Kasa")
+    b = computer(live.url, tmp_path, reg.device_token, "admin")
+    b.mode.sync()
+    assert len(b.mode.local["org"].list_stores(b.ctx, entity)) == 1
+    a.org.delete_store(a.ctx, wrong)
+    b.mode.sync()
+    assert b.mode.local["org"].list_stores(b.ctx, entity) == []
+
+
 def test_store_account_seller_through_server(live, tmp_path):
     """ADR-038: prodavac se bira na serveru (za prijavu), ime mora biti sa spiska; posle ponovne prijave
     isti prodavac radi dalje; server ga upisuje uz reklamaciju."""

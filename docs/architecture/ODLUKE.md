@@ -1195,3 +1195,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   zapis i zato se čuvaju. Prijave i kodovi se brišu 90 dana posle isteka.
 - „Danas“ je dan po vremenu računara (na serveru `TZ=Europe/Belgrade`), a ne po UTC.
 - Brisanje probnih reklamacija (ADR-058) ostaje do 04.01.2027, pa se uklanja iz koda u sledećoj izmeni.
+
+## ADR-069: Brisanje prodavnice bez reklamacija (02.01.2027, izmena 32)
+
+- Odobrio vlasnik 02.01.2027. Briše administrator, trajno, zajedno sa numeracijom; u evidenciji ostaje naziv.
+- Odbija se ako prodavnica ima ijednu reklamaciju (istorija i brojevi ostaju), određen računar za unos (moguće neposlate reklamacije, ADR-045) ili
+  ako je u opsegu nekog korisnika: brisanjem opsega korisnik bi video celu firmu.
+- Brave idu redom numeracija pa prodavnica, kao pri unosu, pa se brisanje i unos ne čekaju uzajamno. Kopije na računarima dobijaju brisanje
+  postojećom sinhronizacijom. Uz stariji server dugme se ne prikazuje.

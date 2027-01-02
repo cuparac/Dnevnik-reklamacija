@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 32 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite i server i računare. Ova izmena sadrži i sve iz izmene 31.
+
+- **Obriši prodavnicu…** (Organizacija): administrator može da obriše prodavnicu koja nema nijednu reklamaciju, na primer unetu greškom.
+  Prodavnica sa reklamacijama se i dalje samo isključuje.
+- **Nova lozinka…** (Korisnici): program sada potvrdi da je lozinka postavljena.
+
 ## Izmena 31 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle pregleda celog programa. Nadogradite i server i računare.

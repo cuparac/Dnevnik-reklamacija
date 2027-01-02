@@ -17,7 +17,7 @@ from reklamacije.core.services.audit import AuditService
 from reklamacije.core.services.auth import AppSession
 from reklamacije.core.services.complaints import SearchFilter
 from reklamacije.core.services.org import EntityData, StoreData
-from reklamacije.infrastructure.database.models import Store
+from reklamacije.infrastructure.database.models import Store, new_id
 
 from integration.test_complaints import b2c
 
@@ -387,3 +387,28 @@ def test_admin_edits_and_deletes_users(world):
         users.update_user(op_ctx, worked, "prodavac2", "Hakovano")
     kinds = {e.action for e in AuditService(world.store, world.clock).list_for_tenant(world.admin, world.tenant)}
     assert {"korisnik.izmenjen", "korisnik.obrisan"} <= kinds
+
+
+def test_only_store_without_complaints_can_be_deleted(world):
+    """ADR-069: istorija, neposlate reklamacije i opseg korisnika se ne gube brisanjem prodavnice."""
+    org, users = world.svc["org"], world.svc["users"]
+    b2c(world)
+    with pytest.raises(ValidationError, match="ima reklamacije"):
+        org.delete_store(world.admin, world.store_a)
+    wrong = org.create_store(world.admin, world.entity, StoreData(name="Greškom", code="X"))
+    seller = users.create_user(world.admin, "greska", "Greška", PASSWORD, Role.OPERATOR)
+    users.set_scopes(world.admin, seller, [Scope(business_entity_id=world.entity, store_id=wrong, module="B2C")])
+    with pytest.raises(ValidationError, match="opsegu"):
+        org.delete_store(world.admin, wrong)
+    users.delete_user(world.admin, seller)
+    org.assign_device(world.admin, wrong, new_id(), "Kasa")
+    with pytest.raises(ValidationError, match="neposlate"):
+        org.delete_store(world.admin, wrong)
+    org.assign_device(world.admin, wrong, None, "")
+    oper = users.create_user(world.admin, "oper", "Oper", PASSWORD, Role.OPERATOR)
+    with pytest.raises(PermissionDenied):
+        org.delete_store(world.svc["auth"].context(oper, world.tenant), wrong)
+    org.delete_store(world.admin, wrong)
+    assert wrong not in {x.id for x in org.list_stores(world.admin, world.entity)}
+    assert "prodavnica.obrisana" in {e.action for e in AuditService(world.store, world.clock).list_for_tenant(world.admin, world.tenant)}
+    org.create_store(world.admin, world.entity, StoreData(name="Greškom", code="X"))  # naziv i oznaka su slobodni

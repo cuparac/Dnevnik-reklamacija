@@ -18,7 +18,7 @@ from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, numbering
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.text import natural_key
-from reklamacije.infrastructure.database.models import BusinessEntity, NumberingSequence, Store
+from reklamacije.infrastructure.database.models import BusinessEntity, Complaint, NumberingSequence, Store, UserPermission
 
 
 @dataclass
@@ -251,6 +251,34 @@ class OrgService(ServiceBase):
             st.is_active, st.updated_by, st.version = active, ctx.user_id, st.version + 1
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="prodavnica.izmenjena", object_type="store", object_id=st.id)
+
+    def delete_store(self, ctx: AuthContext, store_id: uuid.UUID) -> None:
+        """Brisanje samo prodavnice bez ijedne reklamacije (npr. unete greškom – ADR-069); ostale se isključuju."""
+        tid = self._tid(ctx)
+        with self.store.session() as s, s.begin():
+            st = s.get(Store, store_id)
+            if st is None or st.tenant_id != tid:
+                raise NotFound("Prodavnica nije pronađena.")
+            # isti redosled brava kao pri unosu (numeracija, pa prodavnica): unos koji je u toku prvo se završi
+            seq = numbering.lock(s, numbering.sequence_for(s, tid, "B2C", st.business_entity_id, st.id).id)
+            s.refresh(st, with_for_update=True)
+            if s.scalar(select(Complaint.id).where(Complaint.store_id == st.id).limit(1)) is not None:
+                raise ValidationError("Prodavnica ima reklamacije, pa se ne može obrisati. Isključite je: Izmeni prodavnicu "
+                                      "i numeraciju… → skinite „Aktivna“.")
+            if st.device_id is not None:  # na tom računaru mogu biti reklamacije koje još nisu poslate
+                raise ValidationError("Prodavnica ima računar za unos, a na njemu mogu biti neposlate reklamacije. Pošaljite ih, "
+                                      "pa u „Računar za unos…“ uklonite računar i ponovite brisanje.")
+            if s.scalar(select(UserPermission.id).where(UserPermission.store_id == st.id).limit(1)) is not None:
+                # bez opsega bi korisnik video celu firmu, zato se opseg ne briše sam
+                raise ValidationError("Prodavnica je u opsegu nekog korisnika. U delu Korisnici mu prvo promenite opseg.")
+            name = st.name
+            if seq is not None:
+                s.delete(seq)
+                s.flush()  # redom: numeracija, prodavnica (strani ključevi)
+            s.delete(st)
+            s.flush()
+            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid, action="prodavnica.obrisana",
+                         object_type="store", object_id=store_id, details={"naziv": name})
 
     def assign_device(self, ctx: AuthContext, store_id: uuid.UUID, device_id: uuid.UUID | None, device_name: str,
                       next_number: int | None = None) -> None:

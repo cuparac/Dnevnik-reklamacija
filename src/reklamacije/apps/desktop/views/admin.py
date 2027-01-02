@@ -103,6 +103,8 @@ class OrganizationView(wx.Panel):
         # rad bez veze (ADR-045) – samo uz server koji to podržava
         if state.server is not None and state.server.info.actions is not None and state.supports("complaints", "receive_b2c"):
             items.append((_("Računar za unos…"), self._store_device))
+        if state.supports("org", "delete_store"):  # izmena 32; stariji server ne briše prodavnice
+            items.append((_("Obriši prodavnicu…"), self._delete_store))
         s.Add(_toolbar(self, items), 0, wx.LEFT | wx.BOTTOM, 18)
         self.SetSizer(s)
 
@@ -175,6 +177,20 @@ class OrganizationView(wx.Panel):
             show_info(self, _("Izaberite prodavnicu."))
             return
         self._run(ad.StoreDialog(self, self.state, e.id, st))
+
+    def _delete_store(self, _evt: wx.CommandEvent) -> None:
+        st = self.stores.selected()
+        if st is None:
+            show_info(self, _("Izaberite prodavnicu."))
+            return
+        if not confirm(self, _(f"Obrisati prodavnicu „{st.name}“? Ovo se ne može vratiti.\n\n"
+                               "Brisanje je moguće samo ako prodavnica nema nijednu reklamaciju. Ostale isključite: "
+                               "„Izmeni prodavnicu i numeraciju…“ → „Aktivna“.")):
+            return
+        if run_action(self, lambda: self.state.org.delete_store(self.state.user, st.id) or True):
+            show_info(self, _("Prodavnica je obrisana."))
+            self.refresh_all()
+            self.on_changed()
 
     def _store_device(self, _evt: wx.CommandEvent) -> None:
         from reklamacije.apps.desktop.unsent_ui import choose_store_device
@@ -333,9 +349,7 @@ class UsersView(wx.Panel):
         dlg = wx.PasswordEntryDialog(self, _(f"Nova lozinka za {r.display_name}:"), _("Nova lozinka"))
         if dlg.ShowModal() == wx.ID_OK:
             pwd = dlg.GetValue()
-            if run_action(self, lambda: self.state.users.reset_password(self.state.user, r.user_id, pwd)) is None:
-                pass
-            else:
+            if run_action(self, lambda: self.state.users.reset_password(self.state.user, r.user_id, pwd) or True):
                 show_info(self, _("Lozinka je postavljena."))
         dlg.Destroy()
 

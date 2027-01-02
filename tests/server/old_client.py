@@ -149,6 +149,11 @@ if hasattr(mode.connection, "clear_trial_data"):  # izmena 21; ovde se samo prov
         raise AssertionError("brisanje nije odbijeno")
 
     step("brisanje probnih reklamacija traži potvrdu", refused)
+if "delete_store" in dir(SERVICES["org"]):  # izmena 32
+    from reklamacije.core.services.org import StoreData
+
+    step("brisanje prodavnice bez reklamacija",
+         lambda: p["org"].delete_store(ctx, p["org"].create_store(ctx, entity, StoreData(name="Greškom", code="X"))))
 step("sinhronizacija administratora", mode.sync)
 mode.online = False
 step("pregled bez veze", lambda: p["complaints"].get(ctx, cid))

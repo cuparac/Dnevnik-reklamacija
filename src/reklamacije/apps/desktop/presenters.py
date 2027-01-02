@@ -434,6 +434,7 @@ AUDIT_LABELS = {
     "pravno_lice.sablon": "Izmenjen izgled dokumenata",
     "pravno_lice.sablon_podrazumevani": "Vraćen podrazumevani izgled dokumenata",
     "prodavnica.kreirana": "Dodata prodavnica", "prodavnica.izmenjena": "Izmenjena prodavnica",
+    "prodavnica.obrisana": "Obrisana prodavnica",
     "prodavnica.racunar": "Određen računar za unos", "numeracija.izmenjena": "Izmenjena numeracija",
     "podesavanje.izmenjeno": "Izmenjeno podešavanje", "praznik.dodat": "Dodat praznik",
     "praznik.uklonjen": "Uklonjen praznik", "mejl.poslat": "Poslat mejl iz programa",
