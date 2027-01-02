@@ -390,6 +390,8 @@ def test_old_closed_attachments_are_fetched_on_demand(live, tmp_path, monkeypatc
     r_open = b2c(a, store, data=b"%PDF-1.4 otvorena")
     r_old = b2c(a, store, data=b"%PDF-1.4 stara")
     a.complaints.change_status(a.ctx, r_old.complaint_id, Status_.STORNIRANA, "Greška u unosu.")
+    r_removed = b2c(a, store, data=b"%PDF-1.4 uklonjena")  # uklonjen prilog se ne preuzima
+    a.complaints.remove_attachment(a.ctx, a.complaints.get(a.ctx, r_removed.complaint_id)["documents"][0].id, "greška")
     monkeypatch.setattr(replica_mod, "RECENT_DAYS", 0)  # obe su „starije“ – presudi da li je zatvorena
     a.replica.rebuild()
     a.mode.local = {name: cls(a.replica.store) for name, cls in SERVICES.items()}

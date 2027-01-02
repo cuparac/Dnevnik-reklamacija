@@ -670,7 +670,10 @@ def test_warning_before_certificate_expires(tmp_path):
     folder = tmp_path / "s"
     certificates.create(folder, ["localhost"], now=made)
     cert = folder / "server.crt"
-    assert certificates.warning(cert, end - timedelta(days=61)) == ""
-    assert "važi do 24.03.2029" in certificates.warning(cert, end - timedelta(days=59))
+    pem = cert.read_bytes()
+    assert certificates.warning(pem, end - timedelta(days=61)) == ""
+    assert "važi do 24.03.2029" in certificates.warning(pem, end - timedelta(days=59))
+    assert "Sertifikat firme" in certificates.warning(pem, made + timedelta(days=certificates.CA_DAYS - 59))
     certificates.create(folder, ["localhost"], now=end)
-    assert certificates.warning(cert, end) == ""
+    assert "važi do" in certificates.warning(pem, end)  # dok se server ne pokrene ponovo, koristi stari
+    assert certificates.warning(cert.read_bytes(), end) == ""

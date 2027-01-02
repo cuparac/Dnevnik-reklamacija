@@ -137,13 +137,18 @@ def ca_fingerprint(folder: Path) -> str:
     return fingerprint(ca.public_bytes(serialization.Encoding.DER))
 
 
-def warning(cert_file: Path, now: datetime | None = None) -> str:
-    """Upozorenje administratoru pre isteka sertifikata servera (ADR-070); prazno – važi još dovoljno dugo."""
+def warning(pem: bytes, now: datetime | None = None) -> str:
+    """Upozorenje administratoru pre isteka sertifikata (ADR-070); prazno – važi još dovoljno dugo. ``pem`` je ono sa čim je
+    server pokrenut: posle obnove upozorenje ostaje dok se server ne pokrene ponovo, jer do tada koristi stari."""
     try:
-        until = x509.load_pem_x509_certificate(cert_file.read_bytes()).not_valid_after_utc  # prvi u lancu je serverov
-    except (OSError, ValueError):
-        return ""  # fajl se upravo menja; neispravan sertifikat server ionako ne prihvata pri pokretanju
-    if until - (now or datetime.now(UTC)) > timedelta(days=WARN_DAYS):
+        until, *chain = [c.not_valid_after_utc for c in x509.load_pem_x509_certificates(pem)]  # prvi je serverov
+    except ValueError:
+        return ""  # neispravan sertifikat server ionako ne prihvata pri pokretanju
+    soon = (now or datetime.now(UTC)) + timedelta(days=WARN_DAYS)
+    if chain and min(chain) < soon:
+        return (f"Sertifikat firme, kojim je potpisan sertifikat servera, važi do {min(chain).astimezone():%d.%m.%Y}. Posle toga "
+                "računari i telefoni ne mogu da se povežu. Javite onome ko održava server: posle zamene svi računari se ponovo povezuju.")
+    if until >= soon:
         return ""
     return (f"Sertifikat servera važi do {until.astimezone():%d.%m.%Y}. Posle toga računari i telefoni ne mogu da se povežu. "
-            "Obnovite ga na vreme (uputstvo za server, odeljak 8).")
+            "Obnovite ga na vreme i ponovo pokrenite server (uputstvo za server, odeljak 8).")

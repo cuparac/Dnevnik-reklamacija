@@ -28,6 +28,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, FastAPI, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import DBAPIError
 
 from reklamacije.apps.server import heic, video
 from reklamacije.apps.server.client_ip import client_ip
@@ -372,6 +373,16 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         code = next((c for t, c in STATUS.items() if isinstance(exc, t)), 400)
         # "vrsta" – da program podigne istu vrstu greške kao lokalno (npr. sukob izmena)
         return JSONResponse({"greska": str(exc), "vrsta": type(exc).__name__}, status_code=code)
+
+    @app.exception_handler(DBAPIError)
+    async def _simultaneous(req: Request, exc: DBAPIError) -> JSONResponse:
+        """Dva korisnika su u isto vreme upisala isto (23505), obrisala ono na šta drugi pokazuje (23503) ili se uzajamno
+        čekala (40P01): baza je drugi upis poništila, pa je dovoljno ponoviti ga."""
+        if getattr(exc.orig, "sqlstate", None) not in ("23505", "23503", "40P01"):
+            return await _unexpected(req, exc)
+        log.warning("Istovremena izmena je odbijena: %s", type(exc.orig).__name__)
+        return await _domain_error(req, ConflictError("Neko je u isto vreme menjao iste podatke, pa izmena nije sačuvana. "
+                                                      "Osvežite prikaz i pokušajte ponovo."))
 
     def _owner_may(request: Request) -> bool:
         host = request.client.host if request.client is not None else ""

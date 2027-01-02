@@ -171,7 +171,8 @@ class CatalogService(ServiceBase):
             elsewhere = set(s.scalars(used.where(Complaint.tenant_id == tid, Complaint.business_entity_id != entity_id)))
             wanted = None if ids is None else set(ids)
             for row in s.scalars(select(model).where(
-                    model.tenant_id == tid, model.business_entity_id.is_(None), *conds)):
+                    model.tenant_id == tid, model.business_entity_id.is_(None), *conds)
+                    .order_by(model.id).with_for_update()):  # dva administratora: drugi dobija samo ono što je ostalo
                 if wanted is not None and row.id not in wanted:
                     continue
                 if row.id in elsewhere:

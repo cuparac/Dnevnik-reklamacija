@@ -129,8 +129,13 @@ case "${1:-}" in
 esac
 
 # jedna nadogradnja u isto vreme (ručna i noćna)
+# shortcut: posle nestanka struje isti broj procesa može da ima neki drugi program; tada važi poruka o brisanju foldera
+if [ -f "$ZAKLJUCAN/proces" ] && ! kill -0 "$(cat "$ZAKLJUCAN/proces")" 2>/dev/null; then
+    rm -rf "$ZAKLJUCAN"  # prekinuta nadogradnja (npr. nestanak struje)
+fi
 mkdir "$ZAKLJUCAN" 2>/dev/null || greska "Nadogradnja je već u toku (ako nije: obrišite folder $ZAKLJUCAN)."
 trap 'rm -rf "$ZAKLJUCAN"' EXIT
+echo $$ > "$ZAKLJUCAN/proces"
 trap 'exit 1' INT TERM
 
 if [ "${1:-}" = "--proveri" ]; then

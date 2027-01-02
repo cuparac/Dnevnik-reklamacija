@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import uuid
 from dataclasses import fields
+from pathlib import Path
 
 import wx
 
@@ -12,7 +13,7 @@ from reklamacije.apps.desktop import theme
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import ROLE_LABELS, parse_date, parse_int
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import FormDialog
+from reklamacije.apps.desktop.widgets import FormDialog, read_file
 from reklamacije.core.complaints import activities, lists
 from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.errors import DomainError, ValidationError
@@ -135,8 +136,9 @@ class EntityDialog(FormDialog):
         with wx.FileDialog(self, _("Izaberite logo"), wildcard="Slike (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
                            style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dlg:
             if dlg.ShowModal() == wx.ID_OK:
-                with open(dlg.GetPath(), "rb") as fh:
-                    self._use_logo(fh.read())
+                data = read_file(self, Path(dlg.GetPath()))
+                if data is not None:
+                    self._use_logo(data)
 
     def _use_logo(self, data: bytes) -> None:
         if not self._show_logo(data):
@@ -336,11 +338,14 @@ class UserDialog(FormDialog):
         f.text("display", _("Ime i prezime"), required=True)
         f.text("username", _("Korisničko ime"), required=True)
         f.text("password", _("Početna lozinka"), required=True, password=True)
+        f.text("password2", _("Ponovite lozinku"), required=True, password=True)
         self.rights = RightsPanel(self, Role.OPERATOR, None)
         self.finish(note=_("Opseg (pravno lice, prodavnica, B2B/B2C) podešavate posle kreiranja."))
 
     def submit(self) -> bool:
         f = self.form
+        if f.get("password") != f.get("password2"):
+            raise ValidationError(_("Lozinke se ne poklapaju."))
         self.state.users.create_user(self.state.user, f.get("username"), f.get("display"), f.get("password"),
                                      self.rights.role, self.rights.actions)
         return True

@@ -38,7 +38,7 @@ class _GlavniState extends State<Glavni> {
     _osvezi();
   }
 
-  /// Najhitnije su najstarije, a spisak počinje od najnovijih – zato se čita i poslednja strana.
+  /// Od izmene 55 server prvo šalje najhitnije; stariji počinje od najnovijih, pa se zbog njega čita i poslednja strana.
   Future<List<Mapa>> _grupa(String grupa) async {
     Future<Mapa> strana(int n) async => await _api.zovi('/pretraga', {'tekst': '', 'grupa': grupa, 'strana': n}) as Mapa;
     final d = await strana(1);

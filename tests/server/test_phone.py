@@ -6,7 +6,7 @@ from __future__ import annotations
 import base64
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -151,6 +151,22 @@ def test_token_mode_for_android_app(env):
                    headers={"X-Dnevnik-Uredjaj": device}).json()["token"]
     assert not p.cookies
     assert p.get(f"{T}/ja", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+
+
+def test_most_urgent_come_first(env):
+    """„Istekao rok“: najstariji rok je prvi, iako je reklamacija primljena poslednja."""
+    from sqlalchemy import update
+
+    from reklamacije.infrastructure.database.models import ComplaintDeadline
+
+    first, second = (new_complaint(env.svc, env.store).complaint_id for _ in range(2))
+    p = env.signed_in()
+    for urgent, other in ((first, second), (second, first)):
+        with env.db.system.session() as s, s.begin():
+            for cid, due in ((urgent, date(2026, 1, 5)), (other, date(2026, 1, 9))):
+                s.execute(update(ComplaintDeadline).where(ComplaintDeadline.complaint_id == cid).values(due_date=due))
+        rows = p.post(f"{T}/pretraga", json={"grupa": "istekao"}).json()["redovi"]
+        assert [r["id"] for r in rows] == [str(urgent), str(other)]
 
 
 def test_list_detail_and_changes(env):
@@ -593,8 +609,9 @@ def test_address_behind_caddy(env, monkeypatch):
 
 def test_customer_message(env):
     """ADR-059: server sastavi poruku, a u istoriju ide tek kada zaposleni potvrdi da ju je poslao."""
-    p = env.signed_in()
     cid = new_complaint(env.svc, env.store).complaint_id
+    env.clock.now += timedelta(days=20)  # rok za odgovor je istekao
+    p = env.signed_in()
     d = p.get(f"{T}/reklamacije/{cid}/poruke").json()
     assert len(d["poruke"]) == 6 and d["poruke"][0]["upozorenje"] and len(d["tela"]) == 36
     chosen = p.get(f"{T}/reklamacije/{cid}/poruke", params={"telo": "Tamara Dojčinović"}).json()

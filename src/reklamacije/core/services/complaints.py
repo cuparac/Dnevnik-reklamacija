@@ -942,6 +942,9 @@ class ComplaintService(ServiceBase):
         return q
 
     SORTS = {
+        "due_asc": (select(func.min(ComplaintDeadline.due_date)).where(
+            ComplaintDeadline.complaint_id == Complaint.id, ComplaintDeadline.fulfilled_at.is_(None),
+            ComplaintDeadline.kind.in_(["odgovor", "resavanje"])).correlate(Complaint).scalar_subquery().asc(),),
         "received_desc": (Complaint.received_at.desc(),),
         "received_asc": (Complaint.received_at.asc(),),
         "number_desc": (Complaint.number_year.desc(), func.abs(Complaint.number).desc()),

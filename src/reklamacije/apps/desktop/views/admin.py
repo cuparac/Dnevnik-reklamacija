@@ -441,6 +441,7 @@ class _FirmCatalog(wx.Panel):
 
 class PartnersView(_FirmCatalog):
     KIND, NOUN = "partners", "partnera"
+    LIMIT = 1000
 
     def __init__(self, parent: wx.Window, state: AppState) -> None:
         super().__init__(parent)
@@ -451,7 +452,11 @@ class PartnersView(_FirmCatalog):
         self.search = wx.SearchCtrl(self, size=wx.Size(300, -1), style=wx.TE_PROCESS_ENTER)
         self.search.SetDescriptiveText(_("Naziv ili PIB…"))
         on_search(self.search, self.refresh_all)
-        s.Add(self.search, 0, wx.LEFT | wx.BOTTOM, 18)
+        top = wx.BoxSizer(wx.HORIZONTAL)
+        top.Add(self.search, 0, wx.RIGHT, 12)
+        self.count = theme.muted(self, "")
+        top.Add(self.count, 0, wx.ALIGN_CENTER_VERTICAL)
+        s.Add(top, 0, wx.LEFT | wx.BOTTOM, 18)
         self.list = SimpleList(self, [(_("Naziv"), 240), (_("PIB"), 110), (_("Mesto"), 130), (_("Kontakt"), 160),
                                       (_("Rok odgovor"), 90), (_("Rok rešavanje"), 100), (_("Firma"), 160)])
         self.list.Bind(wx.EVT_LIST_ITEM_ACTIVATED, lambda _e: self._edit(None))
@@ -465,9 +470,11 @@ class PartnersView(_FirmCatalog):
     def refresh_all(self) -> None:
         self.refresh_firm()
         rows = run_action(self, lambda: self.state.catalog.search_partners(
-            self.state.user, self.search.GetValue(), limit=1000, entity_id=self.entity_id)) or []
+            self.state.user, self.search.GetValue(), limit=self.LIMIT, entity_id=self.entity_id)) or []
         self.list.set_rows([(p, [p.name, p.pib, p.city, p.contact_person, str(p.agreed_response_days or ""),
                                  str(p.agreed_resolution_days or ""), self.owner_name(p)]) for p in rows])
+        self.count.SetLabel(_(f"Prikazano prvih {len(rows)} – za ostale upišite naziv ili PIB.") if len(rows) >= self.LIMIT else "")
+        self.Layout()
 
     def _new(self, _evt: wx.CommandEvent) -> None:
         if not self.state.can_any(Action.CATALOG):

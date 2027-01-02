@@ -249,3 +249,22 @@ def test_admin_is_warned_about_disk_space(env, monkeypatch):
         assert text in shown and bool(text) == bool(shown)
         assert seller.get(f"{T}/ja").json()["upozorenje"] == ""
         assert env.pc.get(f"{API}/mogucnosti", headers=auth).json()["slobodno_na_disku"] == gb * 1024 ** 3
+
+
+def test_full_disk_does_not_stop_processing(env, monkeypatch):
+    """Ni zapis o snimku ne može da se upiše: obrada čeka, pa nastavlja kad bude mesta."""
+    monkeypatch.setattr(video, "RETRY", 0.01)
+    real, failed = video.VideoJobs._save, []
+
+    def save(self, job):  # noqa: ANN001, ANN202
+        if job.pokusaja == 1 and not failed:
+            failed.append(1)
+            raise OSError("pun disk")
+        return real(self, job)
+
+    monkeypatch.setattr(video.VideoJobs, "_save", save)
+    p = env.signed_in()
+    cid = new_complaint(env.svc, env.store).complaint_id
+    send(p, cid, MP4)
+    env.app.state.videos.wait_idle()
+    assert failed and len(videos(p, cid)) == 1

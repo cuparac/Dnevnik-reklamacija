@@ -1365,3 +1365,15 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Dopuna ADR-022: na ćirilici broj reklamacije i naziv artikla ostaju kako su upisani i unutar teksta. U izveštajima to važi za
   kolone „Broj“, „Šifra“, „Artikal“ i „Roba“, po nazivu kolone, jer oznaka `Raw` ne prelazi preko mreže.
 - Poznato ograničenje: rimski brojevi („Petra I“) se i dalje preslovljavaju.
+
+## ADR-089: Šesnaest sitnih ispravki (02.01.2027, izmena 55)
+
+- Zatražio vlasnik 02.01.2027. posle dvadeset drugog pregleda.
+- Provera lozinke i brojanje pogrešnih pokušaja su na jednom mestu (`refuse_password`), za prijavu i za promenu sopstvene lozinke.
+- Istovremeni upis koji baza odbije (dupli ključ, strani ključ, uzajamno čekanje) server vraća kao `ConflictError` (409). Radnja se ne
+  ponavlja sama. Slanje reklamacija unetih bez veze se ne menja: njegove greške i dalje obrađuje `ComplaintService`.
+- Grupe „istekao“ i „uskoro“ na vebu sortira server po najbližem neispunjenom roku. Nov APK nije potreban.
+- Upozorenje o sertifikatu čita se iz onoga sa čim je server pokrenut i obuhvata ceo lanac.
+- `nadogradi.sh` u folder zaključavanja upisuje broj procesa; folder procesa koji više ne radi se uklanja. Poznato ograničenje: ako isti
+  broj u međuvremenu dobije drugi program, važi dosadašnja poruka o brisanju foldera.
+- Menjaju se server i program na računaru; `SERVER_REVISION` je 55.

@@ -130,8 +130,9 @@ class SettingsView(wx.Panel):
                 if sp.GetValue() != self.state.settings.get_int(key):
                     self.state.settings.set_int(self.state.user, key, sp.GetValue())
             for key, (pick, values) in self.choices.items():
-                value = values[pick.GetSelection()]
-                if value != self.state.settings.get_int(key):
+                n = pick.GetSelection()
+                value = values[n] if n != wx.NOT_FOUND else None
+                if value is not None and value != self.state.settings.get_int(key):
                     self.state.settings.set_int(self.state.user, key, value)
             return True
 
@@ -722,7 +723,8 @@ class SettingsView(wx.Panel):
             sp.SetValue(self.state.settings.get_int(key))
             sp.Enable(admin)
         for key, (pick, values) in self.choices.items():
-            pick.SetSelection(values.index(self.state.settings.get_int(key)))
+            value = self.state.settings.get_int(key)  # noviji server može da ima vrednost koju ovaj program ne zna
+            pick.SetSelection(values.index(value) if value in values else wx.NOT_FOUND)
             pick.Enable(admin)
         self.save_general.Enable(admin)
         self.lock_minutes.SetValue(self.state.lock_minutes())

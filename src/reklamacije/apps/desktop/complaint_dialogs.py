@@ -22,7 +22,7 @@ from reklamacije.apps.desktop.presenters import (
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, server_takes_videos
 from reklamacije.apps.desktop.widgets import (
-    Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, run_action, show_error, show_info,
+    Form, FormDialog, SimpleList, button, confirm, on_search, place_dialog, read_file, run_action, show_error, show_info,
 )
 from reklamacije.core.complaints import adr, checks, lists, messages, replies
 from reklamacije.core.complaints.activities import unpack
@@ -284,7 +284,10 @@ def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput
             return out
         paths = [Path(p) for p in dlg.GetPaths()]
     for p in paths:
-        size = p.stat().st_size
+        try:
+            size = p.stat().st_size
+        except OSError:
+            size = 0  # čitanje ispod javlja zašto fajl nije dostupan
         if is_video(p.name) and size and server_takes_videos(state):
             out.append(VideoFile(p, size))
             continue
@@ -295,7 +298,9 @@ def pick_attachments(parent: wx.Window, state: AppState) -> list[AttachmentInput
             continue
         mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         kind = "foto" if mime.startswith("image/") else VIDEO if is_video(p.name) else "dokument"
-        data = p.read_bytes()
+        data = read_file(parent, p)
+        if data is None:
+            continue
         with wx.BusyCursor():
             name, data, mime = prepare_photo(p.name, data, mime, max_px)
         out.append(AttachmentInput(name, data, kind, mime))

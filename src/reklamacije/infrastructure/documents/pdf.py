@@ -170,7 +170,7 @@ def _fields(block: Fields, st: dict[str, ParagraphStyle], width: float) -> Flowa
     rows = [[_p(k, st["label"]), _p(v, st["cell"])] for k, v in block.visible()]
     if not rows:
         return None
-    t = RLTable(rows, colWidths=[width * 0.32, width * 0.68])
+    t = RLTable(rows, colWidths=[width * 0.32, width * 0.68], splitInRow=int(any(len(str(v)) > 500 for _k, v in block.visible())))
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
                            ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
                            ("LEFTPADDING", (0, 0), (-1, -1), 2)]))

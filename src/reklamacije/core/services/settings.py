@@ -259,7 +259,7 @@ class SettingsService(ServiceBase):
         if ctx.tenant_id is None or not ctx.can_any(Action.VIEW, now=self.clock()):
             raise PermissionDenied("Nemate pristup podacima ove firme.")
         with self.store.session() as s, s.begin():
-            n = s.get(Notification, notification_id)
+            n = s.get(Notification, notification_id, with_for_update=True)  # isti nalog na dva uređaja u isto vreme
             c = s.get(Complaint, n.complaint_id) if n is not None else None
             if (n is None or c is None or n.tenant_id != ctx.tenant_id
                     or not ctx.can(Action.VIEW, business_entity_id=c.business_entity_id, store_id=c.store_id,

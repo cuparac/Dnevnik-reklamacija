@@ -7,7 +7,7 @@ from conftest import PASSWORD
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import AuthenticationError, ConflictError, NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role
-from reklamacije.core.services.auth import AuthService
+from reklamacije.core.services.auth import MAX_FAILED, AuthService
 from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.complaints import SearchFilter
 from reklamacije.core.services.settings import SESSION_TIMEOUT_KEY
@@ -125,6 +125,13 @@ def test_notification_read_is_per_user(world):
     assert st.notifications(op, today) == []
 
 
+def test_store_name_cannot_be_removed(world):
+    from reklamacije.core.services.org import StoreData
+
+    with pytest.raises(ValidationError, match="Naziv prodavnice"):
+        world.svc["org"].update_store(world.admin, world.store_a, StoreData(name="  ", code="A"))
+
+
 def test_users_list_reset_and_own_password(world):
     users = world.svc["users"]
     uid = users.create_user(world.admin, "marko", "Marko", PASSWORD, Role.OPERATOR)
@@ -140,6 +147,18 @@ def test_users_list_reset_and_own_password(world):
     assert auth.login("marko", "Treca-lozinka-2027") == uid
     with pytest.raises(NotFound):  # vlasnik platforme nije član firme
         users.reset_password(world.admin, world.owner_id, "Nova-lozinka-2027")
+
+
+def test_wrong_current_password_locks_the_account(world):
+    users = world.svc["users"]
+    ctx = world.svc["auth"].context(users.create_user(world.admin, "marko", "Marko", PASSWORD, Role.OPERATOR), world.tenant)
+    for _ in range(MAX_FAILED):
+        with pytest.raises(AuthenticationError, match="Trenutna lozinka"):
+            users.change_own_password(ctx, "pogresna-1234", "Nova-lozinka-2027")
+    with pytest.raises(AuthenticationError, match="privremeno zaključan"):
+        users.change_own_password(ctx, PASSWORD, "Nova-lozinka-2027")
+    world.clock.advance(minutes=16)
+    users.change_own_password(ctx, PASSWORD, "Nova-lozinka-2027")
 
 
 def test_partner_update_keeps_complaint_snapshot(world):

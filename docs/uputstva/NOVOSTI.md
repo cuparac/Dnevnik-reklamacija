@@ -1,5 +1,22 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 55 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Unos i podešavanja:** prodavnica više ne može da ostane bez naziva. Početna lozinka novog korisnika upisuje se dva puta. Pogrešna
+  trenutna lozinka pri promeni lozinke broji se kao pri prijavi: posle pet pogrešnih nalog se zaključava na 15 minuta.
+- **Fajl koji ne može da se pročita** (npr. izvađen USB): program to jasno kaže, a ostali izabrani fajlovi se dodaju.
+- **Poslovni partneri:** kada ih je više od 1.000, piše da su prikazani samo prvi i da za ostale treba upisati naziv ili PIB.
+- **Telefon i pregledač:** spiskovi „Istekao rok“ i „Rok uskoro“ počinju od najhitnije reklamacije, pa je i „Prvo uradite“ u Android
+  aplikaciji uvek tačno.
+- **Ponovna prijava:** pitanje za prijavu na server čeka da zatvorite otvoren prozor, pa ne prekida započet unos.
+- **Dva korisnika u isto vreme:** ako upišu isto, drugi dobija jasnu poruku da osveži prikaz i pokuša ponovo. Zajednički artikli i
+  partneri ne mogu da se u isto vreme dodele dvema firmama.
+- **Server:** upozorenje o isteku sertifikata ostaje dok se server posle obnove ne pokrene ponovo, a javlja se i pre isteka sertifikata
+  firme. Pun disk više ne zaustavlja obradu snimaka. Nadogradnja prekinuta nestankom struje ne sprečava sledeću.
+- **Ostalo:** uklonjeni prilozi se ne preuzimaju na računare, a veoma duga napomena u dokumentu nastavlja se na sledećoj strani.
+
 ## Izmena 54 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite server; računari mogu da ostanu na izmeni 53.

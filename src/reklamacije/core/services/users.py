@@ -13,11 +13,12 @@ from reklamacije.core.security.permissions import (
     CUSTOM_ACTIONS, ROLE_ACTIONS, Action, AuthContext, Role, Scope, effective_actions, format_actions, parse_actions,
 )
 from reklamacije.core.services import audit
+from reklamacije.core.services.auth import refuse_password
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.platform import _validate_username
 from reklamacije.core.text import natural_key
 from reklamacije.infrastructure.database.models import TenantUser, User, UserPermission
-from reklamacije.infrastructure.security.passwords import hash_password, verify_password
+from reklamacije.infrastructure.security.passwords import hash_password
 
 
 @dataclass(frozen=True)
@@ -262,11 +263,11 @@ class UserService(ServiceBase):
 
     def change_own_password(self, ctx: AuthContext, old_password: str, new_password: str) -> None:
         self.check_password(new_password)
-        with self.store.session() as s:
-            u = s.get(User, ctx.user_id)
-            ok = u is not None and verify_password(old_password, u.password_hash)
-        if not ok:
-            raise AuthenticationError("Trenutna lozinka nije ispravna.")
+        with self.store.session() as s, s.begin():  # pogrešna lozinka se broji kao pri prijavi
+            u = s.scalar(select(User).where(User.id == ctx.user_id).with_for_update(key_share=True))
+            error, reason = refuse_password(s, u, old_password, self.clock(), ctx.tenant_id) if u else ("", "lozinka")
+        if reason:
+            raise AuthenticationError("Trenutna lozinka nije ispravna." if reason == "lozinka" else error)
         with self.store.session() as s, s.begin():
             u = s.get(User, ctx.user_id)
             assert u is not None

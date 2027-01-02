@@ -284,18 +284,26 @@ class MainFrame(wx.Frame):
         if mode is not None and mode.revoked:
             self._device_revoked()
             return
-        if mode is not None and mode.needs_login and not self._asked_relogin and self.IsShown():
-            self._asked_relogin = True
-            if wx.MessageBox(_("Server je dostupan, ali prijava na server nije važeća (prijava bez veze ili je "
-                               "istekla). Za rad sa serverom prijavite se ponovo.\n\nPrijaviti se sada?"),
-                             _("Ponovna prijava"), wx.YES_NO | wx.ICON_QUESTION, self) == wx.YES:
-                wx.CallAfter(self.relogin)
+        self._ask_relogin()
         self.update_status()
         if mode is not None:
             self._unsent_news(mode)
         settings = self.pages.get("settings")
         if isinstance(settings, SettingsView) and settings.server_panel is not None:
             settings.server_panel.refresh()
+
+    def _ask_relogin(self) -> None:
+        mode = self.state.server
+        if mode is None or not mode.needs_login or self._asked_relogin or not self.IsShown() or self._lock_open:
+            return
+        if any(isinstance(w, wx.Dialog) and w.IsModal()
+               for w in wx.GetTopLevelWindows()):  # pyright: ignore[reportCallIssue] – greška u wx stub-u
+            return  # započet unos se ne prekida; ``_on_lock_timer`` pita čim se prozor zatvori
+        self._asked_relogin = True
+        if wx.MessageBox(_("Server je dostupan, ali prijava na server nije važeća (prijava bez veze ili je "
+                           "istekla). Za rad sa serverom prijavite se ponovo.\n\nPrijaviti se sada?"),
+                         _("Ponovna prijava"), wx.YES_NO | wx.ICON_QUESTION, self) == wx.YES:
+            wx.CallAfter(self.relogin)
 
     def _unsent_news(self, mode: ServerMode) -> None:
         """Naknadno poslate reklamacije osvežavaju prikaz; za odbijenu se jednom pojavi poruka (ADR-045)."""
@@ -462,6 +470,8 @@ class MainFrame(wx.Frame):
         # sesija može već da bude označena kao zaključana (taster posle isteka vremena) – i tada se traži lozinka
         if s is not None and not self._lock_open and s.is_locked(self.state.clock()):
             self.lock()
+        else:
+            self._ask_relogin()
 
     def lock(self) -> None:
         s = self.state.session

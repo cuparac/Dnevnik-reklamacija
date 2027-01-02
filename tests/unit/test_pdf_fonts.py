@@ -38,3 +38,11 @@ def test_first_pdf_from_several_threads():
 def test_color_list_is_ready_before_the_first_pdf():
     r = subprocess.run([sys.executable, "-c", COLORS], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr[-800:]
+
+
+def test_very_long_field_continues_on_next_page():
+    from reklamacije.core.documents.model import Document, Fields
+    from reklamacije.infrastructure.documents.pdf import render_pdf
+
+    doc = Document(kind="proba", title="Proba", blocks=(Fields((("Napomena", "duga napomena " * 1500),)),))  # 21.000 znakova
+    assert render_pdf(doc).startswith(b"%PDF")

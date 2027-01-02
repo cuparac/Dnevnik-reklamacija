@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any, TypeVar
 
 import wx
@@ -112,6 +113,16 @@ def run_action(parent: wx.Window | None, fn: Callable[[], T]) -> T | None:
         show_error(parent, _("Radnja nije izvršena zbog neočekivane greške "
                              f"({type(exc).__name__}). Detalji su upisani u dnevnik programa."))
     return None
+
+
+def read_file(parent: wx.Window | None, path: Path) -> bytes | None:
+    """Sadržaj izabranog fajla; ``None`` – nije mogao da se pročita (izvađen USB, prekinuta mreža, nema dozvole)."""
+    try:
+        with wx.BusyCursor():
+            return path.read_bytes()
+    except OSError as exc:
+        show_error(parent, _(f"Fajl „{path.name}“ nije mogao da se pročita: {exc.strerror or type(exc).__name__}."))
+        return None
 
 
 # ------------------------------------------------------------------ bočna navigacija

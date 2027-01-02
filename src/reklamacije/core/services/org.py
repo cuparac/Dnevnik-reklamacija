@@ -244,6 +244,8 @@ class OrgService(ServiceBase):
                      active: bool = True) -> None:
         """Izmena ne menja već evidentirane reklamacije (one čuvaju snimak podataka)."""
         tid = self._tid(ctx)
+        if not data.name.strip():
+            raise ValidationError("Naziv prodavnice je obavezan.")
         with self.store.session() as s, s.begin():
             st = s.get(Store, store_id)
             if st is None or st.tenant_id != tid:

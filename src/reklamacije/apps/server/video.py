@@ -241,23 +241,33 @@ class VideoJobs:
 
     def _work(self) -> None:
         while not self._stop.is_set():
-            with self._lock:
-                job = next((j for j in self._jobs() if j.stanje == WAITING), None)
-                if job is None:
-                    self._worker = None  # pod istom bravom kao i _wake – nov snimak ne može da ostane bez obrade
-                    return
-                job = self._save(replace(job, pokusaja=job.pokusaja + 1))
             try:
-                self._process(job)
-            except DomainError as exc:  # reklamacija je u međuvremenu obrisana (brisanje probnih)
-                log.warning("Snimak nije dodat uz reklamaciju: %s", type(exc).__name__)
-                self._drop(job)
-            except Exception as exc:  # noqa: BLE001 – baza ili disk; bez poruke greške u zapisima
-                log.error("Obrada snimka nije uspela (%d. pokušaj): %s", job.pokusaja, type(exc).__name__)
-                if job.pokusaja >= ATTEMPTS:
-                    self._fail(job, NOT_SAVED)
-                else:
-                    self._stop.wait(RETRY)
+                if not self._next():
+                    return
+            except OSError as exc:  # pun disk: ni zapis o snimku ne može da se upiše; obrada se nastavlja kad bude mesta
+                log.error("Zapis o snimku nije upisan: %s", type(exc).__name__)
+                self._stop.wait(RETRY)
+
+    def _next(self) -> bool:
+        """Obradi sledeći snimak; ``False`` – nema ih više."""
+        with self._lock:
+            job = next((j for j in self._jobs() if j.stanje == WAITING), None)
+            if job is None:
+                self._worker = None  # pod istom bravom kao i _wake – nov snimak ne može da ostane bez obrade
+                return False
+            job = self._save(replace(job, pokusaja=job.pokusaja + 1))
+        try:
+            self._process(job)
+        except DomainError as exc:  # reklamacija je u međuvremenu obrisana (brisanje probnih)
+            log.warning("Snimak nije dodat uz reklamaciju: %s", type(exc).__name__)
+            self._drop(job)
+        except Exception as exc:  # noqa: BLE001 – baza ili disk; bez poruke greške u zapisima
+            log.error("Obrada snimka nije uspela (%d. pokušaj): %s", job.pokusaja, type(exc).__name__)
+            if job.pokusaja >= ATTEMPTS:
+                self._fail(job, NOT_SAVED)
+            else:
+                self._stop.wait(RETRY)
+        return True
 
     def _fail(self, job: Job, message: str) -> None:
         with self._lock:

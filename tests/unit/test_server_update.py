@@ -243,6 +243,13 @@ def test_script_changes_nothing_without_update_backup_or_answer(tmp_path):
     (srv / "podaci" / ".nadogradnja-u-toku").mkdir()
     r = _run(shell, srv, env, "--da")
     assert r.returncode == 1 and "već u toku" in r.stderr
+    lock = srv / "podaci" / ".nadogradnja-u-toku" / "proces"
+    lock.write_text(f"{os.getpid()}\n")  # proces radi
+    assert "već u toku" in _run(shell, srv, env, "--proveri").stderr
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    lock.write_text(f"{gone.pid}\n")  # ostalo posle nestanka struje
+    assert "već u toku" not in _run(shell, srv, env, "--proveri").stderr and not lock.parent.exists()
 
 
 def test_script_build_failure_rolls_back_and_bad_options(tmp_path):

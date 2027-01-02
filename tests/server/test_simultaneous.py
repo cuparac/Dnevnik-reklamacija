@@ -353,3 +353,53 @@ def test_unlock_after_administrator_removed_the_seller(live, firm):  # noqa: F81
     a.users.set_sellers(a.ctx, uid, ["Pera"])
     assert auth.login("ana", PASSWORD) == uid and not c.mode.ctx.seller
     assert c.conn.choose_seller("Pera").seller == "Pera"
+
+
+def test_same_username_at_once_gives_a_clear_answer(live, server_db, firm, monkeypatch):  # noqa: F811
+    """Oba zahteva prođu proveru, a baza odbije drugi upis: korisnik dobija poruku umesto „greška na serveru“."""
+    from reklamacije.core.errors import ConflictError
+    from reklamacije.core.security.permissions import Role
+    from reklamacije.core.services import users
+
+    a, both = firm.admin, threading.Barrier(2)
+    real = users.hash_password
+
+    def together_hash(p: str) -> str:
+        both.wait(10)
+        return real(p)
+
+    monkeypatch.setattr(users, "hash_password", together_hash)
+
+    def add():  # noqa: ANN202
+        return a.users.create_user(a.ctx, "novi", "Novi", PASSWORD, Role.OPERATOR)
+
+    out = together(add, add)
+    refused = [x for x in out if isinstance(x, Exception)]
+    assert len(refused) == 1 and type(refused[0]) is ConflictError
+
+
+def test_shared_products_assigned_to_two_firms_at_once(live, server_db, firm):  # noqa: F811
+    from reklamacije.core.services.catalog import CatalogService
+    from reklamacije.core.services.org import EntityData
+    from reklamacije.infrastructure.database.models import Product
+
+    a = firm.admin
+    other = a.org.create_business_entity(a.ctx, EntityData(name="Druga firma"))
+    with server_db.system.session() as s, s.begin():
+        s.add(Product(tenant_id=a.ctx.tenant_id, business_entity_id=None, name="Zajednički", code="Z", created_by=a.ctx.user_id))
+    cat = CatalogService(server_db.data)
+
+    def assign(entity: uuid.UUID):  # noqa: ANN202
+        def f():  # noqa: ANN202
+            with request_context(a.ctx.tenant_id, a.ctx.user_id):
+                return cat.assign_to_entity(a.ctx, "products", entity).assigned
+        return f
+
+    with server_db.system.session() as s, s.begin():  # oba čekaju na istom redu
+        s.execute(text("SELECT 1 FROM products WHERE code = 'Z' FOR UPDATE"))
+        t = threading.Thread(target=lambda: out.extend(together(assign(firm.entity), assign(other))))
+        out: list = []
+        t.start()
+        time.sleep(0.5)
+    t.join()
+    assert sorted(out) == [0, 1]

@@ -398,7 +398,8 @@ class Replica:
             docs = s.execute(
                 select(ComplaintDocument.id, ComplaintDocument.blob_id, ComplaintDocument.filename)
                 .join(Complaint, Complaint.id == ComplaintDocument.complaint_id)
-                .where((Complaint.status.not_in([f.value for f in FINAL])) | (Complaint.received_at >= since))
+                .where(ComplaintDocument.removed_at.is_(None),
+                       (Complaint.status.not_in([f.value for f in FINAL])) | (Complaint.received_at >= since))
             ).all()
             logos = s.execute(select(BusinessEntity.id, BusinessEntity.logo_ref)
                               .where(BusinessEntity.logo_ref.is_not(None))).all()

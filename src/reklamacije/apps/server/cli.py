@@ -514,8 +514,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     try:
         from reklamacije.infrastructure.server_db import backup, certificates
 
+        pem = Path(args.sertifikat).read_bytes() if tls else b""
+
         def warning() -> str:
-            return " ".join(filter(None, (certificates.warning(Path(args.sertifikat)) if tls else "",
+            return " ".join(filter(None, (certificates.warning(pem),
                                           backup.warning(Path(backups)) if backups else "")))
 
         app = create_app(system, data, upload_dir=upload_dir, video_dir=video_dir, owner_from=owner_from,

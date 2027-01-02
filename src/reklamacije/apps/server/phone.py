@@ -533,8 +533,8 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
     def group_filter(group: str) -> dict[str, Any]:
         if group not in GROUPS:
             raise ValidationError("Nepoznat izbor reklamacija.")
-        return {"otvorene": {"statuses": OPEN}, "istekao": {"overdue_only": True},
-                "uskoro": {"due_within_days": SOON_DAYS}, "sve": {}}[group]
+        return {"otvorene": {"statuses": OPEN}, "istekao": {"overdue_only": True, "sort": "due_asc"},
+                "uskoro": {"due_within_days": SOON_DAYS, "sort": "due_asc"}, "sve": {}}[group]
 
     @api.get("/pregled")
     def pregled(ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, int]:
@@ -821,7 +821,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
                 "poruke": [{"vrsta": m.kind, "naziv": m.title, "tekst": m.text, "upozorenje": m.warning,
                             "spor": m.kind in DISPUTE_KINDS, "novi_rok": m.kind == EXTENSION and c.extension_until is None}
                            for m in suggestions(c, days, body, rok, due.due_date if due else None,
-                                                reply.due_date if reply else None)]}
+                                                reply.due_date if reply else None, today=_local(clock()).date())]}
 
     @api.post("/reklamacije/{cid}/poruka")
     def poruka(cid: uuid.UUID, z: Poruka, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
