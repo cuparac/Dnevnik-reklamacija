@@ -212,6 +212,17 @@ def test_pdf_and_excel_output(world):
     assert ws.cell(header + 1, 2).number_format == "DD.MM.YYYY"
 
 
+def test_excel_text_is_never_formula_and_control_characters_are_dropped(world):
+    b2c(world, defect_description="=- ne radi")
+    b2c(world, defect_description="Ne radi\x0bdrugi red")
+    rep = world.svc["reports"].build(world.admin, "evidencija", flt(world))
+    ws = load_workbook(io.BytesIO(render_xlsx(rep, '=HYPERLINK("http://x")'))).active
+    assert ws is not None
+    cells = [c for row in ws.iter_rows() for c in row if c.value is not None]
+    assert not [c.value for c in cells if c.data_type == "f"]
+    assert {'=HYPERLINK("http://x")', "=- ne radi", "Ne radi drugi red"} <= {str(c.value) for c in cells}
+
+
 def test_all_report_kinds_listed():
     assert set(ReportService.kinds(Module.B2C)) == set(REPORTS)
     assert "prodavnica" not in ReportService.kinds(Module.B2B)

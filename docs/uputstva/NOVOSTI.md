@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 37 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle petog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35 i 36.
+
+- **Izveštaji u Excel-u:** izveštaj se pravi i kada u nekom opisu ima nevidljivih znakova, na primer nalepljenih iz drugog programa. Ranije je
+  zbog jednog takvog opisa ceo izveštaj javljao grešku.
+- Tekst koji počinje znakom „=“ u Excel-u ostaje običan tekst.
+
 ## Izmena 36 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle četvrtog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmene 35.

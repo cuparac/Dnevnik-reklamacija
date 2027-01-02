@@ -1236,3 +1236,9 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   ponaša kao do sada.
 - Server pre izmene 36 odbija praznu vrstu, pa program pre slanja traži nadogradnju servera (`ServerInfo.keeps_category`).
 - Obrisane su funkcije koje program nije koristio: `change_role`, `normalize_date`, `primary_url`, `set_alternates`.
+
+## ADR-073: Tekst u Excel izveštaju (02.01.2027, izmena 37)
+
+- Odobrio vlasnik oba nalaza petog pregleda 02.01.2027.
+- Svaki tekst u Excel izveštaju upisuje se izričito kao tekst, nikad kao formula, a kontrolni znakovi koje Excel format ne dozvoljava
+  zamenjuju se razmakom. Podaci u reklamaciji se ne menjaju. Isti kod koriste program i server (veb).
