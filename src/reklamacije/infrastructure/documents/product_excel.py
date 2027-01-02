@@ -22,6 +22,7 @@ from reklamacije.core.services.catalog import MAX_IMPORT_PRODUCTS, ProductRow
 from .excel_table import FieldSpec, TableLayout, detect, iter_records, norm
 
 OWN_HEADERS = ("Šifra", "Naziv", "Vrsta robe")
+KEPT = "Nov artikal dobija „Ostala roba“, a postojećem se vrsta ne menja."
 FIELDS = (
     FieldSpec("code", "Šifra", synonyms=frozenset({
         "sifra", "sifra artikla", "sifra robe", "sifra proizvoda", "kod", "kod artikla", "code", "ident",
@@ -80,7 +81,7 @@ def read_products(data: bytes, layout: TableLayout | None = None,
         if not name:
             out.warnings.append(f"Red {line}: šifra „{code[:30]}“ nema naziv – preskočeno.")
             continue
-        category = GoodsCategory.OSTALO.value
+        category = ""  # nije poznata – postojećem artiklu ostaje njegova, nov dobija „Ostala roba“
         if raw_cat.isdigit():  # šifra grupe iz knjigovodstvenog programa (855, 999…), ne vrsta robe
             numeric_cat += 1
         elif raw_cat:
@@ -99,12 +100,12 @@ def read_products(data: bytes, layout: TableLayout | None = None,
         out.warnings.insert(0, "Kolona „Šifra“ nije izabrana – artikli se uvoze samo sa nazivom.")
     if numeric_cat:
         out.warnings.append(f"Kolona vrste robe sadrži brojeve (šifre grupa) u {numeric_cat} red(ova) – "
-                            "zanemareno, upisano „Ostala roba“.")
+                            f"zanemareno. {KEPT}")
     for activity, n in off.items():
-        out.warnings.append(f"Vrsta robe iz delatnosti „{activity}“ u {n} red(ova) – upisano „Ostala roba“. Ako želite "
+        out.warnings.append(f"Vrsta robe iz delatnosti „{activity}“ u {n} red(ova) – zanemareno. {KEPT} Ako želite "
                             "te vrste, prvo uključite delatnost: Organizacija → Izmeni…")
     if unknown_cat:
-        out.warnings.append(f"Nepoznata vrsta robe u {unknown_cat} red(ova) – upisano „Ostala roba“.")
+        out.warnings.append(f"Nepoznata vrsta robe u {unknown_cat} red(ova) – zanemareno. {KEPT}")
     return out
 
 
@@ -131,7 +132,8 @@ def example_xlsx(categories: lists.Items | None = None) -> bytes:
         "",
         "• Prvi red lista „Artikli“ su zaglavlja: Šifra, Naziv i (po želji) Vrsta robe.",
         "• Redosled kolona nije bitan; prepoznaju se i nazivi kao „Šifra artikla“, „Kod“, „Naziv artikla“.",
-        "• Vrsta robe (prazno = Ostala roba): " + ", ".join(label for _, label in categories or lists.current().categories) + ".",
+        "• Vrsta robe (prazno: nov artikal je Ostala roba, a postojećem se ne menja): "
+        + ", ".join(label for _, label in categories or lists.current().categories) + ".",
         "• Artikal koji već postoji (ista šifra) dobija novi naziv; ništa se ne briše.",
         "• Artikal bez šifre prepoznaje se po nazivu.",
         "• Fajl mora biti .xlsx (stari .xls sačuvajte kao .xlsx).",

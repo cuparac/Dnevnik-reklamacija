@@ -1227,3 +1227,12 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   ključa se ne briše: ako je greška prolazna, sledeće pokretanje radi kao pre; tek se pri upisu novog ključa stari sklanja (`.necitljiv-…`).
 - Računar bez tokena nudi povezivanje novim kodom. Neposlate reklamacije (ADR-045) bez ključa ne mogu da se pročitaju, pa se njihov folder
   sklanja (`…-necitljivo-…`) i korisnik dobija poruku. Računar dobija novu oznaku, pa ga administrator ponovo bira kao računar za unos.
+
+## ADR-072: Uvoz artikala ne briše vrstu robe (02.01.2027, izmena 36)
+
+- Odobrio vlasnik sva tri nalaza četvrtog pregleda 02.01.2027.
+- Vrsta robe koja u Excel-u nije upisana, koja je šifra grupe iz knjigovodstva, nepoznata ili iz neuključene delatnosti šalje se kao prazna.
+  Server tada postojećem artiklu ostavlja vrstu, a novom upisuje „Ostala roba“. Stariji programi i dalje šalju „ostalo“, pa se kod njih uvoz
+  ponaša kao do sada.
+- Server pre izmene 36 odbija praznu vrstu, pa program pre slanja traži nadogradnju servera (`ServerInfo.keeps_category`).
+- Obrisane su funkcije koje program nije koristio: `change_role`, `normalize_date`, `primary_url`, `set_alternates`.

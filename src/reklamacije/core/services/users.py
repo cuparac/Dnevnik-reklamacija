@@ -126,10 +126,6 @@ class UserService(ServiceBase):
                          action="korisnik.uloga_promenjena", object_type="user", object_id=user_id,
                          details={"staro": old, "novo": f"{role.value}:{format_actions(actions) or 'šablon'}"})
 
-    def change_role(self, ctx: AuthContext, user_id: uuid.UUID, role: Role) -> None:
-        """Samo šablon (pojedinačna prava se brišu)."""
-        self.set_role(ctx, user_id, role)
-
     def set_scopes(self, ctx: AuthContext, user_id: uuid.UUID, scopes: list[Scope]) -> None:
         tid = self._admin(ctx)
         now = self.clock()

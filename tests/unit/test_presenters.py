@@ -124,7 +124,7 @@ def test_auto_date_inserts_dots_while_typing():
 
 def test_short_digit_dates_recognized_and_padded():
     """Vlasnik: 71226 ili 7122026 → 07.12.2026 (dan i mesec uvek sa dve cifre)."""
-    from reklamacije.apps.desktop.presenters import auto_date, normalize_date
+    from reklamacije.apps.desktop.presenters import auto_date
 
     assert auto_date("71") == "07.1"
     assert auto_date("71226") == "07.12.26"
@@ -134,8 +134,6 @@ def test_short_digit_dates_recognized_and_padded():
     assert auto_date("1122026") == "11.02.2026"  # 11 je ispravan dan, 22 nije mesec
     for typed in ("71226", "7122026", "071226", "07122026", "7.12.26", "7.12.2026", "07.12.2026"):
         assert parse_date(typed) == date(2026, 12, 7), typed
-        assert normalize_date(typed) == "07.12.2026", typed
-    assert normalize_date("") == "" and normalize_date("31.02.2026") == "31.02.2026"  # neispravno ostaje vidljivo
 
 
 def test_digits_only_dates_resolved_like_typed():

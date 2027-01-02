@@ -39,7 +39,7 @@ def test_header_found_anywhere_with_synonyms_and_numbers():
                  ["Bez šifre", 1, None, "xyz"], [None, None, "999", None]])
     got = read_products(data)
     assert [(r.code, r.name, r.category) for r in got.rows] == [
-        ("1234", "Šporet", "tehnicka_roba"), ("", "Bez šifre", "ostalo")]
+        ("1234", "Šporet", "tehnicka_roba"), ("", "Bez šifre", "")]
     assert any("Red 7" in w for w in got.warnings) and any("Nepoznata vrsta" in w for w in got.warnings)
 
 
@@ -66,6 +66,30 @@ def test_import_matches_by_code_never_deletes_and_is_audited(world):
     assert AuditService(world.store).verify_chain() == []
 
 
+def test_import_without_category_keeps_existing(world):
+    """Prazna vrsta ili šifra grupe iz knjigovodstva ne menja vrstu postojećeg artikla; upisana je menja."""
+    cat = world.svc["catalog"]
+    cat.create_product(world.admin, "Frižider", "10", "tehnicka_roba")
+
+    def load(*rows):  # noqa: ANN002, ANN202
+        res = cat.import_products(world.admin, read_products(xlsx([["Šifra", "Naziv", "Vrsta robe"], *rows])).rows)
+        return res, {p.code: (p.name, p.category) for p in cat.search_products(world.admin)}
+
+    res, now = load(["10", "Frižider", None], ["20", "Novo", None])
+    assert (res.added, res.updated, res.unchanged) == (1, 0, 1)
+    assert now == {"10": ("Frižider", "tehnicka_roba"), "20": ("Novo", "ostalo")}
+    assert load(["10", "Frižider 2", "855"])[1]["10"] == ("Frižider 2", "tehnicka_roba")
+    assert load(["10", "Frižider 2", "Ostala roba"])[1]["10"] == ("Frižider 2", "ostalo")
+    with pytest.raises(ValidationError, match="vrsta robe"):
+        cat.create_product(world.admin, "Bez vrste", "30", "")
+
+
+def test_exact_code_survives_limit(world):
+    cat = world.svc["catalog"]
+    cat.import_products(world.admin, [ProductRow(f"A {i}", f"a5{i}") for i in range(5)] + [ProductRow("Z", "A5")])
+    assert [p.code for p in cat.search_products(world.admin, "a5", limit=3)] == ["A5", "a50", "a51"]
+
+
 def test_import_all_or_nothing_and_only_admin(world):
     cat = world.svc["catalog"]
     with pytest.raises(ValidationError, match="Artikal 2"):
@@ -86,7 +110,7 @@ def test_numeric_group_column_is_not_goods_category():
     data = xlsx([["*", "Naziv", "Šifra", "Grupa", "JM"], [None, "SPG. 155/80-13 TIGAR", 138, 101, "KOM"],
                  [None, "AK 12V 55Ah MONBAT", 139, "Tehnička roba", "KOM"]])
     got = read_products(data)
-    assert [(r.code, r.category) for r in got.rows] == [("138", "ostalo"), ("139", "tehnicka_roba")]
+    assert [(r.code, r.category) for r in got.rows] == [("138", ""), ("139", "tehnicka_roba")]
     assert len(got.warnings) == 1 and "šifre grupa" in got.warnings[0]
 
 
@@ -180,7 +204,7 @@ def test_layout_picks_sheet_and_lets_user_choose_another():
     data = buf.getvalue()
     lay = detect_products(data)
     assert lay.sheet == "Roba" and lay.sheets == ["Napomene", "Roba"] and lay.mapping["name"] == 1
-    assert read_products(data, lay).rows == [ProductRow("Guma", "1", "ostalo")]
+    assert read_products(data, lay).rows == [ProductRow("Guma", "1", "")]
     other = detect_products(data, "Napomene")
     assert other.mapping["name"] is None and other.headers[0] == "Izvoz iz programa XY"
 

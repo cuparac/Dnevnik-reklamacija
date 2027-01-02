@@ -16,7 +16,8 @@ from reklamacije.core.complaints import lists
 HOLIDAYS_REVISION = 21
 VIDEO_REVISION = 23
 VERSION_REVISION = 34
-SERVER_REVISION = 35  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
+KEEPS_CATEGORY_REVISION = 36
+SERVER_REVISION = 36  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,11 @@ class ServerInfo:
     def checks_version(self) -> bool:
         """Izjašnjenje, produženje, rešavanje i pregled primaju verziju reklamacije (ADR-070)."""
         return self.revision >= VERSION_REVISION
+
+    @property
+    def keeps_category(self) -> bool:
+        """Uvoz artikla bez vrste robe ne menja postojeću vrstu (ADR-072); stariji server odbija praznu vrstu."""
+        return self.revision >= KEEPS_CATEGORY_REVISION
 
     @property
     def older_server(self) -> bool:

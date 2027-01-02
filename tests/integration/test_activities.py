@@ -84,5 +84,5 @@ def test_import_explains_activity_that_is_off():
     buf = io.BytesIO()
     wb.save(buf)
     got = read_products(buf.getvalue(), categories=lists.categories_for(["gume"]))
-    assert [r.category for r in got.rows] == ["guma_moto", "ostalo"]
+    assert [r.category for r in got.rows] == ["guma_moto", ""]
     assert len(got.warnings) == 1 and "Odeća i obuća" in got.warnings[0]

@@ -599,6 +599,11 @@ class ProductsView(_FirmCatalog):
         if got is None or not confirm_import(self, got.sheet, len(got.rows), _("artikala"),
                                              [f"{r.code or '—'}  {r.name}" for r in got.rows], got.warnings):
             return
+        if self.state.server is not None and not self.state.server.info.keeps_category and any(
+                not r.category for r in got.rows):
+            show_info(self, _("Neki artikli u fajlu nemaju vrstu robe. Za takav uvoz prvo nadogradite server na izmenu 36 "
+                              "ili u Excel-u popunite kolonu „Vrsta robe“. Ništa nije uvezeno."))
+            return
         res = run_action(self, lambda: self.state.catalog.import_products(
             self.state.user, got.rows, entity_id=self.entity_id))
         if res is not None:

@@ -184,4 +184,4 @@ def test_change_primary_address_keeps_device_token(tmp_path):
 
     t = HttpTransport(old, alternates=[public], current=public)
     t.set_addresses(new, [public, old], new)
-    assert t.urls == [new, public, old] and t.base_url == new == t.primary_url
+    assert t.urls == [new, public, old] and t.base_url == new

@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 36 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle četvrtog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmene 35.
+
+- **Uvoz artikala iz Excel-a:** kada vrsta robe u fajlu nije upisana ili je program ne prepoznaje, postojećem artiklu ostaje njegova vrsta.
+  Ranije je postajala „Ostala roba“. Nov artikal i dalje dobija „Ostala roba“.
+- **Pretraga artikala:** artikal sa tačno upisanom šifrom je uvek prvi, i kada ima više od hiljadu sličnih.
+
 ## Izmena 35 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle trećeg pregleda celog programa. Nadogradite i server i računare.

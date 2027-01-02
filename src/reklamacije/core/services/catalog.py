@@ -8,7 +8,7 @@ dodeli jednoj. ``entity_id=None`` (stariji program) znači sve firme koje korisn
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, or_, select
@@ -287,6 +287,7 @@ class CatalogService(ServiceBase):
         if t:
             like = contains(t)
             q = q.where(or_(Product.code.ilike(like, escape="\\"), Product.name.ilike(like, escape="\\")))
+            q = q.order_by(Product.code.ilike(like_escape(t), escape="\\").desc())  # pre ograničenja broja redova
         with self.store.session() as s:
             q = q.where(*self._belongs(s, ctx, Product, entity_id))
             rows = list(s.scalars(q.order_by(Product.name).limit(limit)))
@@ -331,7 +332,8 @@ class CatalogService(ServiceBase):
     def import_products(self, ctx: AuthContext, rows: list[ProductRow],
                         entity_id: uuid.UUID | None = None) -> ProductImportResult:
         """Uvoz šifara i naziva (npr. iz Excel-a). Postojeći artikal se prepoznaje po šifri (bez šifre – po
-        nazivu) i dobija novi naziv/vrstu; ništa se ne briše. Sve ili ništa (jedna transakcija). Traži se među
+        nazivu) i dobija novi naziv i vrstu (prazna vrsta ne menja postojeću);
+        ništa se ne briše. Sve ili ništa (jedna transakcija). Traži se među
         artiklima tog pravnog lica i zajedničkim (zajednički ostaje zajednički)."""
         tid = self._tid(ctx, Action.MANAGE_ORG)
         if not rows:
@@ -340,7 +342,7 @@ class CatalogService(ServiceBase):
             raise ValidationError(f"Najviše {MAX_IMPORT_PRODUCTS} artikala u jednom uvozu.")
         for i, r in enumerate(rows, start=1):
             try:
-                self._validate_product(r)
+                self._validate_product(replace(r, category=r.category or GoodsCategory.OSTALO.value))
             except ValidationError as exc:
                 raise ValidationError(f"Artikal {i} („{r.code or r.name[:40]}“): {exc}") from None
         res = ProductImportResult()
@@ -361,13 +363,13 @@ class CatalogService(ServiceBase):
                 seen.add(key)
                 p = by_code.get(code.casefold()) if code else by_name.get(name.casefold())
                 if p is None:
-                    p = Product(tenant_id=tid, business_entity_id=owner, name=name, code=code, category=r.category,
-                                created_by=ctx.user_id)
+                    p = Product(tenant_id=tid, business_entity_id=owner, name=name, code=code,
+                                category=r.category or GoodsCategory.OSTALO.value, created_by=ctx.user_id)
                     s.add(p)
                     (by_code if code else by_name)[code.casefold() or name.casefold()] = p
                     res.added += 1
-                elif (p.name, p.category) != (name, r.category):
-                    p.name, p.category = name, r.category
+                elif (p.name, p.category) != (name, r.category or p.category):
+                    p.name, p.category = name, r.category or p.category
                     p.updated_by, p.version = ctx.user_id, p.version + 1
                     res.updated += 1
                 else:

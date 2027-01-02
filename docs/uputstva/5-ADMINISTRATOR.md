@@ -32,7 +32,7 @@ dodaje. Svako pravno lice bira svoju delatnost. Isključivanje ne menja stare re
 
 **Artikli:** vrsta robe se uvozi iz kolone „Vrsta robe“ u Excel-u. **Prvo uključite delatnost, pa uvezite
 artikle** – inače se npr. gume upišu kao „Ostala roba“ (program na to upozori). Uvoz artikle sa istom šifrom
-menja, a ništa ne briše.
+menja, a ništa ne briše. Ako vrsta robe u fajlu nije upisana ili je program ne prepoznaje, postojećem artiklu ostaje njegova.
 
 Ako piše „Uneto ranije, vide ih sve firme“, izaberite firmu gore pa **Dodeli ovoj firmi…** – posle toga te artikle
 (ili partnere) vidi samo ona. Oni koji su već u reklamacijama druge firme ostaju zajednički.

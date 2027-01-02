@@ -86,7 +86,7 @@ def test_unreachable_address_skipped_without_full_timeout(monkeypatch):
     monkeypatch.setattr(http.urllib.request, "urlopen", ok)
     t = http.HttpTransport("https://a.firma.rs", alternates=["https://b.firma.rs"])
     assert t.request("GET", "/z") == (200, {"status": "ok"}) and tried == ["https://b.firma.rs/z"]
-    t.set_alternates([])
+    t.set_addresses(t.urls[0], [])
     assert t.urls == ["https://a.firma.rs"] and t.base_url == "https://a.firma.rs"
 
 

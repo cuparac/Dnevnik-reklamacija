@@ -187,16 +187,6 @@ def _parse_date(text: str, field: str, required: bool) -> date | None:
     return d
 
 
-def normalize_date(text: str) -> str:
-    """Pun oblik DD.MM.GGGG kada korisnik napusti polje (7.12.26 → 07.12.2026); neispravan unos ostaje
-    kakav jeste, da bi ga korisnik video i ispravio (greška se javlja pri čuvanju)."""
-    try:
-        d = parse_date(text, required=False)
-    except ValidationError:
-        return text
-    return fmt_date(d)
-
-
 def parse_datetime(date_text: str, time_text: str, field: str = "Datum prijema") -> datetime:
     d = parse_date(date_text, field)
     assert d is not None

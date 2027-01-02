@@ -161,14 +161,6 @@ class HttpTransport:
         self._verified = False  # trenutna adresa je u ovom pokretanju već odgovorila
         self._ctxs = {u: (_ssl_context(ca_pem) if u.startswith("https://") else None) for u in self.urls}
 
-    @property
-    def primary_url(self) -> str:
-        return self.urls[0]
-
-    def set_alternates(self, alternates: Sequence[str]) -> None:
-        """Nove rezervne adrese (Podešavanja → Server); glavna ostaje ista."""
-        self.set_addresses(self.urls[0], alternates)
-
     def set_addresses(self, primary: str, alternates: Sequence[str], current: str | None = None) -> None:
         """Nova glavna i rezervne adrese (ADR-060); ``current`` – adresa od koje se kreće."""
         urls = [normalize_url(primary)]
