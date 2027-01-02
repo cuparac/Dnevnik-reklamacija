@@ -63,6 +63,7 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
     people = _visible_people(s, complaints, ctx, [o.id for o in fetched.values()
                                                   if isinstance(o, Customer) and o.kind == "person"])
     needed: set[uuid.UUID] = set()  # pravna lica na koja upućuju artikli i partneri iz ovog dela
+    products: set[uuid.UUID] = set()  # artikli iz šifarnika na koje upućuju stavke iz ovog dela
     for (table, row_id), deleted in last.items():
         obj = fetched.get((table, row_id))
         if deleted or obj is None:  # obrisan ili ga u međuvremenu više nema
@@ -80,7 +81,15 @@ def changes(s: Session, complaints: ComplaintService, ctx: AuthContext, since: i
                 out.append({"tabela": table, "id": codec.encode(row_id), "obrisano": True})
                 continue
             needed.add(obj.business_entity_id)
+        if isinstance(obj, ComplaintItem) and obj.product_id is not None:
+            products.add(obj.product_id)
         out.append({"tabela": table, "id": codec.encode(row_id), "red": codec.encode(obj)})
+    # stavka se šalje u sadašnjem stanju, a artikal koji joj je naknadno izabran može biti tek u kasnijem delu (ADR-080)
+    products -= {row_id for (t, row_id), d in last.items() if t == "products" and not d}
+    for p in s.scalars(select(Product).where(Product.id.in_(products))) if products else ():
+        out.append({"tabela": "products", "id": codec.encode(p.id), "red": codec.encode(p)})
+        if p.business_entity_id is not None:
+            needed.add(p.business_entity_id)
     # pravno lice može biti upisano u kasnijem delu nego artikal koji mu je naknadno dodeljen
     sent = {row_id for (t, row_id), d in last.items() if t == "business_entities" and not d}
     for e in s.scalars(select(BusinessEntity).where(BusinessEntity.id.in_(needed - sent))) if needed - sent else ():

@@ -1294,3 +1294,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Produženje ostaje jednokratno (čl. 63), pa program i veb pre čuvanja traže potvrdu datuma. Datum pre prijema se odbija. Stariji programi
   nemaju potvrdu. Gornja granica nije uvedena, jer na pitanje A11 advokat još nije odgovorio.
 - Kada je izjašnjenje kupca upisano, prijem odgovora ne može da bude posle njega niti prazan.
+
+## ADR-080: Artikal se šalje uz stavku koja na njega upućuje (02.01.2027, izmena 44)
+
+- Odobrio vlasnik 02.01.2027. posle jedanaestog pregleda.
+- Izmene se šalju u delovima, a svaki zapis u sadašnjem stanju. Stavka zato može da upućuje na artikal iz kasnijeg dela, pa je kopija
+  odbijala ceo deo (strani ključ). Server sada uz stavku šalje i njen artikal ako ga nema u istom delu, i pravno lice tog artikla
+  (kao ADR-042). Ponovljen zapis u kasnijem delu ne smeta. Radi i sa starijim programima, jer se menja samo server.

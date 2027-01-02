@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 44 – 02.01.2027. (verzija 0.9.0)
+
+Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43.
+
+- **Sinhronizacija više ne staje** kada je u ranijoj reklamaciji izabran artikal koji je u šifarnik dodat kasnije, npr. posle većeg uvoza
+  iz Excela. Zbog toga računar na kome se neko prijavljuje prvi put nije mogao da završi preuzimanje podataka ni da unese reklamaciju.
+  Računari koji su stali nastavljaju sami posle nadogradnje servera.
+
 ## Izmena 43 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle desetog pregleda. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmene 42.

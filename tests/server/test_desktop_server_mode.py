@@ -597,6 +597,30 @@ def test_catalog_per_firm_in_local_copy(live, tmp_path):
     assert [p.name for p in b.catalog.search_partners(b.ctx, "", entity_id=ours)] == ["Partner B"]
 
 
+@pytest.mark.parametrize("size", [1, 3])
+def test_item_arrives_before_product_chosen_later(live, tmp_path, size):
+    """ADR-080: u staroj reklamaciji izabran je kasnije dodat artikal; kopija od početka i kopija od ranije ne staju."""
+    from reklamacije.core.services.complaints import ItemInput
+    from reklamacije.infrastructure.database.models import ComplaintItem, Product
+
+    a = first_admin(live, tmp_path)
+    a.mode.load_info()
+    entity = a.org.create_business_entity(a.ctx, EntityData(name="Firma A", city="Beograd"))
+    store = a.org.create_store(a.ctx, entity, StoreData(name="PA", code="A1"))
+    early = computer(live.url, tmp_path, a.device_token, "admin")
+    early.replica.sync(early.conn, early.ctx)
+    cid = b2c(a, store).complaint_id
+    for i in range(5):
+        a.catalog.create_product(a.ctx, f"Artikal {i}", f"x{i}", entity_id=entity)
+    product = a.catalog.create_product(a.ctx, "Nov artikal", "novi", entity_id=entity)
+    a.complaints.save_item(a.ctx, cid, ItemInput(name="Nov artikal", code="novi", product_id=product),
+                           item_id=a.complaints.get(a.ctx, cid)["items"][0].id)
+    for c in (early, computer(live.url, tmp_path, a.device_token, "admin")):
+        c.replica.sync(c.conn, c.ctx, page_size=size)
+        with c.replica.store.session() as s:
+            assert s.scalar(select(ComplaintItem.product_id)) == product and len(s.scalars(select(Product)).all()) == 6
+
+
 def test_older_server_gets_no_firm_for_catalog(live, tmp_path, monkeypatch):
     from dataclasses import replace
 
