@@ -1264,3 +1264,13 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Odobrio vlasnik 02.01.2027, prema odgovoru advokata na pitanje A14 istog dana: prava kupca su po zakonu 88/2021, a postupak po 35/2026.
 - Menja se samo tekst upozorenja iz ADR-067 (unos reklamacije i prozor za odgovor, i na vebu). Upozorenje i dalje ništa ne zabranjuje.
 - Bez promene: rokovi za odgovor i rešavanje (35/2026) i pretpostavka od godinu dana da je nedostatak postojao, jer je povoljnija za kupca.
+
+## ADR-077: Odluka, saglasnost i zatvaranje (02.01.2027, izmena 41)
+
+- Odobrio vlasnik 02.01.2027. posle osmog pregleda.
+- Status „Delimično prihvaćena“ upisuje odluku `delimicno`, istu kao odgovor. Ranije je upisivana šifra statusa. Podaci se ne popravljaju
+  migracijom, jer na serveru još nema reklamacija; veb i poruke i dalje prepoznaju staru vrednost.
+- Kada je odgovor upisan, status ne može da promeni odluku; prvo se menja odgovor. Važi i za B2B.
+- Promena odluke ili predloga briše izjašnjenje potrošača, uz zapis u istoriji. Dopuna datuma ili obrazloženja ga ne dira.
+- Zatvaranje B2C reklamacije koja nije odbijena traži datum i način rešavanja (čl. 63, sadržaj evidencije), i kada je rešena pri prijemu.
+  Stariji programi dobijaju istu poruku od servera.

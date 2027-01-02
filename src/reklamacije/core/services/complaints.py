@@ -609,11 +609,15 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Za storniranje je obavezno obrazloženje.")
             if new is Status.ZATVORENA:
                 checks.check_closing(c)
+            decision = None
+            if new in DECISIONS:  # šifra statusa „delimično“ nije ista kao šifra odluke
+                decision = Decision.DELIMICNO if new is Status.DELIMICNO_PRIHVACENA else Decision(new.value)
+                checks.check_decision(c, decision)
             self._require_seller(s, ctx)
             self._bump(c, ctx, expected_version)
             c.status = new
-            if new in DECISIONS:
-                c.decision = new
+            if decision is not None:
+                c.decision = decision.value
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=old,
                                          to_status=new, user_id=ctx.user_id, note=note, seller_name=ctx.seller,
                                          changed_at=self.clock()))
@@ -701,9 +705,15 @@ class ComplaintService(ServiceBase):
             if delivered_on and delivered_on < sent_on:
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
             required_response(c.module, decision, decision_reason, proposed_resolution)
+            value = decision.value if decision else None
+            if c.consumer_agreed is not None and (value != c.decision
+                                                  or proposed_resolution.split() != c.proposed_resolution.split()):
+                self._note(s, ctx, c, f"Odgovor je promenjen, pa ranije izjašnjenje kupca ({'saglasan' if c.consumer_agreed else 'nije saglasan'}, "
+                                      f"{c.consumer_reply_received_at:%d.%m.%Y}) više ne važi. Potrebno je novo.")
+                c.consumer_reply_received_at = c.consumer_agreed = None
             c.response_sent_at, c.response_delivered_at = sent_on, delivered_on
             c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
-            c.decision = decision.value if decision else None
+            c.decision = value
             c.response_delivery_method = delivery_method.value if delivery_method else None
         self._event(ctx, complaint_id, "odgovor_poslat", apply, expected_version)
 

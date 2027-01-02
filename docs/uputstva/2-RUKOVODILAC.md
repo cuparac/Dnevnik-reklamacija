@@ -37,7 +37,8 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
 1. Otvorite reklamaciju (dvoklik). Na kartici **Podaci** su kupac, zahtev, nedostatak, ko je primio
    reklamaciju i da li je roba na pregledu; na kartici **Istorija** je sve što je urađeno i ko je to uradio.
 2. Kada stigne nalaz (servis/magacin), prodavac upisuje **Vraćeno sa pregleda…**.
-3. **Promeni status…** → **Prihvaćena**, **Delimično prihvaćena** ili **Odbijena**.
+3. **Promeni status…** → **Prihvaćena**, **Delimično prihvaćena** ili **Odbijena**. Ako je
+   odgovor već upisan, status mora da bude isti kao odluka u njemu.
 4. **Odgovor…** – popunite polja sa slike ispod: datum slanja (1), datum kada je kupac primio odgovor
    (2, može i kasnije), odluka (3), obrazloženje (4, obavezno za odbijenu i delimično prihvaćenu) i
    predlog (5: kako će reklamacija biti rešena i do kada; obavezno kada se prihvata, i delimično).
@@ -45,7 +46,8 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
    Izdat dokument se čuva uz reklamaciju. Na odgovoru piše da je kupac dužan da se izjasni, a kada
    je odluka „odbijena“ ili „delimično prihvaćena“ i gde može da reši spor vansudskim putem.
 6. Ako kupac treba da se izjasni o predlogu: status **Čeka se izjašnjenje potrošača**, a kada odgovori
-   – **Izjašnjenje potrošača…**. Popravku, zamenu ili povraćaj novca radite tek kada se kupac saglasi.
+   – **Izjašnjenje potrošača…**. Ako posle toga promenite odluku ili predlog, kupac mora ponovo da se izjasni.
+   Popravku, zamenu ili povraćaj novca radite tek kada se kupac saglasi.
 
 Ako popravka ili zamena nije moguća ili je preskupa, ne odbijajte celu reklamaciju: izaberite **Delimično prihvaćena** i
 predložite umanjenje cene ili raskid ugovora.
@@ -64,7 +66,8 @@ predložite umanjenje cene ili raskid ugovora.
   hitno i pisano da obavesti nadležni organ.
 - **Produži rok…** – jednom, uz **saglasnost kupca** datu pre isteka roka i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
 - **Zatvaranje:** kada kupac preuzme robu – status **Zatvorena** (i za odbijenu i za realizovanu).
-  Zatvorene su među **Završenim**. Reklamacija kupca se zatvara tek kada je upisan odgovor, i kada je odbijena.
+  Zatvorene su među **Završenim**. Reklamacija kupca se zatvara tek kada je upisan odgovor, i kada je odbijena,
+  a ako nije odbijena, i **Rešeno…** (datum i način rešavanja).
 - **Storno** (samo rukovodilac): reklamacija uneta greškom – **Promeni status…** → **Stornirana**,
   uz razlog. Broj se ne oslobađa, a reklamacija ostaje u evidenciji.
 

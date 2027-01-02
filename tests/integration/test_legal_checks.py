@@ -7,9 +7,10 @@ import pytest
 
 from integration.test_complaints import b2b, b2c
 from reklamacije.core.complaints import checks, replies
-from reklamacije.core.complaints.enums import ConsumerRequest, Decision, ReceiptMethod
+from reklamacije.core.complaints.enums import ConsumerRequest, Decision, Module, ReceiptMethod
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import ValidationError
+from reklamacije.core.services.reports import ReportFilter
 
 DAY = date(2026, 12, 7)  # dan prijema i današnji dan u testovima
 
@@ -38,6 +39,57 @@ def test_rejected_complaint_needs_answer_before_closing(world):
     firm = b2b(world).complaint_id  # na firme se zakon ne primenjuje
     cs.change_status(world.admin, firm, Status.ODBIJENA)
     cs.change_status(world.admin, firm, Status.ZATVORENA)
+
+
+def test_accepted_complaint_needs_resolution_before_closing(world):
+    cs = world.svc["complaints"]
+    for kw in ({}, {"receipt_method": ReceiptMethod.LICNO, "resolved_on_receipt": True}):
+        cid = b2c(world, **kw).complaint_id
+        if not kw:
+            answer(world, cid)
+        cs.change_status(world.admin, cid, Status.PRIHVACENA)
+        cs.change_status(world.admin, cid, Status.REALIZOVANA)
+        with pytest.raises(ValidationError, match="Rešeno"):
+            cs.change_status(world.admin, cid, Status.ZATVORENA)
+        cs.resolve(world.admin, cid, resolved_on=DAY, method="Opravka")
+        cs.change_status(world.admin, cid, Status.ZATVORENA)
+
+
+@pytest.mark.parametrize(("status", "decision"), [(Status.PRIHVACENA, Decision.PRIHVACENA), (Status.ODBIJENA, Decision.ODBIJENA),
+                                                  (Status.DELIMICNO_PRIHVACENA, Decision.DELIMICNO)])
+def test_status_writes_the_same_decision_as_answer(world, status, decision):
+    """Šifra statusa „delimično“ nije šifra odluke: izveštaji, odgovor i prozor „Odgovor…“ je nisu prepoznavali."""
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    cs.change_status(world.admin, cid, status)
+    c = cs.get(world.admin, cid)["complaint"]
+    assert c.decision == decision
+    report = world.svc["reports"].build(world.admin, "odluke", ReportFilter(c.business_entity_id, Module.B2C, DAY, DAY))
+    assert sum(r[1] for r in report.rows) == report.totals[1] == 1
+
+
+def test_status_does_not_contradict_answer(world):
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    answer(world, cid)
+    with pytest.raises(ValidationError, match="drugačija odluka"):
+        cs.change_status(world.admin, cid, Status.ODBIJENA)
+    answer(world, cid, decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.", proposed_resolution="")
+    cs.change_status(world.admin, cid, Status.ODBIJENA)
+
+
+def test_new_proposal_needs_new_consent(world):
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    answer(world, cid, proposed_resolution="Umanjenje cene za 1.000 dinara.")
+    cs.record_consumer_reply(world.admin, cid, received_on=DAY, agreed=True)
+    answer(world, cid, proposed_resolution="Umanjenje cene za 1.000 dinara. ", decision_reason="Dopuna")  # predlog je isti
+    assert cs.get(world.admin, cid)["complaint"].consumer_agreed is True
+    answer(world, cid, proposed_resolution="Umanjenje cene za 100 dinara.")
+    got = cs.get(world.admin, cid)
+    c = got["complaint"]
+    assert c.consumer_agreed is None and c.consumer_reply_received_at is None and "Nije upisano" in checks.resolve_warning(c)
+    assert any("ranije izjašnjenje kupca (saglasan, 07.12.2026)" in (h.note or "") for h in got["history"])
 
 
 def test_disproportionate_repair_is_not_a_rejection(world):

@@ -513,6 +513,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 assert detail.preview.show(_probe_xlsx()) and "Proba čćžšđ" in detail.preview.html.ToText()
                 # zaključavanje (izmena 27): sakriven je i sadržaj ostalih prozora, a posle otključavanja je tu i nesačuvan unos
                 detail.Show()
+                state.complaints.change_status(state.user, first, Status.DELIMICNO_PRIHVACENA)  # ADR-077: odgovor posle statusa
                 answer = ResponseDialog(detail, state, state.complaints.get(state.user, first)["complaint"])
                 answer.Show()
                 reason = answer.form.fields["reason"]

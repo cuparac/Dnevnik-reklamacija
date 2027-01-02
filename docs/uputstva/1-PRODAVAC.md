@@ -113,7 +113,7 @@ Istekao rok…) filtriraju tabelu.
 ![Slanje robe na pregled](slike/slanje-na-pregled.png)
 
 **Kada kupac preuzme robu:** odbijena ili realizovana reklamacija → **Promeni status…** →
-**Zatvorena**. Zatvorena reklamacija ide među **Završene** i više se ne menja. Ako program kaže da nije upisan odgovor kupcu,
+**Zatvorena**. Zatvorena reklamacija ide među **Završene** i više se ne menja. Ako program kaže da nije upisan odgovor kupcu ili „Rešeno…“,
 javite rukovodiocu.
 
 **Rešeno odmah pri prijemu** štiklirajte samo kada kupac dođe lično i odmah dobije ono što je tražio.

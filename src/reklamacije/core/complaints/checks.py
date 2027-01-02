@@ -41,10 +41,21 @@ def check_entry(method: str | None, resolved_on_receipt: bool, purchase: date | 
 
 
 def check_closing(c: Any) -> None:
-    """Čl. 63: na svaku reklamaciju potrošača odgovara se, osim na usmenu koja je rešena odmah pri prijemu."""
+    """Čl. 63: na svaku reklamaciju potrošača odgovara se, osim na usmenu koja je rešena odmah pri prijemu, a evidencija
+    sadrži datum i način rešavanja (posle zatvaranja se više ne mogu upisati)."""
     if c.module == "B2C" and not c.resolved_on_receipt and c.response_sent_at is None:
         raise ValidationError("Reklamacija ne može da se zatvori dok nije upisan odgovor kupcu (dugme „Odgovor…“). "
                               "Zakon ga traži i kada je reklamacija odbijena.")
+    if c.module == "B2C" and c.decision != Decision.ODBIJENA and c.resolved_at is None:
+        raise ValidationError("Reklamacija ne može da se zatvori dok nije upisano kako je i kada rešena (dugme „Rešeno…“). "
+                              "Zakon traži da evidencija sadrži datum i način rešavanja.")
+
+
+def check_decision(c: Any, new: Decision) -> None:
+    """Odluka iz odgovora koji je kupac dobio ne menja se kroz status (ADR-077)."""
+    if c.response_sent_at is not None and c.decision and c.decision != new:
+        raise ValidationError("U odgovoru kupcu je upisana drugačija odluka. Ako je odluka promenjena, prvo izmenite odgovor "
+                              "(dugme „Odgovor…“), pa promenite status.")
 
 
 def check_rejection(module: str, decision: Decision | None, reason: str) -> None:

@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 41 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle osmog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena od 35 do 40.
+
+- **Delimično prihvaćena:** kada se odluka upiše kroz „Promeni status…“, prozor „Odgovor…“ se ponovo otvara, a odluka se vidi u evidenciji,
+  izveštajima i na odgovoru kupcu.
+- **Status i odgovor se slažu:** ako je u odgovoru kupcu upisana jedna odluka, status ne može da upiše drugu. Prvo se menja odgovor.
+- **Nov predlog traži novu saglasnost:** kada se promeni odluka ili predlog, ranije izjašnjenje kupca više ne važi. Ostaje zapisano u istoriji.
+- **Zatvaranje:** reklamacija kupca koja nije odbijena zatvara se tek kada je upisano „Rešeno…“, jer zakon traži datum i način rešavanja.
+
 ## Izmena 40 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena od 35 do 39.

@@ -17,7 +17,7 @@ HOLIDAYS_REVISION = 21
 VIDEO_REVISION = 23
 VERSION_REVISION = 34
 KEEPS_CATEGORY_REVISION = 36
-SERVER_REVISION = 40  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
+SERVER_REVISION = 41  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
 
 
 @dataclass(frozen=True)
