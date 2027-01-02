@@ -1285,3 +1285,12 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Kod odbijene reklamacije rok za rešavanje se vodi kao ispunjen danom slanja odgovora, da ne bude lažnih upozorenja. Datum roka se ne
   menja. Da li je reklamacija završena kada se kupac ne saglasi pita se u B15 (**pravna provera**).
 - B2B: produženi rok se upisuje i kada rok za rešavanje nije ugovoren.
+
+## ADR-079: Realizacija traži odluku, potvrda produženog roka (02.01.2027, izmena 43)
+
+- Odobrio vlasnik 02.01.2027. posle desetog pregleda. Dopunjuje ADR-077 i ADR-078.
+- Prelaz u „Čeka se realizacija“ traži upisanu odluku. U statusima „Čeka se realizacija“ i „Realizovana“ odluka u odgovoru mora da ostane
+  „Prihvaćena“ ili „Delimično prihvaćena“.
+- Produženje ostaje jednokratno (čl. 63), pa program i veb pre čuvanja traže potvrdu datuma. Datum pre prijema se odbija. Stariji programi
+  nemaju potvrdu. Gornja granica nije uvedena, jer na pitanje A11 advokat još nije odgovorio.
+- Kada je izjašnjenje kupca upisano, prijem odgovora ne može da bude posle njega niti prazan.

@@ -666,6 +666,8 @@ class ExtendDialog(FormDialog):
         new_due = parse_date(f.get("new_due"), _("Novi rok"))
         consent = parse_date(f.get("consent"), _("Datum saglasnosti"))
         assert new_due is not None and consent is not None
+        if not confirm(self, _(f"Novi rok za rešavanje je {fmt_date(new_due)}. Posle čuvanja se ne može menjati.\n\nSačuvati?")):
+            return False
         self.state.complaints.extend_deadline(self.state.user, self.c.id, new_due=new_due,
                                               reason=f.get("reason"), consent_on=consent, **_version(self.state, self.c))
         return True

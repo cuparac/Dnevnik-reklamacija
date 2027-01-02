@@ -66,7 +66,7 @@ predložite umanjenje cene ili raskid ugovora.
   roba vraća i menja, na kasi se izdaje fiskalni račun „refundacija“. Upišite njegov broj.
 - **Opasna roba:** ako se iz reklamacije vidi da je proizvod opasan, odmah javite direktoru. Firma mora
   hitno i pisano da obavesti nadležni organ.
-- **Produži rok…** – jednom, uz **saglasnost kupca** datu pre isteka roka i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
+- **Produži rok…** – jednom (pre čuvanja proverite datum, posle se ne menja), uz **saglasnost kupca** datu pre isteka roka i obrazloženje; kupcu se izdaje **Obaveštenje o produženju roka**.
 - **Zatvaranje:** kada kupac preuzme robu – status **Zatvorena** (i za odbijenu i za realizovanu).
   Zatvorene su među **Završenim**. Reklamacija kupca se zatvara tek kada je upisan odgovor, i kada je odbijena,
   a ako nije odbijena, i **Rešeno…** (datum i način rešavanja).

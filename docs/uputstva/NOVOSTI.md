@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 43 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle desetog pregleda. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmene 42.
+
+- **Čeka se realizacija** može da se izabere tek kada je odluka doneta.
+- **Posle prihvatanja:** dok je status „Čeka se realizacija“ ili „Realizovana“, odgovor ne može da se promeni u „Odbijena“. Ako dogovoreno
+  nije moguće, izaberite „Delimično prihvaćena“ i predložite drugo rešenje.
+- **Produži rok…** pre čuvanja pokazuje novi rok i traži potvrdu, jer posle ne može da se menja. Rok ne može da bude pre prijema reklamacije.
+- **Odgovor…:** datum kada je kupac primio odgovor ne može da bude posle njegovog izjašnjenja.
+
 ## Izmena 42 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle devetog pregleda, redom kojim se reklamacija vodi po uputstvu. Nadogradite server, pa računare. Ova izmena sadrži i sve iz

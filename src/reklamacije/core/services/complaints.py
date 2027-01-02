@@ -612,6 +612,8 @@ class ComplaintService(ServiceBase):
             decision = DECISIONS.get(new)
             if decision is not None:
                 checks.check_decision(c, decision)
+            if new is Status.CEKA_REALIZACIJU and not c.decision:
+                raise ValidationError("Odluka još nije doneta. Prvo izaberite status „Prihvaćena“ ili „Delimično prihvaćena“.")
             if new is Status.CEKA_REALIZACIJU and c.decision == Decision.ODBIJENA:
                 raise ValidationError("Reklamacija je odbijena, pa nema šta da se realizuje. Ako je odluka promenjena, prvo izmenite "
                                       "odgovor (dugme „Odgovor…“).")
@@ -717,11 +719,17 @@ class ComplaintService(ServiceBase):
                 raise ValidationError(f"Status reklamacije je „{LABELS[Status(c.status)]}“, a u odgovoru je drugačija odluka. Ako se "
                                       "odluka menja, prvo izaberite status „Čeka se izjašnjenje potrošača“, zatim izmenite "
                                       "odgovor, pa izaberite novi status.")
+            if c.status in (Status.CEKA_REALIZACIJU, Status.REALIZOVANA) and decision in (None, Decision.ODBIJENA):
+                raise ValidationError(f"Status reklamacije je „{LABELS[Status(c.status)]}“, pa odluka ne može da bude odbijena ni prazna. "
+                                      "Ako dogovoreno nije moguće, izaberite „Delimično prihvaćena“ i predložite drugo rešenje.")
             if c.consumer_agreed is not None and (value != c.decision
                                                   or proposed_resolution.split() != c.proposed_resolution.split()):
                 self._note(s, ctx, c, f"Odgovor je promenjen, pa ranije izjašnjenje kupca ({'saglasan' if c.consumer_agreed else 'nije saglasan'}, "
                                       f"{c.consumer_reply_received_at:%d.%m.%Y}) više ne važi. Potrebno je novo.")
                 c.consumer_reply_received_at = c.consumer_agreed = None
+            if c.consumer_reply_received_at and (delivered_on is None or c.consumer_reply_received_at < delivered_on):
+                raise ValidationError(f"Upisano je da se kupac izjasnio {c.consumer_reply_received_at:%d.%m.%Y}, a to ne može biti pre prijema "
+                                      "odgovora. Proverite datum prijema odgovora ili prvo ispravite datum izjašnjenja.")
             c.response_sent_at, c.response_delivered_at = sent_on, delivered_on
             c.decision_reason, c.proposed_resolution = decision_reason, proposed_resolution
             c.decision = value
@@ -751,6 +759,7 @@ class ComplaintService(ServiceBase):
                 ComplaintDeadline.complaint_id == c.id, ComplaintDeadline.kind == "resavanje"))
             if cur is not None and new_due <= cur:
                 raise ValidationError("Novi rok mora biti posle postojećeg roka za rešavanje.")
+            checks.not_before_receipt(new_due, c, "Novi rok")  # kada ugovorenog roka nema
             checks.check_extension(c, cur, consent_on, self.clock())
             c.extension_until, c.extension_reason, c.extension_consent_at = new_due, reason, consent_on
         self._event(ctx, complaint_id, "rok_produzen", apply, expected_version)

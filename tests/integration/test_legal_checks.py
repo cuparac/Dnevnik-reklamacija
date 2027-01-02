@@ -11,6 +11,7 @@ from reklamacije.core.complaints.enums import ConsumerRequest, Decision, Module,
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role
+from reklamacije.core.services import deadlines
 from reklamacije.core.services.complaints import SearchFilter
 from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.reports import ReportFilter
@@ -108,6 +109,34 @@ def test_rejected_cannot_wait_for_realization(world):
         cs.change_status(world.admin, cid, Status.CEKA_REALIZACIJU)
 
 
+def test_realization_needs_decision_and_stays_accepted(world):
+    """ADR-079: bez odluke nema realizacije, a posle nje odgovor ne može da postane „Odbijena“."""
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    cs.change_status(world.admin, cid, Status.CEKA_IZJASNJENJE)
+    with pytest.raises(ValidationError, match="Odluka još nije doneta"):
+        cs.change_status(world.admin, cid, Status.CEKA_REALIZACIJU)
+    answer(world, cid)
+    for status in (Status.CEKA_REALIZACIJU, Status.REALIZOVANA):
+        cs.change_status(world.admin, cid, status)
+        with pytest.raises(ValidationError, match="ne može da bude odbijena"):
+            answer(world, cid, decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.")
+    answer(world, cid, decision=Decision.DELIMICNO, decision_reason="Popravka nije uspela.", proposed_resolution="Povraćaj novca.")
+    assert cs.get(world.admin, cid)["complaint"].decision == Decision.DELIMICNO
+
+
+def test_answer_dates_agree_with_consumer_reply(world):
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    world.clock.advance(days=5)
+    answer(world, cid)
+    cs.record_consumer_reply(world.admin, cid, received_on=date(2026, 12, 9), agreed=True)
+    for delivered in (date(2026, 12, 10), None):
+        with pytest.raises(ValidationError, match="izjasnio 09.12.2026"):
+            answer(world, cid, delivered_on=delivered)
+    answer(world, cid, delivered_on=date(2026, 12, 9))
+
+
 def test_answer_needs_right_to_decide(world):
     cs = world.svc["complaints"]
     uid = world.svc["users"].create_user(world.admin, "prodavac", "Prodavac", "Lozinka-za-probu-123", Role.OPERATOR)
@@ -145,6 +174,9 @@ def test_extension_without_contract_deadline_is_tracked(world):
     with world.store.session() as s, s.begin():
         c = s.get(Complaint, cid)
         c.agreed_response_days = c.agreed_resolution_days = None
+        deadlines.recompute(s, c)
+    with pytest.raises(ValidationError, match="Novi rok ne može biti pre prijema"):
+        cs.extend_deadline(world.admin, cid, new_due=date(2026, 1, 20), reason="Čeka se deo", consent_on=DAY)
     cs.extend_deadline(world.admin, cid, new_due=date(2027, 1, 20), reason="Čeka se deo", consent_on=DAY)
     assert cs.get(world.admin, cid)["deadlines"]["resavanje"].due_date == date(2027, 1, 20)
 

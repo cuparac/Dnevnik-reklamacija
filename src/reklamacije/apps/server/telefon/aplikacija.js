@@ -630,7 +630,7 @@ function ekranProduzenja(r) {
   ekranIzmene("Produženje roka", r, [dan("rok", "Novi rok", ""), dan("saglasnost", "Datum saglasnosti kupca", danas(), { max: danas() }),
     tekst("razlog", "Razlog produženja", r.pregled && !r.pregled.vraceno ? `Roba je na pregledu: ${r.pregled.kuda}.` : "", { required: true }),
     h("p", { klasa: "bledo" }, "Rok se može produžiti samo jednom, uz saglasnost kupca. Saglasnost tražite pre isteka roka: „Poruka kupcu (SMS)“, pa „Produženje roka“.")],
-  "Produži rok", "produzenje", (v) => v, "Rok je produžen.");
+  "Produži rok", "produzenje", (v) => v.rok && !confirm(`Novi rok za rešavanje je ${datum(v.rok)}. Posle čuvanja se ne može menjati.\n\nSačuvati?`) ? null : v, "Rok je produžen.");
 }
 
 function ekranResavanja(r) {
