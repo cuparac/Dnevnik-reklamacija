@@ -1,5 +1,11 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 53 – 02.01.2027. (verzija 0.9.0)
+
+Menja se samo program na računarima; server može da ostane na izmeni 52.
+
+- **Oštećeno podešavanje servera:** poruka sada kaže i da posle ponovnog povezivanja računar treba izabrati u **Organizacija → Računar za unos**.
+
 ## Izmena 52 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.

@@ -39,7 +39,7 @@ def test_damaged_config_gives_clear_message(tmp_path):
     paths = ensure_layout(AppPaths(tmp_path))
     for damaged in (b"", b"\0" * 200, b"[]", b'{"adresa": "https://a"}'):
         remote_config.config_file(paths).write_bytes(damaged)
-        with pytest.raises(DataLocationError, match="oštećeno"):
+        with pytest.raises(DataLocationError, match="oštećeno.*Računar za unos"):
             remote_config.load(paths)
         assert remote_config.config_file(paths).read_bytes() == damaged
 

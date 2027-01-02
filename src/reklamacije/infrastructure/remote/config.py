@@ -129,7 +129,8 @@ def load(paths: AppPaths) -> ServerConfig | None:
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise DataLocationError(
             f"Podešavanje veze sa serverom na ovom računaru je oštećeno (fajl {f}). Pozovite administratora: fajl treba "
-            "preimenovati, pa računar ponovo povezati sa serverom novim kodom. Ne brišite ostale podatke programa – "
+            "preimenovati, pa računar ponovo povezati sa serverom novim kodom. Ako se na njemu unose reklamacije za prodavnicu, "
+            "zatim ga izaberite u Organizacija → Računar za unos. Ne brišite ostale podatke programa – "
             "reklamacije koje još nisu poslate ostaju sačuvane na ovom računaru.") from exc
 
 
