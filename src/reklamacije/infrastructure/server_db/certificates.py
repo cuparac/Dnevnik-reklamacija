@@ -29,6 +29,7 @@ from reklamacije.infrastructure.remote.http import fingerprint
 
 CA_DAYS = 3650
 SERVER_DAYS = 825  # najduže što prihvataju i strožiji sistemi (Apple)
+WARN_DAYS = 60
 
 
 class CertificateError(Exception):
@@ -134,3 +135,15 @@ def create(folder: Path, names: list[str], firm: str = "", now: datetime | None 
 def ca_fingerprint(folder: Path) -> str:
     ca, _key = _load_ca(folder)
     return fingerprint(ca.public_bytes(serialization.Encoding.DER))
+
+
+def warning(cert_file: Path, now: datetime | None = None) -> str:
+    """Upozorenje administratoru pre isteka sertifikata servera (ADR-070); prazno – važi još dovoljno dugo."""
+    try:
+        until = x509.load_pem_x509_certificate(cert_file.read_bytes()).not_valid_after_utc  # prvi u lancu je serverov
+    except (OSError, ValueError):
+        return ""  # fajl se upravo menja; neispravan sertifikat server ionako ne prihvata pri pokretanju
+    if until - (now or datetime.now(UTC)) > timedelta(days=WARN_DAYS):
+        return ""
+    return (f"Sertifikat servera važi do {until.astimezone():%d.%m.%Y}. Posle toga računari i telefoni ne mogu da se povežu. "
+            "Obnovite ga na vreme (uputstvo za server, odeljak 8).")

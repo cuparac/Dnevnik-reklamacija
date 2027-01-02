@@ -180,7 +180,8 @@ server traži noviju verziju programa, računari to kažu i nude nadogradnju).
 
 ## 8. Sertifikat – nova adresa ili obnova
 
-Sertifikat servera važi 825 dana; sertifikaciono telo firme 10 godina. Za obnovu ili novu adresu:
+Sertifikat servera važi 825 dana; sertifikaciono telo firme 10 godina.
+Administrator dobija upozorenje 60 dana pre isteka. Za obnovu ili novu adresu:
 Linux `sudo docker compose exec server dnevnik-server sertifikat --ime <adresa> [--ime <adresa> …]`
 pa `sudo docker compose restart server`; Windows `dnevnik-server sertifikat --ime …` pa ponovo
 pokrenite zadatak servera. Navedite **sve** adrese (stari spisak se zamenjuje). Otisak ostaje isti.

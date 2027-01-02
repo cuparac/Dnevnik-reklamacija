@@ -768,16 +768,15 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         def save() -> None:
             if unchanged(ctx, cid, z.verzija).module != Module.B2C.value:
                 raise ValidationError("Izjašnjenje se upisuje samo kod reklamacija potrošača.")
-            complaints.record_consumer_reply(ctx, cid, received_on=z.primljeno, agreed=z.saglasan)
+            complaints.record_consumer_reply(ctx, cid, received_on=z.primljeno, agreed=z.saglasan,
+                                             expected_version=z.verzija)
         run(ctx, save)
         return {"ok": True}
 
     @api.post("/reklamacije/{cid}/produzenje")
     def produzenje(cid: uuid.UUID, z: Produzenje, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, bool]:
-        def save() -> None:
-            unchanged(ctx, cid, z.verzija)
-            complaints.extend_deadline(ctx, cid, new_due=z.rok, reason=z.razlog.strip(), consent_on=z.saglasnost)
-        run(ctx, save)
+        run(ctx, lambda: complaints.extend_deadline(ctx, cid, new_due=z.rok, reason=z.razlog.strip(),
+                                                    consent_on=z.saglasnost, expected_version=z.verzija))
         return {"ok": True}
 
     @api.post("/reklamacije/{cid}/pregled")
@@ -786,9 +785,9 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         def save() -> None:
             c = unchanged(ctx, cid, z.verzija)
             if c.inspection_sent_on is not None and c.inspection_returned_on is None:
-                complaints.inspection_returned(ctx, cid, z.datum, z.napomena)
+                complaints.inspection_returned(ctx, cid, z.datum, z.napomena, z.verzija)
             else:
-                complaints.send_to_inspection(ctx, cid, z.kuda, z.datum, z.napomena)
+                complaints.send_to_inspection(ctx, cid, z.kuda, z.datum, z.napomena, z.verzija)
         run(ctx, save)
         return {"ok": True}
 
@@ -797,7 +796,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         def save() -> None:
             b2c = unchanged(ctx, cid, z.verzija).module == Module.B2C.value
             complaints.resolve(ctx, cid, resolved_on=z.datum,
-                               method=with_refund_receipt(z.nacin, z.refundacija if b2c else ""))
+                               method=with_refund_receipt(z.nacin, z.refundacija if b2c else ""), expected_version=z.verzija)
         run(ctx, save)
         return {"ok": True}
 

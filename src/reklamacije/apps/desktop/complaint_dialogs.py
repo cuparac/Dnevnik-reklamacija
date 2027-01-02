@@ -422,10 +422,10 @@ class ComplaintFormDialog(wx.Dialog):
 
     # ---- partneri (B2B)
     def _load_partners(self, select: uuid.UUID | None = None) -> None:
-        self.partners = self.state.catalog.search_partners(self.state.user, "", limit=1000, entity_id=self.entity_id)
-        self.partner_choice.Set([f"{p.name}{'  (PIB ' + p.pib + ')' if p.pib else ''}" for p in self.partners])
+        self.partners = self.state.catalog.search_partners(self.state.user, "", limit=100_000, entity_id=self.entity_id)
+        self.partner_choice.Set([_("— izaberite —")] * bool(self.partners) + [f"{p.name}{'  (PIB ' + p.pib + ')' if p.pib else ''}" for p in self.partners])
         if self.partners:
-            idx = next((i for i, p in enumerate(self.partners) if p.id == select), 0)
+            idx = next((i for i, p in enumerate(self.partners, 1) if p.id == select), 0)
             self.partner_choice.SetSelection(idx)
         self._partner_changed()
 
@@ -434,7 +434,10 @@ class ComplaintFormDialog(wx.Dialog):
         if i == wx.NOT_FOUND or not self.partners:
             self.partner_info.SetLabel(_("Nema partnera – dodajte novog."))
             return
-        p = self.partners[i]
+        if i == 0:
+            self.partner_info.SetLabel(_("Izaberite partnera sa spiska ili dodajte novog."))
+            return
+        p = self.partners[i - 1]
         days = (f"ugovoreno: odgovor {p.agreed_response_days or '–'} / rešavanje {p.agreed_resolution_days or '–'} "
                 f"{'radnih' if p.agreed_day_type == 'working' else 'kalendarskih'} dana")
         self.partner_info.SetLabel(f"{p.address} {p.city} · {p.contact_person} {p.phone} · {days}".strip(" ·"))
@@ -491,10 +494,10 @@ class ComplaintFormDialog(wx.Dialog):
             checks.check_entry(data.receipt_method, data.resolved_on_receipt, data.purchase_date, received.date())
             return self.state.complaints.create_b2c(self.state.user, data)
         i = self.partner_choice.GetSelection()
-        if i == wx.NOT_FOUND or not self.partners:
+        if i <= 0 or not self.partners:  # 0 je „— izaberite —“
             raise ValidationError(_("Izaberite poslovnog partnera."))
         data2 = B2BInput(
-            business_entity_id=self.entity_id, partner_id=self.partners[i].id, items=self.lists.items,
+            business_entity_id=self.entity_id, partner_id=self.partners[i - 1].id, items=self.lists.items,
             received_at=received, invoice_number=f.get("invoice"), delivery_note_number=f.get("delivery_note"),
             delivery_date=parse_date(f.get("delivery_date"), _("Datum isporuke"), required=False),
             defect_description=f.get("defect"), employee_note=f.get("note"), goods_category=f.value("category"),
@@ -545,6 +548,11 @@ class StatusDialog(FormDialog):
         self.state.complaints.change_status(self.state.user, self.c.id, new, self.form.get("note"),
                                             expected_version=self.c.version)
         return True
+
+
+def _version(state: AppState, c: Complaint) -> dict[str, int]:
+    """Verzija koju korisnik vidi, da ne prepiše tuđu izmenu; stariji server je kod ovih radnji ne prima (ADR-070)."""
+    return {"expected_version": c.version} if state.server is None or state.server.info.checks_version else {}
 
 
 class ResponseDialog(FormDialog):
@@ -620,7 +628,7 @@ class ResponseDialog(FormDialog):
             self.state.user, self.c.id, sent_on=sent,
             delivered_on=parse_date(f.get("delivered"), _("Datum prijema odgovora"), required=False),
             decision_reason=f.get("reason"), proposed_resolution=f.get("proposal"),
-            decision=f.value("decision"), delivery_method=f.value("delivery"))
+            decision=f.value("decision"), delivery_method=f.value("delivery"), **_version(self.state, self.c))
         return True
 
 
@@ -637,7 +645,7 @@ class ConsumerReplyDialog(FormDialog):
         d = parse_date(self.form.get("received"), _("Datum prijema izjašnjenja"))
         assert d is not None
         self.state.complaints.record_consumer_reply(self.state.user, self.c.id, received_on=d,
-                                                    agreed=bool(self.form.value("agreed")))
+                                                    agreed=bool(self.form.value("agreed")), **_version(self.state, self.c))
         return True
 
 
@@ -657,7 +665,7 @@ class ExtendDialog(FormDialog):
         consent = parse_date(f.get("consent"), _("Datum saglasnosti"))
         assert new_due is not None and consent is not None
         self.state.complaints.extend_deadline(self.state.user, self.c.id, new_due=new_due,
-                                              reason=f.get("reason"), consent_on=consent)
+                                              reason=f.get("reason"), consent_on=consent, **_version(self.state, self.c))
         return True
 
 
@@ -684,9 +692,10 @@ class InspectionDialog(FormDialog):
         on = parse_date(f.get("on"), _("Datum"))
         assert on is not None
         if self.back:
-            self.state.complaints.inspection_returned(self.state.user, self.c.id, on, f.get("note"))
+            self.state.complaints.inspection_returned(self.state.user, self.c.id, on, f.get("note"), **_version(self.state, self.c))
         else:
-            self.state.complaints.send_to_inspection(self.state.user, self.c.id, f.get("place"), on, f.get("note"))
+            self.state.complaints.send_to_inspection(self.state.user, self.c.id, f.get("place"), on, f.get("note"),
+                                                     **_version(self.state, self.c))
         return True
 
 
@@ -802,7 +811,7 @@ class ResolveDialog(FormDialog):
         method = self.form.get("method")
         if self.b2c:
             method = with_refund_receipt(method, self.form.get("refund"))
-        self.state.complaints.resolve(self.state.user, self.c.id, resolved_on=d, method=method)
+        self.state.complaints.resolve(self.state.user, self.c.id, resolved_on=d, method=method, **_version(self.state, self.c))
         return True
 
 

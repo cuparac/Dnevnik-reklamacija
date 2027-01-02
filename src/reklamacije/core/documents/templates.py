@@ -302,7 +302,7 @@ def extension_notice(inp: DocInput) -> Document:
     if not c.extension_until:
         raise ValidationError("Rok nije produžen. Prvo evidentirajte produženje (dugme „Produži rok…“).")
     rows = _received_fields(c) + [("Novi rok za rešavanje", _d(c.extension_until)),
-                                  ("Saglasnost potrošača data", _d(c.extension_consent_at))]
+                                  ("Saglasnost potrošača data" if c.module == "B2C" else "Saglasnost kupca data", _d(c.extension_consent_at))]
     blocks: list[Any] = [
         Paragraph(f"Obaveštavamo vas da je rok za rešavanje reklamacije broj {c.number_display} produžen do "
                   f"{_d(c.extension_until)}."),

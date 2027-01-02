@@ -11,7 +11,7 @@ from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.icons import apply_icon
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog, _win
-from reklamacije.core.errors import AuthenticationError, ValidationError
+from reklamacije.core.errors import DomainError, ValidationError
 
 
 class RecoveryKeyDialog(wx.Dialog):
@@ -149,7 +149,7 @@ def unlock(parent: wx.Window | None, state: AppState) -> bool:
         try:
             state.session.unlock(state.authenticator, state.username, pwd, state.clock())
             return True
-        except AuthenticationError as exc:
+        except (DomainError, RuntimeError) as exc:  # i greška servera: inače bi program ostao sakriven
             wx.MessageBox(str(exc), _("Otključavanje"), wx.OK | wx.ICON_ERROR, _win(parent))
 
 

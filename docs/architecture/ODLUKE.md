@@ -1205,3 +1205,14 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   brisanja prodavnice odbijala svaku sinhronizaciju. Zato se gleda evidencija (`prodavnica.racunar`), a ne samo sadašnje stanje.
 - Brave idu redom numeracija pa prodavnica, kao pri unosu, pa se brisanje i unos ne čekaju uzajamno. Kopije na računarima dobijaju brisanje
   postojećom sinhronizacijom. Uz stariji server dugme se ne prikazuje.
+
+
+## ADR-070: Ispravke posle drugog pregleda koda (02.01.2027, izmena 34)
+
+- Odobrio vlasnik svih sedam nalaza 02.01.2027.
+- Izjašnjenje, produženje, rešavanje i pregled robe primaju `expected_version`, kao i odgovor. Program ga šalje samo serveru od izmene 34
+  (`ServerInfo.checks_version`), jer bi stariji server odbio nepoznat podatak. Stariji programi ga ne šalju i rade kao do sada.
+- Ponovljeno slanje iste oznake i dalje vraća sačuvanu reklamaciju i ne menja je; razlika se ne računa, nego se uvek vraća napomena.
+- Prijava sa prodavcem koji više nije na spisku uspeva bez prodavca, pa se on bira ponovo. Server i dalje ne dozvoljava unos bez izbora.
+- Upozorenje o isteku sertifikata ide istim putem kao upozorenje o kopijama (`upozorenje_kopije`), pa ga vide i stariji programi.
+- Izveštaji po prodavnici koriste sadašnji naziv. Evidencija i dokumenta i dalje koriste naziv iz trenutka prijema.

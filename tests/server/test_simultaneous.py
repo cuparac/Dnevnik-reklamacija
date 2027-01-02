@@ -308,3 +308,48 @@ def test_after_midnight_and_literal_search(live, server_db, firm, monkeypatch): 
     finally:
         monkeypatch.undo()
         tzset()
+
+
+def test_program_does_not_overwrite_change_it_has_not_seen(live, server_db, firm):  # noqa: F811
+    """ADR-070: druga osoba sa starim prikazom dobija sukob kod odgovora, izjašnjenja, produženja, rešavanja i pregleda."""
+    from reklamacije.core.complaints.enums import Decision
+    from reklamacije.core.errors import ConflictError
+
+    a, c = firm.admin, firm.shop.login("ana")
+    cid = b2c(c, firm.store).complaint_id
+    day = date(2026, 12, 10)
+
+    def answer(pc, reason: str, version: int) -> None:  # noqa: ANN001
+        pc.complaints.record_response(pc.ctx, cid, sent_on=day, delivered_on=day, decision=Decision.ODBIJENA,
+                                      decision_reason=reason, expected_version=version)
+
+    answer(c, "Prvi odgovor", 1)
+    svc = a.complaints
+    for late in (lambda: answer(a, "Drugi odgovor", 1),
+                 lambda: svc.record_consumer_reply(a.ctx, cid, received_on=day, agreed=True, expected_version=1),
+                 lambda: svc.extend_deadline(a.ctx, cid, new_due=date(2027, 3, 1), reason="Deo", consent_on=day, expected_version=1),
+                 lambda: svc.resolve(a.ctx, cid, resolved_on=day, method="Zamena", expected_version=1),
+                 lambda: svc.send_to_inspection(a.ctx, cid, "Servis", day, expected_version=1)):
+        with pytest.raises(ConflictError):
+            late()
+    svc.send_to_inspection(a.ctx, cid, "Servis", day, expected_version=2)
+    with pytest.raises(ConflictError):
+        svc.inspection_returned(a.ctx, cid, day, expected_version=2)
+    with server_db.system.session() as s:
+        x = s.get(Complaint, cid)
+        assert x is not None and (x.decision_reason, x.version, x.resolved_at) == ("Prvi odgovor", 3, None)
+
+
+def test_unlock_after_administrator_removed_the_seller(live, firm):  # noqa: F811
+    """ADR-070: otključavanje uspeva i kad izabranog prodavca više nema; posle toga se bira ponovo."""
+    from reklamacije.apps.desktop.state import ServerAuth
+
+    a, uid = firm.admin, firm.users["ana"]
+    a.users.set_sellers(a.ctx, uid, ["Mara", "Pera"])
+    c = firm.shop.login("ana")
+    c.mode.ctx = c.conn.choose_seller("Mara")
+    auth = ServerAuth(c.mode, c.device_token)
+    assert auth.login("ana", PASSWORD) == uid and c.mode.ctx.seller == "Mara"
+    a.users.set_sellers(a.ctx, uid, ["Pera"])
+    assert auth.login("ana", PASSWORD) == uid and not c.mode.ctx.seller
+    assert c.conn.choose_seller("Pera").seller == "Pera"

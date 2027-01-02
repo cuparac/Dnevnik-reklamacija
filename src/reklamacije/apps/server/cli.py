@@ -512,11 +512,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print(f"{exc} (promenljiva {ENV_OWNER_FROM}; npr. 192.168.1.10, 10.0.0.0/24)")
         return 1
     try:
-        from reklamacije.infrastructure.server_db import backup
+        from reklamacije.infrastructure.server_db import backup, certificates
+
+        def warning() -> str:
+            return " ".join(filter(None, (certificates.warning(Path(args.sertifikat)) if tls else "",
+                                          backup.warning(Path(backups)) if backups else "")))
 
         app = create_app(system, data, upload_dir=upload_dir, video_dir=video_dir, owner_from=owner_from,
                          make_backup=(lambda: backup.create(url, Path(backups)).path.name) if backups else None,
-                         backup_warning=(lambda: backup.warning(Path(backups))) if backups else None)
+                         backup_warning=warning)
     except AttachmentKeyError as exc:
         print(exc)
         return 1

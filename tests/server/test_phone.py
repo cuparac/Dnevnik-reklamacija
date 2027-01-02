@@ -367,7 +367,9 @@ def test_new_complaint_with_pictures_and_receipt(env):
     r = p.post(f"{T}/reklamacije", json=body)
     assert r.status_code == 200, r.text
     # izgubljen odgovor pa ponovljeno slanje: ista reklamacija, isti broj
-    assert p.post(f"{T}/reklamacije", json=body).json()["broj"] == r.json()["broj"]
+    again = p.post(f"{T}/reklamacije", json={**body, "telefon": "0641234567"}).json()
+    assert again["broj"] == r.json()["broj"] and "pri prvom slanju" in again["napomene"][0]  # izmena nije upisana – to se i kaže
+    assert not any("pri prvom slanju" in n for n in r.json()["napomene"])
     assert p.get(f"{T}/pregled").json()["sve"] == 1
     url = f"{T}/reklamacije/{r.json()['id']}"
     d = p.get(url).json()

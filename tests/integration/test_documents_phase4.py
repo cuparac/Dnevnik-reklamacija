@@ -201,3 +201,11 @@ def test_refund_receipt_number_is_added_once():
     assert once == "Povraćaj novca\nRačun refundacije: ABC-1"
     assert with_refund_receipt(once, "ABC-1") == once
     assert with_refund_receipt("Opravka", "") == "Opravka" and with_refund_receipt("", "ABC-1") == ""
+
+
+def test_extension_notice_names_the_right_side(world):
+    world.clock.advance(days=1)
+    for r, word in ((b2c(world), "Saglasnost potrošača data"), (b2b(world), "Saglasnost kupca data")):
+        world.svc["complaints"].extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 3, 1), reason="Čeka se deo",
+                                                consent_on=date(2026, 12, 8))
+        assert word in text_of(svc(world).prepare(world.admin, r.complaint_id, "produzenje"))

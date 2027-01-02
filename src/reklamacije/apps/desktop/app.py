@@ -425,7 +425,7 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
     from datetime import UTC, datetime, timedelta
 
-    from reklamacije.apps.desktop.complaint_dialogs import ItemDialog, ResponseDialog
+    from reklamacije.apps.desktop.complaint_dialogs import ComplaintFormDialog, ItemDialog, ResponseDialog
     from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog, DocumentStyleDialog
     from reklamacije.apps.desktop.pdf_preview import PdfPreviewDialog
     from reklamacije.apps.desktop.views.detail import ComplaintDetailDialog
@@ -544,6 +544,15 @@ def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
                 frame.b2b.SetValue(True)
                 frame._module_changed()  # noqa: SLF001 – isto što i klik na „B2B“
                 frame.show_page("dashboard")
+                # ADR-070: partner nije unapred izabran, a tek dodat jeste
+                from reklamacije.core.services.catalog import PartnerData
+
+                added = [state.catalog.create_partner(state.user, PartnerData(name=f"Probni partner {x}"), ent) for x in "AB"]
+                b2b = ComplaintFormDialog(frame, state, Module.B2B, store_id=None, entity_id=ent)
+                assert b2b.partner_choice.GetSelection() == 0
+                b2b._load_partners(added[1])  # noqa: SLF001 – isto što i „Novi partner…“
+                assert b2b.partner_choice.GetStringSelection() == "Probni partner B"
+                b2b.Destroy()
             except Exception as exc:  # noqa: BLE001
                 log.exception("GUI provera nije uspela")
                 problems.append(repr(exc))

@@ -321,7 +321,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
     ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5); ``owner_from`` –
     adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti; ``make_backup`` – pravi kopiju baze i vraća njeno ime
     (bez nje nema brisanja probnih podataka, ADR-058); ``video_dir`` – snimci koji stižu i čekaju obradu (ADR-061);
-    ``backup_warning`` – upozorenje o rezervnim kopijama za administratora (ADR-068)."""
+    ``backup_warning`` – upozorenje za administratora: rezervne kopije (ADR-068) i sertifikat (ADR-070)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)

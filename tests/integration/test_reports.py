@@ -215,3 +215,19 @@ def test_pdf_and_excel_output(world):
 def test_all_report_kinds_listed():
     assert set(ReportService.kinds(Module.B2C)) == set(REPORTS)
     assert "prodavnica" not in ReportService.kinds(Module.B2B)
+
+
+def test_store_report_follows_the_store_not_its_name(world):
+    """ADR-070: preimenovana prodavnica je jedan red, a dve istog naziva su dva."""
+    from reklamacije.core.services.org import StoreData
+
+    org, rs = world.svc["org"], world.svc["reports"]
+    b2c(world)
+    org.update_store(world.admin, world.store_a, StoreData(name="Novi naziv", code="P1"))
+    b2c(world)
+    b2c(world, store=world.store_b)
+    rows = rs.build(world.admin, "prodavnica", flt(world)).rows
+    assert {r[0]: r[1] for r in rows} == {"Novi naziv": 2, "Prodavnica Novi Sad": 1}
+    org.update_store(world.admin, world.store_b, StoreData(name="Novi naziv", code="P2"))
+    rows = rs.build(world.admin, "prodavnica", flt(world)).rows
+    assert {r[0]: r[1] for r in rows} == {"Novi naziv (P1)": 2, "Novi naziv (P2)": 1}

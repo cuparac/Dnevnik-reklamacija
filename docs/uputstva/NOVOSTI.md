@@ -1,5 +1,20 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 34 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle drugog pregleda celog programa. Nadogradite i server i računare.
+
+- **Zaključavanje:** ako administrator ukloni prodavca koji na tom računaru radi, program se posle lozinke normalno otključa i pita ko radi.
+  Ranije je mogao da ostane prazan.
+- **Dve osobe na istoj reklamaciji:** ko ima otvoren stari prikaz više ne može da prepiše tuđ odgovor, izjašnjenje kupca, produženje roka,
+  rešavanje ili slanje na pregled. Dobija poruku da osveži prikaz.
+- **Ponovno slanje sa telefona:** ako je reklamacija sačuvana već pri prvom slanju, a veza se prekinula, telefon sada upozori da kasnije
+  izmene i slike nisu upisane.
+- **Nova B2B reklamacija:** poslovni partner mora da se izabere. Ranije je prvi sa spiska bio unapred izabran. Na spisku su sada svi partneri.
+- **Sertifikat servera:** administrator dobija upozorenje 60 dana pre isteka.
+- **Izveštaj po prodavnici:** preimenovana prodavnica je jedan red sa sadašnjim nazivom, a dve sa istim nazivom se prikazuju odvojeno.
+- Obaveštenje o produženju roka za firme više ne pominje potrošača.
+
 ## Izmena 33 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite i server i računare. Ova izmena sadrži i sve iz izmena 31 i 32.

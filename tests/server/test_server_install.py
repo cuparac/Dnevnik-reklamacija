@@ -609,3 +609,18 @@ def test_warning_when_backups_are_late_or_broken(tmp_path, monkeypatch):
     for _ in range(3):
         backup._check_sha(f, sums)
     assert len(read) == 1
+
+
+def test_warning_before_certificate_expires(tmp_path):
+    """ADR-070: 60 dana pre isteka administrator dobija upozorenje; posle obnove ga nema."""
+    from datetime import UTC, datetime, timedelta
+
+    made = datetime(2026, 12, 20, 12, tzinfo=UTC)
+    end = made + timedelta(days=certificates.SERVER_DAYS)
+    folder = tmp_path / "s"
+    certificates.create(folder, ["localhost"], now=made)
+    cert = folder / "server.crt"
+    assert certificates.warning(cert, end - timedelta(days=61)) == ""
+    assert "važi do 24.03.2029" in certificates.warning(cert, end - timedelta(days=59))
+    certificates.create(folder, ["localhost"], now=end)
+    assert certificates.warning(cert, end) == ""

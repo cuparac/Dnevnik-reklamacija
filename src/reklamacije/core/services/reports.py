@@ -8,7 +8,7 @@ Stornirane reklamacije ne ulaze u zbirne pokazatelje, ali su u izveštaju po sta
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -174,11 +174,18 @@ class ReportService(ServiceBase):
     def _rows(self, ctx: AuthContext, f: ReportFilter, *, period: bool = True) -> list[_Row]:
         q = self._base(ctx, f, period=period).with_only_columns(
             Complaint.id, Complaint.number_display, Complaint.status, Complaint.received_at,
-            Complaint.decision, Complaint.resolved_at, Complaint.store_snapshot, Complaint.customer_snapshot,
+            Complaint.decision, Complaint.resolved_at, Complaint.store_id, Complaint.customer_snapshot,
             Complaint.created_by).order_by(Complaint.received_at, Complaint.number)
         with self.store.session() as s:
-            return [_Row(i, n, st, rec, dec, res, str((ss or {}).get("name", "")), str((cs or {}).get("name", "")), cb)
-                    for i, n, st, rec, dec, res, ss, cs, cb in s.execute(q)]
+            # sadašnji naziv: preimenovana prodavnica je i dalje jedna, a dve istog naziva se razlikuju po oznaci i adresi
+            stores = s.execute(select(StoreModel.id, StoreModel.name, StoreModel.code, StoreModel.city, StoreModel.address)
+                               .where(StoreModel.tenant_id == ctx.tenant_id,
+                                      StoreModel.business_entity_id == f.business_entity_id)).all()
+            count = Counter(x.name for x in stores)
+            names = {x.id: x.name if count[x.name] == 1 or not any(x[2:]) else f"{x.name} ({', '.join(filter(None, x[2:]))})"
+                     for x in stores}
+            return [_Row(i, n, st, rec, dec, res, names.get(sid, ""), str((cs or {}).get("name", "")), cb)
+                    for i, n, st, rec, dec, res, sid, cs, cb in s.execute(q)]
 
     # ---------------------------------------------------------------- izveštaji
     def build_selected(self, ctx: AuthContext, kind: str, f: ReportFilter) -> Report:

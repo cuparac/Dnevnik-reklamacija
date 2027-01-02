@@ -391,7 +391,8 @@ class ComplaintService(ServiceBase):
                 old.module == "B2B" and old.business_entity_id == d.business_entity_id)
             if old.tenant_id != self._tid(ctx) or not same or old.created_by != ctx.user_id:
                 raise ConflictError("Reklamacija sa ovom oznakom već postoji.")
-            return SaveResult(old.id, old.number_display, [])
+            return SaveResult(old.id, old.number_display, ["Reklamacija je sačuvana već pri prvom slanju. Ako ste posle toga nešto "
+                                                          "promenili ili dodali, to nije upisano: otvorite reklamaciju i proverite."])
 
     def receive_b2c(self, ctx: AuthContext, d: B2CInput, entry: DeviceEntry) -> SaveResult:
         """Reklamacija kojoj je broj dodelio računar prodavnice (ADR-045). Ponovljeno slanje iste
@@ -622,7 +623,7 @@ class ComplaintService(ServiceBase):
                          details={"staro": old.value, "novo": new.value})
 
     def send_to_inspection(self, ctx: AuthContext, complaint_id: uuid.UUID, place: str, sent_on: date,
-                           note: str = "") -> None:
+                           note: str = "", expected_version: int | None = None) -> None:
         """Roba poslata na pregled – servis ili magacin (ADR-038); beleži se i u istoriji."""
         place = place.strip()
         if not place:
@@ -638,10 +639,10 @@ class ComplaintService(ServiceBase):
             text_ = f"Roba poslata na pregled: {place} ({sent_on:%d.%m.%Y})" + (f". {note.strip()}" if note.strip() else "")
             self._note(s, ctx, c, text_)
 
-        self._event(ctx, complaint_id, "pregled_poslato", apply)
+        self._event(ctx, complaint_id, "pregled_poslato", apply, expected_version)
 
     def inspection_returned(self, ctx: AuthContext, complaint_id: uuid.UUID, returned_on: date,
-                            note: str = "") -> None:
+                            note: str = "", expected_version: int | None = None) -> None:
         checks.not_future(returned_on, self.clock(), "Datum povratka")
 
         def apply(s: Session, c: Complaint) -> None:
@@ -654,7 +655,7 @@ class ComplaintService(ServiceBase):
                      + (f". {note.strip()}" if note.strip() else ""))
             self._note(s, ctx, c, text_)
 
-        self._event(ctx, complaint_id, "pregled_vraceno", apply)
+        self._event(ctx, complaint_id, "pregled_vraceno", apply, expected_version)
 
     def record_message(self, ctx: AuthContext, complaint_id: uuid.UUID, text: str) -> None:
         """Zaposleni potvrđuje da je kupcu poslao poruku (ADR-059); tekst ostaje u istoriji. Nije zakonski odgovor."""
@@ -707,7 +708,7 @@ class ComplaintService(ServiceBase):
         self._event(ctx, complaint_id, "odgovor_poslat", apply, expected_version)
 
     def record_consumer_reply(self, ctx: AuthContext, complaint_id: uuid.UUID, *, received_on: date,
-                              agreed: bool) -> None:
+                              agreed: bool, expected_version: int | None = None) -> None:
         def apply(s: Session, c: Complaint) -> None:
             if c.response_delivered_at is None:
                 raise ValidationError("Prvo evidentirajte datum kada je potrošač primio odgovor.")
@@ -715,10 +716,10 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Izjašnjenje ne može biti pre prijema odgovora.")
             checks.not_future(received_on, self.clock(), "Datum izjašnjenja")
             c.consumer_reply_received_at, c.consumer_agreed = received_on, agreed
-        self._event(ctx, complaint_id, "izjasnjenje_potrosaca", apply)
+        self._event(ctx, complaint_id, "izjasnjenje_potrosaca", apply, expected_version)
 
     def extend_deadline(self, ctx: AuthContext, complaint_id: uuid.UUID, *, new_due: date,
-                        reason: str, consent_on: date) -> None:
+                        reason: str, consent_on: date, expected_version: int | None = None) -> None:
         """Produženje roka: samo jednom i samo uz evidentiranu saglasnost potrošača (čl. 63)."""
         def apply(s: Session, c: Complaint) -> None:
             if c.extension_until is not None:
@@ -733,16 +734,17 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Novi rok mora biti posle postojećeg roka za rešavanje.")
             checks.check_extension(c, cur, consent_on, self.clock())
             c.extension_until, c.extension_reason, c.extension_consent_at = new_due, reason, consent_on
-        self._event(ctx, complaint_id, "rok_produzen", apply)
+        self._event(ctx, complaint_id, "rok_produzen", apply, expected_version)
 
-    def resolve(self, ctx: AuthContext, complaint_id: uuid.UUID, *, resolved_on: date, method: str) -> None:
+    def resolve(self, ctx: AuthContext, complaint_id: uuid.UUID, *, resolved_on: date, method: str,
+                expected_version: int | None = None) -> None:
         def apply(s: Session, c: Complaint) -> None:
             if not method.strip():
                 raise ValidationError("Opišite način rešavanja reklamacije.")
             checks.not_future(resolved_on, self.clock(), "Datum rešavanja")
             checks.not_before_receipt(resolved_on, c, "Datum rešavanja")
             c.resolved_at, c.resolution_method = resolved_on, method
-        self._event(ctx, complaint_id, "reklamacija_resena", apply)
+        self._event(ctx, complaint_id, "reklamacija_resena", apply, expected_version)
 
     def _event(self, ctx: AuthContext, complaint_id: uuid.UUID, name: str, apply,  # noqa: ANN001
                expected_version: int | None = None) -> None:
@@ -750,8 +752,8 @@ class ComplaintService(ServiceBase):
             c = self._load(s, ctx, complaint_id, Action.EDIT)
             if Status(c.status) in FINAL:
                 raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
+            self._bump(c, ctx, expected_version)  # pre provera radnje: uz zastareo prikaz korisnik treba da ga osveži
             apply(s, c)
-            self._bump(c, ctx, expected_version)
             deadlines.recompute(s, c, self.today())
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action=f"reklamacija.{name}", object_type="complaint", object_id=c.id)

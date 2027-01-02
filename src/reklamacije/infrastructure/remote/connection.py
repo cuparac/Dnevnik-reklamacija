@@ -223,7 +223,10 @@ class ServerConnection:
                                             "token_uredjaja": device_token}, auth=False)
         self.token = r["token"]
         if self.seller:  # nova prijava (npr. posle isteka) – isti prodavac radi dalje
-            self._call("POST", "/prodavac", {"ime": self.seller})
+            try:
+                self._call("POST", "/prodavac", {"ime": self.seller})
+            except ValidationError:  # administrator ga je u međuvremenu uklonio – prodavac se bira ponovo
+                self.seller = ""
             self.seller_sent = True
         return self.context()
 

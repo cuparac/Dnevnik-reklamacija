@@ -15,7 +15,8 @@ from reklamacije.core.complaints import lists
 
 HOLIDAYS_REVISION = 21
 VIDEO_REVISION = 23
-SERVER_REVISION = 33  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
+VERSION_REVISION = 34
+SERVER_REVISION = 34  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
 
 
 @dataclass(frozen=True)
@@ -27,7 +28,7 @@ class ServerInfo:
     trial_reset: bool = False  # može li administrator da obriše probne reklamacije (ADR-058)
     free_space: int | None = None  # slobodno na disku servera; javlja se samo administratoru (ADR-061)
 
-    backup_warning: str = ""  # rezervna kopija servera kasni ili nije ispravna; samo administratoru (ADR-068)
+    backup_warning: str = ""  # kopija kasni ili nije ispravna, ili ističe sertifikat; samo administratoru (ADR-068, ADR-070)
 
     def supports(self, service: str, method: str) -> bool:
         return self.actions is None or f"{service}.{method}" in self.actions
@@ -56,6 +57,11 @@ class ServerInfo:
     def videos(self) -> bool:
         """Server prima snimke u delovima i smanjuje ih (ADR-061)."""
         return self.revision >= VIDEO_REVISION
+
+    @property
+    def checks_version(self) -> bool:
+        """Izjašnjenje, produženje, rešavanje i pregled primaju verziju reklamacije (ADR-070)."""
+        return self.revision >= VERSION_REVISION
 
     @property
     def older_server(self) -> bool:
