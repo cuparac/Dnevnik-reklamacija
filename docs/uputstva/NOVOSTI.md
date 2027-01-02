@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 47 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite računare; server može da ostane na izmeni 46. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Izveštaji i evidencija aktivnosti:** period „Ova godina“ ili „Ovaj mesec“ uvek ide do današnjeg dana, i kada program danima ostane
+  otvoren. Ranije se završavao danom kada je program pokrenut. Datumi koje sami upišete ostaju.
+- **Spisak reklamacija:** oznake „uskoro“, „DANAS“ i „ISTEKAO“ uvek se računaju prema današnjem danu.
+- **Promena prodavnice, firme ili B2C/B2B** vraća spisak na prvu stranu. Ranije je mogao da izgleda prazno.
+
 ## Izmena 46 – 02.01.2027. (verzija 0.9.0)
 
 Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43 (bez veze sa serverom prikazuju vreme po starom).

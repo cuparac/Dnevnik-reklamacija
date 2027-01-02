@@ -129,6 +129,7 @@ class ReportsView(wx.Panel):
         key = (sel.business_entity_id, sel.module, sel.store_id, self.state.user.user_id)
         if key != self._scope_key:  # nova prodavnica ili firma u gornjoj traci poništava raniji izbor
             self._scope_key, self.chosen = key, None
+        self._apply_preset()  # program može danima da bude otvoren
         self._load_stores()
         self.notice_btn.Show(sel.module is Module.B2C)
         self._clear()

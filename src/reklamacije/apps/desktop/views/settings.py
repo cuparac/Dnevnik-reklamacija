@@ -726,6 +726,7 @@ class SettingsView(wx.Panel):
             pick.Enable(admin)
         self.save_general.Enable(admin)
         self.lock_minutes.SetValue(self.state.lock_minutes())
+        self._audit_apply_preset()  # program može danima da bude otvoren
         self.lock_minutes.Enable(admin)
         self.save_lock.Enable(admin)
         self.add_holiday_btn.Enable(admin and not self.server)

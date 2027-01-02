@@ -1316,3 +1316,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Vreme izdavanja potvrde čuva se u UTC, a na internom listu i u evidenciji ispisuje se po lokalnom vremenu, kao i istorija.
 - Podsetnici nisu deo izvoza. Posle uvoza i prelaska na server prave se iz uvezenih rokova, za otvorene reklamacije koje ih nemaju. Rokovi
   se pri tome ne računaju ponovo, da ponovljen uvoz istog fajla ne bi prijavio razlike.
+
+## ADR-083: Današnji dan u otvorenom programu (02.01.2027, izmena 47)
+
+- Odobrio vlasnik 02.01.2027. posle četrnaestog pregleda.
+- Ekrani ne pamte datum od pokretanja: oznaka roka se računa pri prikazu, a izabran period se ponovo upisuje pri otvaranju stranice.
+  Ručno upisan period se ne menja.
+- Promena prodavnice, pravnog lica ili modula vraća spisak na prvu stranu, kao i strana koja je ostala prazna.
+- Menja se samo program na računaru; `SERVER_REVISION` ostaje 46.

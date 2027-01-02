@@ -110,10 +110,10 @@ class ComplaintsView(wx.Panel):
         self.SetSizer(s)
         self._attrs: dict[str, wx.ItemAttr] = {}
         self._module = Module.B2C
+        self._scope: tuple[object, ...] = ()
 
     # ---------------------------------------------------------------- kolone i izgled
     def _columns(self, module: Module) -> list[Column]:
-        today = self._today()
         wide = 0 if module is Module.B2C else 40  # B2B nema kolonu prodavnice
         cols = [Column(_("Broj"), 90, lambda r: r.number, "number"),
                 Column(_("Prijem"), 120, lambda r: fmt_datetime(r.received_at), "received"),
@@ -122,9 +122,9 @@ class ComplaintsView(wx.Panel):
             cols.append(Column(_("Prodavnica"), 130, lambda r: r.store))
         cols += [Column(_("Artikal"), 140 + wide, lambda r: r.first_item),
                  Column(_("Status"), 135 + wide, lambda r: status_label(r.status), "status"),
-                 Column(_("Rok za odgovor"), 140, lambda r: fmt_deadline(r.response_due, r.response_done, today)),
+                 Column(_("Rok za odgovor"), 140, lambda r: fmt_deadline(r.response_due, r.response_done, self._today())),
                  Column(_("Rok za rešavanje"), 140,
-                        lambda r: fmt_deadline(r.resolution_due, r.resolution_done, today))]
+                        lambda r: fmt_deadline(r.resolution_due, r.resolution_done, self._today()))]
         return cols
 
     def _today(self) -> date:
@@ -238,6 +238,9 @@ class ComplaintsView(wx.Panel):
 
     def refresh_all(self) -> None:
         sel = self.state.selection
+        scope = (sel.business_entity_id, sel.module, sel.store_id)
+        if scope != self._scope:  # druga prodavnica ili firma – spisak od prve strane
+            self._scope, self.filter.page = scope, 1
         if sel.module is not self._module:
             self._module = sel.module
             self.table.ClearAll()
@@ -294,6 +297,10 @@ class ComplaintsView(wx.Panel):
         if result is None:
             return
         rows, total = result
+        if not rows and self.filter.page > 1:  # strana je u međuvremenu ostala prazna
+            self.filter.page = 1
+            self.refresh_table()
+            return
         self.table.set_rows(rows)
         first = (f.page - 1) * f.page_size + 1 if total else 0
         last = min(f.page * f.page_size, total)
