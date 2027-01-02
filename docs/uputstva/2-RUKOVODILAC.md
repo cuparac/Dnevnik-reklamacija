@@ -48,6 +48,8 @@ upišete da je kupac primio odgovor), **Produži rok…** (4), **Rešeno…** (5
 6. Ako kupac treba da se izjasni o predlogu: status **Čeka se izjašnjenje potrošača**, a kada odgovori
    – **Izjašnjenje potrošača…**. Ako posle toga promenite odluku ili predlog, kupac mora ponovo da se izjasni.
    Popravku, zamenu ili povraćaj novca radite tek kada se kupac saglasi.
+7. Ako kupac nije saglasan, pa menjate odluku: status **Čeka se izjašnjenje potrošača**, zatim izmenite **Odgovor…**, pa
+   izaberite novi status.
 
 Ako popravka ili zamena nije moguća ili je preskupa, ne odbijajte celu reklamaciju: izaberite **Delimično prihvaćena** i
 predložite umanjenje cene ili raskid ugovora.

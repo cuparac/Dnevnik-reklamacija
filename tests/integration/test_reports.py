@@ -142,14 +142,16 @@ def test_articles_show_decisions(world):
 
 
 def test_overdue_and_register(world):
-    a, b, _c = data(world)
+    data(world)
+    waiting = b2c(world)
     rs = world.svc["reports"]
     world.clock.advance(days=20)  # 27.12. – istekao rok za rešavanje (22.12.) kod nerešenih
     late = rs.build(world.admin, "rokovi", flt(world))
     assert late.rows and all(isinstance(r[6], int) and r[6] > 0 for r in late.rows)
+    assert {str(r[0]) for r in late.rows} == {waiting.number}  # rešena, odbijena sa odgovorom i stornirana ne kasne
     assert "Stanje na dan 27.12.2026" in late.subtitle
     reg = rs.build(world.admin, "evidencija", flt(world, date_from=date(2026, 12, 1)))
-    assert len(reg.rows) == 3 and reg.landscape  # i stornirana je u evidenciji
+    assert len(reg.rows) == 4 and reg.landscape  # i stornirana je u evidenciji
     assert any("Prihvaćena" in r for r in reg.rows)
     assert "Prodavnica" in [c.title for c in reg.columns]  # sve prodavnice → kolona prodavnice
 

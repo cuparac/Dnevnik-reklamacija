@@ -95,7 +95,8 @@ Istekao rok…) filtriraju tabelu.
 ![Otvorena reklamacija](slike/detalj-prodavac.png)
 
 1. **Promeni status…** – npr. „Čeka se pregled“, „U obradi“, „Čeka se dodatna dokumentacija“.
-   Statuse odluke (prihvaćena, odbijena) ne možete da birate – to radi nadležni.
+   Statuse odluke (prihvaćena, odbijena) ne možete da birate – to radi nadležni. Kada je odluka upisana, možete da
+   upišete **Odgovor…** sa istom odlukom.
 2. **Poslato na pregled…** – kada robu šaljete u servis ili magacin: kuda, datum, napomena (npr.
   „kutija oštećena“). Kada se roba vrati, isto dugme se zove **Vraćeno sa pregleda…** – upišite
    datum povratka.

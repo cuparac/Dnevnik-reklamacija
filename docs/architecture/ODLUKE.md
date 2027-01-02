@@ -1274,3 +1274,14 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Promena odluke ili predloga briše izjašnjenje potrošača, uz zapis u istoriji. Dopuna datuma ili obrazloženja ga ne dira.
 - Zatvaranje B2C reklamacije koja nije odbijena traži datum i način rešavanja (čl. 63, sadržaj evidencije), i kada je rešena pri prijemu.
   Stariji programi dobijaju istu poruku od servera.
+
+## ADR-078: Ko odlučuje i promena odluke (02.01.2027, izmena 42)
+
+- Odobrio vlasnik 02.01.2027. posle devetog pregleda.
+- Odgovor koji upisuje novu ili drugačiju odluku traži pravo `approve`, kao i status. Odgovor sa već donetom odlukom traži samo `edit`.
+- Novi prelazi: iz sve tri odluke u „Čeka se izjašnjenje potrošača“. Dok je status odluka, odgovor ne može da bude drugačiji. Odbijena
+  reklamacija ne može u „Čeka se realizacija“. Stariji programi ne nude nove prelaze, ali ih server dozvoljava.
+- Dokument „Odgovor na reklamaciju“ traži upisan odgovor, ne samo odluku.
+- Kod odbijene reklamacije rok za rešavanje se vodi kao ispunjen danom slanja odgovora, da ne bude lažnih upozorenja. Datum roka se ne
+  menja. Da li je reklamacija završena kada se kupac ne saglasi pita se u B15 (**pravna provera**).
+- B2B: produženi rok se upisuje i kada rok za rešavanje nije ugovoren.

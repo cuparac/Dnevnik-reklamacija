@@ -1,5 +1,18 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 42 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle devetog pregleda, redom kojim se reklamacija vodi po uputstvu. Nadogradite server, pa računare. Ova izmena sadrži i sve iz
+izmena od 35 do 41.
+
+- **Odluku donosi samo ko ima to pravo:** i kroz „Odgovor…“, kao i kroz status. Prodavac može da upiše odgovor sa odlukom koja je već
+  doneta. Ako u prodavnici nema ko da odlučuje, administrator zaposlenom dodaje pravo „Odluka“.
+- **Kupac nije saglasan:** iz odluke može da se vrati na „Čeka se izjašnjenje potrošača“, izmeni odgovor i izabere nova odluka. Status i
+  odluka u odgovoru više ne mogu da budu različiti dok je status jedna od odluka.
+- **Odgovor kupcu** se štampa tek kada je popunjen „Odgovor…“, da ne izostane obrazloženje.
+- **Odbijena reklamacija** na koju je odgovoreno više se ne prikazuje kao da joj je istekao rok za rešavanje.
+- **Veleprodaja:** produženje roka se prati i kada rok nije ugovoren.
+
 ## Izmena 41 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle osmog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena od 35 do 40.

@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
+from reklamacije.core.complaints.enums import Decision
 from reklamacije.core.complaints.labels import legal_category
 from reklamacije.core.complaints.status import FINAL
 from reklamacije.core.deadlines.calculator import (
@@ -82,12 +83,14 @@ def recompute(s: Session, c: Complaint) -> list[str]:
             if days:
                 rule = Rule(code="UGOVOR", kind=kind, days=days, day_type=dt, requires_legal_review=False)
                 due[kind] = (add_days(received, rule, hol), "UGOVOR", False)
-        if c.extension_until and DeadlineKind.RESAVANJE in due:
+        if c.extension_until:  # i kada rok nije ugovoren: dogovoren datum se prati (ADR-078)
             due[DeadlineKind.RESAVANJE] = (c.extension_until, "UGOVOR", False)
         if not due:
             notes.append("Ugovorni rokovi nisu uneti za ovog partnera.")
 
-    fulfilled = {DeadlineKind.ODGOVOR: c.response_sent_at, DeadlineKind.RESAVANJE: c.resolved_at,
+    # odbijena reklamacija: posle odgovora nema šta da se rešava, pa se ne vodi kao zakasnela (ADR-078)
+    rejected = c.response_sent_at if c.decision == Decision.ODBIJENA else None
+    fulfilled = {DeadlineKind.ODGOVOR: c.response_sent_at, DeadlineKind.RESAVANJE: c.resolved_at or rejected,
                  DeadlineKind.IZJASNJENJE: c.consumer_reply_received_at}
     for kind, (d, code, review) in due.items():
         s.add(ComplaintDeadline(tenant_id=c.tenant_id, complaint_id=c.id, kind=str(kind), due_date=d,

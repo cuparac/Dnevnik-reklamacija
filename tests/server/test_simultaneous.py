@@ -315,8 +315,8 @@ def test_program_does_not_overwrite_change_it_has_not_seen(live, server_db, firm
     from reklamacije.core.complaints.enums import Decision
     from reklamacije.core.errors import ConflictError
 
-    a, c = firm.admin, firm.shop.login("ana")
-    cid = b2c(c, firm.store).complaint_id
+    a, c = firm.shop.login("ana"), firm.admin  # odluku upisuje administrator (ADR-078), a prodavac ima star prikaz
+    cid = b2c(a, firm.store).complaint_id
     day = date(2026, 12, 10)
 
     def answer(pc, reason: str, version: int) -> None:  # noqa: ANN001

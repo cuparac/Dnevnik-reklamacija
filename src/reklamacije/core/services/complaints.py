@@ -22,7 +22,7 @@ from reklamacije.core.complaints.enums import (
 )
 from reklamacije.core.complaints.lists import known
 from reklamacije.core.complaints.serials import display_serials, normalize_serials
-from reklamacije.core.complaints.status import DECISIONS, FINAL, Status, ensure_transition
+from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, Status, ensure_transition
 from reklamacije.core.errors import (
     ConflictError, DomainError, NotFound, NumberTaken, PermissionDenied, ValidationError,
 )
@@ -609,10 +609,12 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Za storniranje je obavezno obrazloženje.")
             if new is Status.ZATVORENA:
                 checks.check_closing(c)
-            decision = None
-            if new in DECISIONS:  # šifra statusa „delimično“ nije ista kao šifra odluke
-                decision = Decision.DELIMICNO if new is Status.DELIMICNO_PRIHVACENA else Decision(new.value)
+            decision = DECISIONS.get(new)
+            if decision is not None:
                 checks.check_decision(c, decision)
+            if new is Status.CEKA_REALIZACIJU and c.decision == Decision.ODBIJENA:
+                raise ValidationError("Reklamacija je odbijena, pa nema šta da se realizuje. Ako je odluka promenjena, prvo izmenite "
+                                      "odgovor (dugme „Odgovor…“).")
             self._require_seller(s, ctx)
             self._bump(c, ctx, expected_version)
             c.status = new
@@ -706,6 +708,15 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Datum prijema odgovora ne može biti pre datuma slanja.")
             required_response(c.module, decision, decision_reason, proposed_resolution)
             value = decision.value if decision else None
+            if value != c.decision and not ctx.can(Action.APPROVE, business_entity_id=c.business_entity_id, store_id=c.store_id,
+                                                   module=c.module, now=self.clock()):
+                raise PermissionDenied("Odluku o reklamaciji donosi zaposleni koji ima pravo „Odluka“. Kada je on upiše, možete da "
+                                       "upišete odgovor sa tom odlukom.")
+            decided = DECISIONS.get(Status(c.status))
+            if decided is not None and decision is not decided:
+                raise ValidationError(f"Status reklamacije je „{LABELS[Status(c.status)]}“, a u odgovoru je drugačija odluka. Ako se "
+                                      "odluka menja, prvo izaberite status „Čeka se izjašnjenje potrošača“, zatim izmenite "
+                                      "odgovor, pa izaberite novi status.")
             if c.consumer_agreed is not None and (value != c.decision
                                                   or proposed_resolution.split() != c.proposed_resolution.split()):
                 self._note(s, ctx, c, f"Odgovor je promenjen, pa ranije izjašnjenje kupca ({'saglasan' if c.consumer_agreed else 'nije saglasan'}, "

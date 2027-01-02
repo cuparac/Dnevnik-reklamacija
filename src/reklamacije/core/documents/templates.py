@@ -253,8 +253,8 @@ def receipt_confirmation(inp: DocInput) -> Document:
 
 def response(inp: DocInput) -> Document:
     c = inp.complaint
-    if not c.decision:
-        raise ValidationError("Za odgovor prvo evidentirajte odluku (dugme „Odgovor…“ u reklamaciji).")
+    if not c.decision or c.response_sent_at is None:  # odluka upisana samo kroz status nema obrazloženje ni predlog
+        raise ValidationError("Za odgovor prvo upišite odluku i odgovor (dugme „Odgovor…“ u reklamaciji).")
     b2c = c.module == "B2C"
     rows = [  # broj i datum prijema su u uvodnoj rečenici
         ("Vaš zahtev", _request(c) if b2c else ""),

@@ -9,8 +9,12 @@ from integration.test_complaints import b2b, b2c
 from reklamacije.core.complaints import checks, replies
 from reklamacije.core.complaints.enums import ConsumerRequest, Decision, Module, ReceiptMethod
 from reklamacije.core.complaints.status import Status
-from reklamacije.core.errors import ValidationError
+from reklamacije.core.errors import PermissionDenied, ValidationError
+from reklamacije.core.security.permissions import Role
+from reklamacije.core.services.complaints import SearchFilter
+from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.reports import ReportFilter
+from reklamacije.infrastructure.database.models import Complaint
 
 DAY = date(2026, 12, 7)  # dan prijema i današnji dan u testovima
 
@@ -76,6 +80,73 @@ def test_status_does_not_contradict_answer(world):
         cs.change_status(world.admin, cid, Status.ODBIJENA)
     answer(world, cid, decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.", proposed_resolution="")
     cs.change_status(world.admin, cid, Status.ODBIJENA)
+
+
+def test_decision_can_change_after_consumer_refuses(world):
+    """Redosled iz uputstva: odluka, odgovor, čeka se izjašnjenje; kupac odbije, pa nova odluka (ADR-078)."""
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    cs.change_status(world.admin, cid, Status.PRIHVACENA)
+    partial = {"decision": Decision.DELIMICNO, "decision_reason": "Popravka nije moguća."}
+    with pytest.raises(ValidationError, match="drugačija odluka"):
+        answer(world, cid, **partial)
+    answer(world, cid)
+    cs.change_status(world.admin, cid, Status.CEKA_IZJASNJENJE)
+    cs.record_consumer_reply(world.admin, cid, received_on=DAY, agreed=False)
+    answer(world, cid, **partial)
+    cs.change_status(world.admin, cid, Status.DELIMICNO_PRIHVACENA)
+    c = cs.get(world.admin, cid)["complaint"]
+    assert c.decision == Decision.DELIMICNO and c.consumer_agreed is None
+
+
+def test_rejected_cannot_wait_for_realization(world):
+    cs = world.svc["complaints"]
+    cid = b2c(world).complaint_id
+    cs.change_status(world.admin, cid, Status.ODBIJENA)
+    cs.change_status(world.admin, cid, Status.CEKA_IZJASNJENJE)
+    with pytest.raises(ValidationError, match="nema šta da se realizuje"):
+        cs.change_status(world.admin, cid, Status.CEKA_REALIZACIJU)
+
+
+def test_answer_needs_right_to_decide(world):
+    cs = world.svc["complaints"]
+    uid = world.svc["users"].create_user(world.admin, "prodavac", "Prodavac", "Lozinka-za-probu-123", Role.OPERATOR)
+    seller = world.svc["auth"].context(uid, world.tenant)
+    cid = b2c(world).complaint_id
+    kw = {"sent_on": DAY, "delivered_on": DAY, "proposed_resolution": "Opravka do 15.12.2026."}
+    with pytest.raises(PermissionDenied, match="Odluka"):
+        cs.record_response(seller, cid, decision=Decision.PRIHVACENA, **kw)
+    cs.change_status(world.admin, cid, Status.PRIHVACENA)
+    cs.record_response(seller, cid, decision=Decision.PRIHVACENA, **kw)  # odluku je već doneo rukovodilac
+
+
+def test_answer_document_needs_written_answer(world):
+    cid = b2c(world).complaint_id
+    world.svc["complaints"].change_status(world.admin, cid, Status.ODBIJENA)
+    documents = DocumentService(world.store, world.clock)
+    with pytest.raises(ValidationError, match="Odgovor…"):
+        documents.prepare(world.admin, cid, "odgovor")
+    answer(world, cid, decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.", proposed_resolution="")
+    assert "Mehaničko oštećenje." in str(documents.prepare(world.admin, cid, "odgovor"))
+
+
+def test_answered_rejection_is_not_overdue(world):
+    cs = world.svc["complaints"]
+    rejected, accepted = b2c(world).complaint_id, b2c(world).complaint_id
+    answer(world, rejected, decision=Decision.ODBIJENA, decision_reason="Mehaničko oštećenje.", proposed_resolution="")
+    answer(world, accepted)
+    world.clock.advance(days=40)
+    assert [c.id for c in cs.search(world.admin, SearchFilter(overdue_only=True))[0]] == [accepted]
+
+
+def test_extension_without_contract_deadline_is_tracked(world):
+    cs = world.svc["complaints"]
+    cid = b2b(world).complaint_id
+    with world.store.session() as s, s.begin():
+        c = s.get(Complaint, cid)
+        c.agreed_response_days = c.agreed_resolution_days = None
+    cs.extend_deadline(world.admin, cid, new_due=date(2027, 1, 20), reason="Čeka se deo", consent_on=DAY)
+    assert cs.get(world.admin, cid)["deadlines"]["resavanje"].due_date == date(2027, 1, 20)
 
 
 def test_new_proposal_needs_new_consent(world):

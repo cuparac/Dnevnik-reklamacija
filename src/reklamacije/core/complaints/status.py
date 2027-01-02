@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from reklamacije.core.complaints.enums import Decision
 from reklamacije.core.errors import ValidationError
 
 
@@ -47,9 +48,10 @@ TRANSITIONS: dict[Status, frozenset[Status]] = {
     S.CEKA_DOKUMENTACIJU: frozenset({S.U_OBRADI, S.STORNIRANA}),
     S.CEKA_IZJASNJENJE: frozenset({S.U_OBRADI, S.PRIHVACENA, S.DELIMICNO_PRIHVACENA,
                                    S.ODBIJENA, S.CEKA_REALIZACIJU}),
-    S.PRIHVACENA: frozenset({S.CEKA_REALIZACIJU, S.REALIZOVANA}),
-    S.DELIMICNO_PRIHVACENA: frozenset({S.CEKA_REALIZACIJU, S.REALIZOVANA}),
-    S.ODBIJENA: frozenset({S.ZATVORENA}),
+    # iz odluke nazad na izjašnjenje: kupac odbije predlog, pa odluka može da se promeni (ADR-078)
+    S.PRIHVACENA: frozenset({S.CEKA_IZJASNJENJE, S.CEKA_REALIZACIJU, S.REALIZOVANA}),
+    S.DELIMICNO_PRIHVACENA: frozenset({S.CEKA_IZJASNJENJE, S.CEKA_REALIZACIJU, S.REALIZOVANA}),
+    S.ODBIJENA: frozenset({S.CEKA_IZJASNJENJE, S.ZATVORENA}),
     S.CEKA_REALIZACIJU: frozenset({S.REALIZOVANA}),
     S.REALIZOVANA: frozenset({S.ZATVORENA}),
     S.ZATVORENA: frozenset(),
@@ -57,7 +59,8 @@ TRANSITIONS: dict[Status, frozenset[Status]] = {
 }
 
 FINAL = frozenset({S.ZATVORENA, S.STORNIRANA})
-DECISIONS = frozenset({S.PRIHVACENA, S.DELIMICNO_PRIHVACENA, S.ODBIJENA})
+# Šifra statusa „delimično“ nije ista kao šifra odluke (ADR-077)
+DECISIONS = {S.PRIHVACENA: Decision.PRIHVACENA, S.DELIMICNO_PRIHVACENA: Decision.DELIMICNO, S.ODBIJENA: Decision.ODBIJENA}
 
 
 def ensure_transition(current: Status, new: Status) -> None:
