@@ -85,23 +85,23 @@ class Document:
 NOT_CONVERTED = ("logo", "kind", "filename", "accent", "logo_position")
 
 
-def _convert(value: object) -> object:
+def _convert(value: object, keep: str) -> object:
     if isinstance(value, Raw):
         return value
     if isinstance(value, str):
-        return to_cyrillic(value)
+        return to_cyrillic(value, keep)
     if isinstance(value, tuple):
-        return tuple(_convert(v) for v in value)
+        return tuple(_convert(v, keep) for v in value)
     if is_dataclass(value) and not isinstance(value, type):
-        return replace(value, **{f.name: _convert(getattr(value, f.name)) for f in fields(value)
+        return replace(value, **{f.name: _convert(getattr(value, f.name), keep) for f in fields(value)
                                  if f.name not in NOT_CONVERTED})
     return value
 
 
-def in_script(doc: Document, script: str) -> Document:
-    """Dokument u izabranom pismu (``latinica`` | ``cirilica``)."""
+def in_script(doc: Document, script: str, keep: str = "") -> Document:
+    """Dokument u izabranom pismu (``latinica`` | ``cirilica``); ``keep`` – broj reklamacije, svuda kako je upisan."""
     if script != "cirilica":
         return doc
-    out = _convert(doc)
+    out = _convert(doc, keep)
     assert isinstance(out, Document)
     return out

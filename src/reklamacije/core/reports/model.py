@@ -10,6 +10,8 @@ from reklamacije.core.documents.model import Document, Heading, Paragraph, Party
 from reklamacije.core.script import Raw, to_cyrillic
 
 KIND_TEXT, KIND_INT, KIND_DEC, KIND_DATE, KIND_PCT = "text", "int", "dec", "date", "pct"
+# Kolone koje se ne preslovljavaju. Po nazivu, jer se ``Raw`` gubi kada izveštaj putuje između programa i servera (ADR-088)
+AS_TYPED = {"Broj", "Šifra", "Artikal", "Roba"}
 Cell = str | int | float | Decimal | date | None
 
 
@@ -59,7 +61,7 @@ def to_document(report: Report, issuer: Party | None, *, logo: bytes | None, scr
     right = tuple(i for i, c in enumerate(cols) if c.kind in (KIND_INT, KIND_DEC, KIND_PCT))
     table = Table(
         columns=tuple(c.title for c in cols),
-        rows=tuple(tuple(v if isinstance(v, Raw) else short_text(cell_text(v, c.kind))
+        rows=tuple(tuple((Raw if c.title in AS_TYPED else str)(short_text(cell_text(v, c.kind)))
                          for v, c in zip(row, cols, strict=True)) for row in report.rows),
         widths=tuple(c.width for c in cols), right=right,
         totals=(tuple(cell_text(v, c.kind) for v, c in zip(report.totals, cols, strict=True))
@@ -86,7 +88,8 @@ def in_script_report(report: Report, script: str) -> Report:
     return replace(
         report, title=to_cyrillic(report.title), subtitle=to_cyrillic(report.subtitle),
         columns=tuple(replace(c, title=to_cyrillic(c.title)) for c in report.columns),
-        rows=tuple(tuple(tr(v) for v in row) for row in report.rows),
+        rows=tuple(tuple(v if c.title in AS_TYPED else tr(v) for v, c in zip(row, report.columns, strict=True))
+                   for row in report.rows),
         totals=tuple(tr(v) for v in report.totals) if report.totals else None,
         notes=tuple(to_cyrillic(n) for n in report.notes),
         summary=tuple((to_cyrillic(k), to_cyrillic(v)) for k, v in report.summary))

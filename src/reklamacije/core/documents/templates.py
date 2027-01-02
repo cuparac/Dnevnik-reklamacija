@@ -138,7 +138,7 @@ def _items_table(items: list[Any], with_price: bool = True) -> Table:
     cols = ["R. br.", "Naziv", "Šifra", "Serijski broj", "Kol."] + (["Cena"] if with_price else [])
     rows = []
     for i, it in enumerate(items, 1):
-        row = [str(i), it.name, Raw(it.code or ""), Raw(display_serials(it.serial_number)), Raw(_qty(it.quantity))]
+        row = [str(i), Raw(it.name), Raw(it.code or ""), Raw(display_serials(it.serial_number)), Raw(_qty(it.quantity))]
         if with_price:
             row.append(Raw(_money(it.price)))
         rows.append(tuple(row))

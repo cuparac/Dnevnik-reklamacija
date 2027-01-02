@@ -70,7 +70,7 @@ class DocumentService(ServiceBase):
                        style=stored_style(entity.document_style if entity is not None else None))
         doc = build(kind, inp)
         script = entity.document_script if entity is not None else "latinica"
-        return in_script(doc, script)
+        return in_script(doc, script, keep=c.number_display)
 
     def preview_style(self, ctx: AuthContext, entity_id: uuid.UUID, style: DocumentStyle) -> Document:
         """Primer dokumenta sa šablonom (pre uvoza) – sa podacima i logom pravnog lica, u njegovom pismu."""

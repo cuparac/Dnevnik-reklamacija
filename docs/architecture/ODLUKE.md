@@ -1357,3 +1357,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Svaka mrežna greška dok se čeka odgovor servera je prekid veze (`ConnectionLost`). Zahtev se ne ponavlja na drugoj adresi.
 - Baza na računaru dobija Python-ov `lower()`, koji koristi `ilike`. Indeksi i podaci se ne menjaju.
 - Menja se samo program na računaru; `SERVER_REVISION` ostaje 50.
+
+## ADR-088: Upis podešavanja servera i ćirilica bez izmene broja i robe (02.01.2027, izmena 52)
+
+- Odobrio vlasnik 02.01.2027. posle devetnaestog pregleda.
+- `server.json` se upisuje na disk (`fsync`) pre zamene starog fajla. Oštećen fajl daje poruku, a program ga sam ne briše.
+- Dopuna ADR-022: na ćirilici broj reklamacije i naziv artikla ostaju kako su upisani i unutar teksta. U izveštajima to važi za
+  kolone „Broj“, „Šifra“, „Artikal“ i „Roba“, po nazivu kolone, jer oznaka `Raw` ne prelazi preko mreže.
+- Poznato ograničenje: rimski brojevi („Petra I“) se i dalje preslovljavaju.

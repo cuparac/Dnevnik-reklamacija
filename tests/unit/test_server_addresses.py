@@ -9,7 +9,7 @@ import uuid
 import pytest
 
 from reklamacije.core.errors import ValidationError
-from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+from reklamacije.infrastructure.paths import AppPaths, DataLocationError, ensure_layout
 from reklamacije.infrastructure.remote import config as remote_config
 from reklamacije.infrastructure.remote import http
 from reklamacije.infrastructure.remote.config import ServerConfig, parse_alternates
@@ -32,6 +32,16 @@ def test_old_config_without_alternates_still_loads(tmp_path):
     assert cfg is not None and cfg.alternates == [] and cfg.last_url is None
     t = cfg.transport()
     assert t.urls == ["https://192.168.1.50:8443"] and t.base_url == cfg.url
+
+
+def test_damaged_config_gives_clear_message(tmp_path):
+    """ADR-088: posle nestanka struje fajl može da bude pun nula."""
+    paths = ensure_layout(AppPaths(tmp_path))
+    for damaged in (b"", b"\0" * 200, b"[]", b'{"adresa": "https://a"}'):
+        remote_config.config_file(paths).write_bytes(damaged)
+        with pytest.raises(DataLocationError, match="oštećeno"):
+            remote_config.load(paths)
+        assert remote_config.config_file(paths).read_bytes() == damaged
 
 
 def test_no_retry_on_other_address_after_request_was_sent(monkeypatch):

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import uuid
 from collections.abc import Callable
@@ -18,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from reklamacije.core.errors import ValidationError
-from reklamacije.infrastructure.paths import AppPaths
+from reklamacije.infrastructure.paths import AppPaths, DataLocationError
 from reklamacije.infrastructure.remote.http import HttpTransport
 from reklamacije.infrastructure.security.keystore import KeyStore
 
@@ -119,11 +120,17 @@ def load(paths: AppPaths) -> ServerConfig | None:
     f = config_file(paths)
     if not f.exists():
         return None
-    d = json.loads(f.read_text(encoding="utf-8"))
-    return ServerConfig(url=d["adresa"], device_id=uuid.UUID(d["uredjaj_id"]), tenant_id=uuid.UUID(d["firma_id"]),
-                        device_name=d.get("naziv_racunara", ""), users=dict(d.get("korisnici", {})),
-                        ca_pem=d.get("sertifikat_firme"), alternates=list(d.get("rezervne_adrese", [])),
-                        last_url=d.get("poslednja_adresa"))
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        return ServerConfig(url=d["adresa"], device_id=uuid.UUID(d["uredjaj_id"]), tenant_id=uuid.UUID(d["firma_id"]),
+                            device_name=d.get("naziv_racunara", ""), users=dict(d.get("korisnici", {})),
+                            ca_pem=d.get("sertifikat_firme"), alternates=list(d.get("rezervne_adrese", [])),
+                            last_url=d.get("poslednja_adresa"))
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise DataLocationError(
+            f"Podešavanje veze sa serverom na ovom računaru je oštećeno (fajl {f}). Pozovite administratora: fajl treba "
+            "preimenovati, pa računar ponovo povezati sa serverom novim kodom. Ne brišite ostale podatke programa – "
+            "reklamacije koje još nisu poslate ostaju sačuvane na ovom računaru.") from exc
 
 
 def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
@@ -134,9 +141,13 @@ def save(paths: AppPaths, cfg: ServerConfig, keystore: KeyStore | None = None,
     f = config_file(paths)
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"adresa": cfg.url, "uredjaj_id": str(cfg.device_id), "firma_id": str(cfg.tenant_id),
-                               "naziv_racunara": cfg.device_name, "korisnici": cfg.users,
-                               "sertifikat_firme": cfg.ca_pem, "rezervne_adrese": cfg.alternates,
-                               "poslednja_adresa": cfg.last_url},
-                              ensure_ascii=False, indent=2), encoding="utf-8")
+    text = json.dumps({"adresa": cfg.url, "uredjaj_id": str(cfg.device_id), "firma_id": str(cfg.tenant_id),
+                       "naziv_racunara": cfg.device_name, "korisnici": cfg.users,
+                       "sertifikat_firme": cfg.ca_pem, "rezervne_adrese": cfg.alternates,
+                       "poslednja_adresa": cfg.last_url},
+                      ensure_ascii=False, indent=2)
+    with tmp.open("w", encoding="utf-8") as out:
+        out.write(text)
+        out.flush()
+        os.fsync(out.fileno())  # pre zamene: nestanak struje ne sme da ostavi prazan fajl (ADR-088)
     tmp.replace(f)

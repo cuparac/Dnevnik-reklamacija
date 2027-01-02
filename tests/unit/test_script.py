@@ -1,4 +1,5 @@
-from reklamacije.core.documents.model import Document, Fields, Paragraph, Party, in_script
+from reklamacije.core.documents.model import Document, Fields, Paragraph, Party, Table, in_script
+from reklamacije.core.reports.model import Column, Report, in_script_report, to_document
 from reklamacije.core.script import Raw, to_cyrillic
 
 
@@ -17,6 +18,18 @@ def test_kept_parts_stay_latin():
 
 def test_raw_never_converted():
     assert to_cyrillic(Raw("ABC-1 broj")) == "ABC-1 broj"
+
+
+def test_number_stays_as_typed_inside_sentence():
+    assert to_cyrillic("Broj NS 1/2026 je primljen.", "NS 1/2026") == "Број NS 1/2026 је примљен."
+    assert to_cyrillic("Artikal P10, P-1", "1") == "Артикал P10, P-1"  # kratak broj ne razbija ostale oznake
+
+
+def test_report_columns_as_typed():
+    rep = Report("x", "Izveštaj", "", (Column("Broj"), Column("Roba"), Column("Status")), (("NS 1", "Bosch", "Primljena"),))
+    doc = to_document(rep, None, logo=None, script="cirilica", place_date="")
+    assert next(b for b in doc.blocks if isinstance(b, Table)).rows == (("NS 1", "Bosch", "Примљена"),)
+    assert in_script_report(rep, "cirilica").rows == (("NS 1", "Bosch", "Примљена"),)
 
 
 def test_in_script_converts_whole_document():

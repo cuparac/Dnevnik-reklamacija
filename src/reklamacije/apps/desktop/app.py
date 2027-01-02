@@ -255,7 +255,12 @@ def run(auto_close_ms: int | None = None, appearance: str | None = None) -> int:
     _announce_update(ctx, updated)
     from reklamacije.infrastructure.remote import config as remote_config
 
-    server_cfg = remote_config.load(ctx.paths)
+    try:
+        server_cfg = remote_config.load(ctx.paths)
+    except DataLocationError as exc:
+        log.exception("Podešavanje servera nije čitljivo")
+        wx.MessageBox(str(exc), _("Veza sa serverom"), wx.OK | wx.ICON_ERROR)
+        return 2
     if server_cfg is None and ctx.state is DataState.NEW:  # prvo pokretanje: lokalno ili sa serverom
         from reklamacije.apps.desktop.server_ui import ServerSetupDialog, ask_mode
 

@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pypdfium2 as pdfium
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from conftest import PASSWORD
 from reklamacije.core.complaints.enums import Decision, DeliveryMethod
@@ -14,7 +14,7 @@ from reklamacije.core.security.permissions import Role, Scope
 from reklamacije.core.services.complaints import ItemInput, with_refund_receipt
 from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.org import EntityData
-from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity
+from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity, NumberingSequence
 
 from integration.test_complaints import b2b, b2c
 
@@ -63,6 +63,11 @@ def test_cyrillic_entity_documents(world):
     assert "Петар Петровић" in t and "SN123" in t and "U-1" in t  # šifre ostaju latinicom
     page = pdf_pages(svc(world).render(doc))[0]
     assert "Страна 1 од 1" in page
+    with world.store.session() as s, s.begin():  # ADR-088: broj i roba kako su upisani, i unutar teksta
+        s.execute(update(NumberingSequence).values(prefix="NS ", pattern="{prefix}{broj}"))
+    r = b2c(world, items=[ItemInput(name="Bosch bušilica")])
+    doc = svc(world).prepare(world.admin, r.complaint_id, "potvrda_prijema")
+    assert r.number in doc.subtitle and f"под бројем {r.number}." in text_of(doc) and "Bosch bušilica" in text_of(doc)
 
 
 def test_invalid_document_script_rejected(world):

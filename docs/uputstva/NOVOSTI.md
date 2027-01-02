@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 52 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Nestanak struje:** podešavanje veze sa serverom se na računaru upisuje tako da nestanak struje ne može da ga isprazni. Ako je fajl
+  ipak oštećen, program to jasno kaže i objašnjava šta treba uraditi.
+- **Dokumenta i izveštaji na ćirilici:** broj reklamacije i naziv robe štampaju se tačno kako su upisani (npr. „NS 1/2026“, „Bosch“).
+  Ko koristi latinicu, neće primetiti razliku.
+
 ## Izmena 51 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite računare; server može da ostane na izmeni 50. Ova izmena sadrži i sve iz ranijih izmena.

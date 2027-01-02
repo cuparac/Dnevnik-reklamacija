@@ -30,11 +30,13 @@ def _plain(text: str) -> str:
     return "".join(_SINGLE.get(ch, ch) for ch in text)
 
 
-def to_cyrillic(text: str) -> str:
+def to_cyrillic(text: str, keep: str = "") -> str:
+    """``keep`` – tekst koji i unutar rečenice ostaje kakav jeste (broj reklamacije)."""
     if isinstance(text, Raw) or not text:
         return text
     out, pos = [], 0
-    for m in _KEEP.finditer(text):
+    pattern = re.compile(rf"(?<!\w){re.escape(keep)}(?!\w)|{_KEEP.pattern}") if keep else _KEEP
+    for m in pattern.finditer(text):
         out.append(_plain(text[pos:m.start()]))
         out.append(m.group(0))
         pos = m.end()
