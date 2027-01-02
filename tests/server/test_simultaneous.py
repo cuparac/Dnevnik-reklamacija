@@ -234,6 +234,7 @@ def test_unused_attachments_are_removed_after_a_week(live, server_db, firm):  # 
     assert lost not in store.attachments.ids() and store.attachments.ids() == kept | {recent}
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows nema promenu vremenske zone u programu")
 def test_after_midnight_and_literal_search(live, server_db, firm, monkeypatch):  # noqa: F811
     a = firm.admin
     cid = b2c(firm.shop.login("ana"), firm.store).complaint_id
