@@ -38,7 +38,7 @@ def test_update_after_exit_runs_in_server_mode(monkeypatch, tmp_path):
 
     monkeypatch.setattr(desktop_app, "MainFrame", FakeFrame)
     ctx = types.SimpleNamespace(paths=types.SimpleNamespace(data=tmp_path), store=types.SimpleNamespace(keystore=None))
-    assert desktop_app.run_server_mode(FakeApp(), ctx, object()) == 0  # type: ignore[arg-type]
+    assert desktop_app.run_server_mode(FakeApp(), ctx, types.SimpleNamespace(device_token=lambda ks: "t")) == 0  # type: ignore[arg-type]
     assert done == ["zamena fajlova"] and closed == [True]  # baza zatvorena pre zamene
 
 
@@ -52,3 +52,14 @@ def test_after_exit_error_is_reported(monkeypatch):
     app = types.SimpleNamespace(after_exit=fail)
     assert desktop_app.run_after_exit(app) == 1 and shown == ["disk je pun"]  # type: ignore[arg-type]
     assert desktop_app.run_after_exit(types.SimpleNamespace(after_exit=None)) == 0  # type: ignore[arg-type]
+
+
+def test_computer_without_token_offers_new_connection(monkeypatch):
+    """Windows ne otključava ključ računara (ADR-071): povezivanje novim kodom umesto prijave koja ne može da uspe."""
+    offered: list[str] = []
+    monkeypatch.setattr(server_ui, "server_sign_in", lambda *a, **k: pytest.fail("prijava bez ključa računara"))
+    monkeypatch.setattr(desktop_app, "_connect_again", lambda ctx, address, message: offered.append(address))
+    ctx = types.SimpleNamespace(store=types.SimpleNamespace(keystore=None))
+    cfg = types.SimpleNamespace(url="https://server:8443", device_token=lambda ks: None)
+    assert desktop_app.run_server_mode(None, ctx, cfg) == 0  # type: ignore[arg-type]
+    assert offered == ["https://server:8443"]

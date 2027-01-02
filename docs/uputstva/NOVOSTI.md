@@ -1,5 +1,17 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 35 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle trećeg pregleda celog programa. Nadogradite i server i računare.
+
+- **Cena sa tačkom:** „12.500“ je sada dvanaest hiljada i petsto dinara, u programu, u pregledaču i na telefonu. Ranije se bez zareza
+  čitalo kao 12,50. Kod količine „1.500“ i dalje znači jedan i po.
+- **Mnogo serijskih brojeva:** potvrda i ostali dokumenti se prave i kada artikal ima stotinu serijskih brojeva; spisak se nastavlja na
+  sledećoj strani.
+- **Windows ne može da otključa ključ programa** (na primer posle nasilne promene Windows lozinke): program sada to objasni i ponudi
+  ponovno povezivanje novim kodom računara, a u radu bez servera traži ključ za oporavak. Ništa se pri tome ne briše.
+- **Mejl:** nova lozinka za mejl može da se sačuva preko stare. Ranije je program javljao grešku.
+
 ## Izmena 34 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle drugog pregleda celog programa. Nadogradite i server i računare.

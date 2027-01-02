@@ -8,11 +8,14 @@ Ključ se nikada ne upisuje nezaštićen pored baze.
 from __future__ import annotations
 
 import ctypes
+import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Protocol
 
+log = logging.getLogger("reklamacije.keystore")
 SERVICE = "rs.mj.dnevnikreklamacija"
 
 
@@ -36,6 +39,8 @@ class MemoryKeyStore:
         return self._data.get(name)
 
     def put(self, name: str, secret: bytes) -> None:
+        if name in self._data:  # kao prava skladišta – inače testovi ne vide grešku
+            raise KeyStoreError("Ključ već postoji; postojeći ključ se ne prepisuje.")
         self._data[name] = secret
 
     def delete(self, name: str) -> None:
@@ -151,12 +156,18 @@ class WindowsDpapiKeyStore:
         f = self._file(name)
         if not f.exists():
             return None
-        return self._call("CryptUnprotectData", f.read_bytes())
+        try:
+            return self._call("CryptUnprotectData", f.read_bytes())
+        except KeyStoreError as exc:  # npr. posle nasilne promene Windows lozinke – kao da ključa nema, ali fajl ostaje
+            log.warning("Ključ %s ne može da se otključa: %s", name, exc)
+            return None
 
     def put(self, name: str, secret: bytes) -> None:
         f = self._file(name)
-        if f.exists():
+        if self.get(name) is not None:
             raise KeyStoreError("Ključ već postoji; postojeći ključ se ne prepisuje.")
+        if f.exists():  # nečitljiv se sklanja, ne briše
+            f.rename(f.with_suffix(f".necitljiv-{time.time_ns()}"))
         self._folder.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
         tmp.write_bytes(self._call("CryptProtectData", secret))

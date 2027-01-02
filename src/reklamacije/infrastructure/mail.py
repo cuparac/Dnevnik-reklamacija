@@ -81,6 +81,7 @@ def save(config_dir: Path, settings: MailSettings, keystore: KeyStore, password:
     if password is not None:
         if not password.strip():
             raise MailError("Unesite lozinku (za Gmail: lozinku za aplikacije).")
+        keystore.delete(PASSWORD_KEY)  # skladište ne prepisuje postojeći ključ
         keystore.put(PASSWORD_KEY, password.replace(" ", "").encode("utf-8") if s.host == GMAIL[0]
                      else password.encode("utf-8"))
     elif keystore.get(PASSWORD_KEY) is None:

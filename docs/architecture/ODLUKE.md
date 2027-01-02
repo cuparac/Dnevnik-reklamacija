@@ -1216,3 +1216,14 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Prijava sa prodavcem koji više nije na spisku uspeva bez prodavca, pa se on bira ponovo. Server i dalje ne dozvoljava unos bez izbora.
 - Upozorenje o isteku sertifikata ide istim putem kao upozorenje o kopijama (`upozorenje_kopije`), pa ga vide i stariji programi.
 - Izveštaji po prodavnici koriste sadašnji naziv. Evidencija i dokumenta i dalje koriste naziv iz trenutka prijema.
+
+## ADR-071: Cena sa tačkom, dugačak red u dokumentu, nečitljiv ključ (02.01.2027, izmena 35)
+
+- Odobrio vlasnik sva tri nalaza 02.01.2027.
+- Brojeve čita jedna funkcija (`core/text.py`, `parse_number`) za program, veb i telefon. Cena ima najviše dve decimale, pa je tačka ispred tačno
+  tri cifre oznaka za hiljade. Količina ima tri decimale, pa se kod nje ništa ne menja.
+- Red tabele se deli između strana samo kada ima tekst duži od 500 znakova; ostali redovi ostaju celi.
+- Windows ključ koji DPAPI ne otključava računa se kao da ga nema, pa rade postojeći putevi (ključ za oporavak, nova kopija sa servera). Fajl
+  ključa se ne briše: ako je greška prolazna, sledeće pokretanje radi kao pre; tek se pri upisu novog ključa stari sklanja (`.necitljiv-…`).
+- Računar bez tokena nudi povezivanje novim kodom. Neposlate reklamacije (ADR-045) bez ključa ne mogu da se pročitaju, pa se njihov folder
+  sklanja (`…-necitljivo-…`) i korisnik dobija poruku. Računar dobija novu oznaku, pa ga administrator ponovo bira kao računar za unos.

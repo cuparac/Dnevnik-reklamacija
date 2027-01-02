@@ -15,10 +15,10 @@ from reklamacije.apps.desktop.presenters import (
     fmt_timestamp,
     parse_date,
     parse_datetime,
-    parse_decimal,
     parse_int,
 )
 from reklamacije.core.errors import ValidationError
+from reklamacije.core.text import parse_number
 
 TODAY = date(2026, 12, 6)
 
@@ -54,18 +54,18 @@ def test_timestamp_is_utc_converted_to_local():
 @pytest.mark.parametrize(("text", "value"), [
     ("1.234,50", Decimal("1234.50")), ("1234,5", Decimal("1234.5")), ("1234.5", Decimal("1234.5")),
     ("1 234,00 RSD", Decimal("1234.00")), ("0", Decimal("0")),
+    ("12.500", Decimal("12500")), ("1.234.567", Decimal("1234567")), ("12.50", Decimal("12.50")), ("0.500", Decimal("0.500")),
 ])
 def test_decimal_serbian_notation(text, value):
-    assert parse_decimal(text, "Cena") == value
+    assert parse_number(text, "Cena", price=True) == value
 
 
 def test_decimal_rejects_garbage():
-    assert parse_decimal("", "Cena") is None
+    assert parse_number("", "Cena") is None
+    assert parse_number("1.500", "Količina") == Decimal("1.5")  # samo kod cene je tačka za hiljade
     for bad in ("abc", "NaN", "Infinity"):
         with pytest.raises(ValidationError):
-            parse_decimal(bad, "Cena")
-    with pytest.raises(ValidationError):
-        parse_decimal("", "Količina", required=True)
+            parse_number(bad, "Cena")
 
 
 def test_int_parse_limits():

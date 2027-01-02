@@ -16,7 +16,7 @@ from reklamacije.core.complaints import lists
 HOLIDAYS_REVISION = 21
 VIDEO_REVISION = 23
 VERSION_REVISION = 34
-SERVER_REVISION = 34  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
+SERVER_REVISION = 35  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
 
 
 @dataclass(frozen=True)

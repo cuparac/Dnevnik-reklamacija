@@ -17,7 +17,7 @@ from reklamacije.apps.desktop.admin_dialogs import PartnerDialog
 from reklamacije.apps.desktop.i18n import _
 from reklamacije.apps.desktop.presenters import (
     DECISION_LABELS, DELIVERY_LABELS, default_received_time, fmt_date, fmt_decimal, fmt_money, fmt_quantity, fmt_size,
-    parse_date, parse_datetime, parse_decimal, parse_int, status_label,
+    parse_date, parse_datetime, parse_int, status_label,
 )
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.video_ui import SENT, VideoFile, send_video, server_takes_videos
@@ -38,6 +38,7 @@ from reklamacije.core.services.complaints import (
     MAX_ATTACHMENT, AttachmentInput, B2BInput, B2CInput, ConsumerData, ItemInput, SaveResult,
     required_response, with_refund_receipt,
 )
+from reklamacije.core.text import parse_number
 from reklamacije.infrastructure.database.models import Complaint
 
 ATTACHMENT_KINDS = [("foto", "Fotografija"), ("racun", "Račun / dokaz kupovine"), ("dokument", "Dokument"), ("video", "Video snimak")]
@@ -157,15 +158,16 @@ class ItemDialog(FormDialog):
 
     def submit(self) -> bool:
         f = self.form
-        qty = parse_decimal(f.get("qty"), _("Količina"), required=True)
-        assert qty is not None
+        qty = parse_number(f.get("qty"), _("Količina"))
+        if qty is None:
+            raise ValidationError(_("Količina: unesite broj."))
         if self.product_id is not None and f.get("code") != self.product_code:
             self.product_id = None  # šifra ručno promenjena – više nije artikal iz šifarnika
         self.item = ItemInput(
             name=f.get("name"), code=f.get("code"), serial_number=f.get("serial"), quantity=qty,
             product_id=self.product_id,
-            price=parse_decimal(f.get("price"), _("Cena")),
-            purchase_price=parse_decimal(f.get("purchase"), _("Nabavna cena")) if self.module is Module.B2B else None,
+            price=parse_number(f.get("price"), _("Cena"), price=True),
+            purchase_price=parse_number(f.get("purchase"), _("Nabavna cena"), price=True) if self.module is Module.B2B else None,
             defect_description=f.get("defect"))
         if not self.item.name:
             raise ValidationError(_("Naziv artikla je obavezan."))

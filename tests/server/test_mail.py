@@ -100,7 +100,8 @@ def test_send_over_starttls_with_password_from_keystore(smtp, tmp_path):
     srv, client_ctx = smtp
     ks = MemoryKeyStore()
     port = srv.server_address[1]
-    settings = mail.save(tmp_path, mail.MailSettings("localhost", port, "firma@gmail.com"), ks, "abcdefghijklmnop")
+    mail.save(tmp_path, mail.MailSettings("localhost", port, "firma@gmail.com"), ks, "stara lozinka")
+    settings = mail.save(tmp_path, mail.MailSettings("localhost", port, "firma@gmail.com"), ks, "abcdefghijklmnop")  # nova preko stare
     assert mail.load(tmp_path) == settings
     assert "abcd" not in (tmp_path / mail.CONFIG_FILE).read_text()  # lozinka nije u fajlu
     mail.send(settings, ks, "kolega@firma.rs", "Kod za novi računar", "Kod: ABCD-EFGH-JKLM\nPort: 8443",

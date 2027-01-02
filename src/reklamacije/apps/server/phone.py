@@ -17,7 +17,7 @@ import re
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -50,6 +50,7 @@ from reklamacije.core.services.complaints import (
 from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.settings import PHOTO_MAX_KEY
 from reklamacije.core.services.server_access import SESSION_TTL, DeviceInfo, ServerAccessService
+from reklamacije.core.text import parse_number
 from reklamacije.infrastructure.database.models import Tenant, User
 from reklamacije.infrastructure.diagnostics import server_disk_warning
 from reklamacije.infrastructure.server_db.store import request_context
@@ -140,8 +141,8 @@ class Artikal(BaseModel):
 
     def item(self) -> ItemInput:
         return ItemInput(name=self.naziv.strip(), code=self.sifra.strip(), serial_number=self.serijski,
-                         quantity=_number(self.kolicina, "Količina") or Decimal(0), price=_number(self.cena, "Cena"),
-                         purchase_price=_number(self.nabavna, "Nabavna cena"), defect_description=self.opis.strip(),
+                         quantity=parse_number(self.kolicina, "Količina") or Decimal(0), price=parse_number(self.cena, "Cena", price=True),
+                         purchase_price=parse_number(self.nabavna, "Nabavna cena", price=True), defect_description=self.opis.strip(),
                          product_id=self.artikal_id)
 
 
@@ -295,20 +296,6 @@ class Dokument(BaseModel):
 def _wall(value: datetime) -> str:
     """Vreme prijema je upisano kao sat u prodavnici (bez zone), pa se ne preračunava."""
     return value.replace(tzinfo=None).isoformat()
-
-
-def _number(text: str, field: str) -> Decimal | None:
-    """1.234,50 ili 1234.5 – kao u programu."""
-    t = text.strip().replace(" ", "")
-    if not t:
-        return None
-    try:
-        v = Decimal(t.replace(".", "").replace(",", ".") if "," in t else t)
-    except InvalidOperation:
-        raise ValidationError(f"{field}: neispravan broj.") from None
-    if not v.is_finite():
-        raise ValidationError(f"{field}: neispravan broj.")
-    return v
 
 
 def _photos(items: list[str], now: datetime) -> list[AttachmentInput]:

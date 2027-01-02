@@ -130,6 +130,9 @@ class Replica:
         ensure_layout(self.paths)
         if self.store.state() is DataState.NEW:
             self.store.create_new()  # ključ za oporavak nije potreban – podaci su na serveru
+        elif self.store.state() is DataState.KEY_MISSING:
+            log.warning("Ključ lokalne kopije nedostaje – kopija se pravi iznova")
+            self.rebuild()
         else:
             self.store.open()
 

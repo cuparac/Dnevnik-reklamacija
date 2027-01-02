@@ -222,7 +222,9 @@ def _table(block: Table, st: dict[str, ParagraphStyle], width: float, accent: co
         data.append([_p(v, cell_r if i in block.right else bold) for i, v in enumerate(block.totals)])
     if len(data) == 1:
         data.append([_p("–", st["cell"])] + [_p("", st["cell"]) for _ in block.columns[1:]])
-    t = RLTable(data, colWidths=widths, repeatRows=1)
+    # red duži od strane (npr. 100 serijskih brojeva) nastavlja se na sledećoj; kratki redovi ostaju celi
+    long = any(len(str(v)) > 500 for row in block.rows for v in row)
+    t = RLTable(data, colWidths=widths, repeatRows=1, splitInRow=int(long))
     style = [("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]

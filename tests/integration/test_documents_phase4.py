@@ -1,6 +1,7 @@
 """Dokumenti reklamacije (Faza 4): šabloni, pismo, PDF i izdavanje kopije."""
 
 from datetime import date
+from decimal import Decimal
 
 import pypdfium2 as pdfium
 import pytest
@@ -10,7 +11,7 @@ from conftest import PASSWORD
 from reklamacije.core.complaints.enums import Decision, DeliveryMethod
 from reklamacije.core.errors import PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Role, Scope
-from reklamacije.core.services.complaints import with_refund_receipt
+from reklamacije.core.services.complaints import ItemInput, with_refund_receipt
 from reklamacije.core.services.documents import DocumentService
 from reklamacije.core.services.org import EntityData
 from reklamacije.infrastructure.database.models import AuditLog, BusinessEntity
@@ -209,3 +210,11 @@ def test_extension_notice_names_the_right_side(world):
         world.svc["complaints"].extend_deadline(world.admin, r.complaint_id, new_due=date(2027, 3, 1), reason="Čeka se deo",
                                                 consent_on=date(2026, 12, 8))
         assert word in text_of(svc(world).prepare(world.admin, r.complaint_id, "produzenje"))
+
+
+def test_many_serial_numbers_continue_on_next_page(world):
+    serials = [f"DOT{i:09d}" for i in range(140)]
+    r = b2c(world, items=[ItemInput(name="Guma", serial_number="\n".join(serials), quantity=Decimal(140))])
+    ds = svc(world)
+    text = "".join(pdf_pages(ds.render(ds.prepare(world.admin, r.complaint_id, "potvrda_prijema"))))
+    assert all(x in text for x in serials)

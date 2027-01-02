@@ -274,7 +274,8 @@ class ServerLoginDialog(FormDialog):
         username, password = self.form.get("username").lower(), self.form.get("password")
         token = self.cfg.device_token(self.keystore)
         if not token:
-            raise AuthenticationError(_("Ovaj računar nije povezan sa serverom (nedostaje token računara)."))
+            raise AuthenticationError(_("Ovaj računar više nije povezan sa serverom. Zatvorite program i pokrenite ga "
+                                        "ponovo, pa ga povežite novim kodom."))
         conn = ServerConnection(self.cfg.transport(on_switch=self._address_switched))
         try:
             ctx = conn.login(username, password, token)

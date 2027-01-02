@@ -6,7 +6,7 @@ Datum DD.MM.YYYY, valuta RSD, srpski nazivi šifarnika.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from reklamacije.core.complaints.labels import (  # noqa: F401 – ponovni izvoz za ekrane
     CATEGORY_LABELS, DAY_TYPE_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS,
@@ -234,24 +234,6 @@ def normalize_time(text: str) -> str:
         return parse_time(text).strftime("%H:%M")
     except ValidationError:
         return text
-
-
-def parse_decimal(text: str, field: str, required: bool = False) -> Decimal | None:
-    """Prihvata srpski zapis: 1.234,50 ili 1234,5 ili 1234.5."""
-    t = text.strip().replace(" ", "").replace("RSD", "")
-    if not t:
-        if required:
-            raise ValidationError(f"{field}: unesite broj.")
-        return None
-    if "," in t:
-        t = t.replace(".", "").replace(",", ".")
-    try:
-        value = Decimal(t)
-    except InvalidOperation:
-        raise ValidationError(f"{field}: neispravan broj.") from None
-    if not value.is_finite():
-        raise ValidationError(f"{field}: neispravan broj.")
-    return value
 
 
 def parse_int(text: str, field: str, *, required: bool = False, minimum: int | None = None,

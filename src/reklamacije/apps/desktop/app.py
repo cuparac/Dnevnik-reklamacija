@@ -326,15 +326,33 @@ def run_after_exit(app: DesktopApp) -> int:
 
 def _reconnect_after_move(ctx: AppContext, moved: tuple[str, datetime]) -> ServerConfig | None:
     """Lokalna baza je arhiva posle prelaska na server: rad je moguć samo preko servera."""
-    from reklamacije.apps.desktop.presenters import fmt_datetime
-    from reklamacije.apps.desktop.server_ui import ServerSetupDialog
-
     address, when = moved
-    dlg = wx.MessageDialog(None, _(
+    return _connect_again(ctx, address, _(
         f"Podaci firme sa ovog računara prebačeni su na server {address} ({fmt_datetime(when)}).\n\n"
         "Lokalna baza se čuva kao arhiva i više se ne koristi za rad. Ovaj računar sada nije povezan sa "
-        "serverom (npr. pristup mu je opozvan) – za rad je potreban kod računara od administratora firme."),
-        _("Rad sa serverom"), wx.YES_NO | wx.ICON_INFORMATION)
+        "serverom (npr. pristup mu je opozvan) – za rad je potreban kod računara od administratora firme."))
+
+
+def _reconnect_without_token(ctx: AppContext, old: ServerConfig) -> ServerConfig | None:
+    """Ključ računara nedostaje ili Windows ne može da ga otključa (ADR-071): povezivanje novim kodom."""
+    from reklamacije.infrastructure.remote.outbox import set_aside_unreadable
+
+    cfg = _connect_again(ctx, old.url, _(
+        "Ovaj računar više ne može da se prijavi na server, jer njegov ključ nedostaje ili Windows ne može da ga "
+        "otključa (na primer posle promene Windows lozinke). Podaci na serveru su sačuvani.\n\n"
+        "Za rad je potreban nov kod računara od administratora firme (Podešavanja → Server). Ako se na ovom računaru "
+        "unose reklamacije i bez veze, administrator treba ponovo da ga izabere (Organizacija → Računar za unos…)."))
+    if cfg is not None and set_aside_unreadable(ctx.paths, ctx.store.keystore, old.tenant_id):
+        wx.MessageBox(_("Reklamacije sačuvane bez veze, koje još nisu bile poslate, ne mogu da se otvore na ovom računaru. "
+                        "Fajl nije obrisan. Ako ih je bilo, unesite ih ponovo i javite administratoru."),
+                      _("Rad sa serverom"), wx.OK | wx.ICON_WARNING)
+    return cfg
+
+
+def _connect_again(ctx: AppContext, address: str, message: str) -> ServerConfig | None:
+    from reklamacije.apps.desktop.server_ui import ServerSetupDialog
+
+    dlg = wx.MessageDialog(None, message, _("Rad sa serverom"), wx.YES_NO | wx.ICON_INFORMATION)
     dlg.SetYesNoLabels(_("Poveži sa serverom…"), _("Izlaz"))
     answer = dlg.ShowModal()
     dlg.Destroy()
@@ -351,6 +369,11 @@ def run_server_mode(app: DesktopApp, ctx: AppContext, cfg: ServerConfig) -> int:
     """Rad sa serverom (ADR-028, 7.4): baza lokalnog režima se ne otvara i ne menja."""
     from reklamacije.apps.desktop.server_ui import build_state, first_sync, server_sign_in
 
+    if not cfg.device_token(ctx.store.keystore):
+        again = _reconnect_without_token(ctx, cfg)
+        if again is None:
+            return 0
+        cfg = again
     temp = temp_dir_for(ctx)
     shutil.rmtree(temp, ignore_errors=True)
     sign = server_sign_in(None, ctx.paths, ctx.store.keystore, cfg)

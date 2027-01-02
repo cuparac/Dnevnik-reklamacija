@@ -278,3 +278,14 @@ class Outbox:
 
 def open_outbox(paths: AppPaths, keystore: KeyStore, tenant_id: uuid.UUID) -> Outbox:
     return Outbox(paths.root, keystore, tenant_id)
+
+
+def set_aside_unreadable(paths: AppPaths, keystore: KeyStore, tenant_id: uuid.UUID) -> bool:
+    """Pri ponovnom povezivanju: neposlate reklamacije bez ključa se sklanjaju (ne brišu), da bi unos bez veze radio."""
+    try:
+        open_outbox(paths, keystore, tenant_id).close()
+    except OutboxError:
+        folder = paths.root / FOLDER / tenant_id.hex
+        folder.rename(folder.with_name(f"{folder.name}-necitljivo-{datetime.now():%Y%m%d-%H%M%S}"))
+        return True
+    return False

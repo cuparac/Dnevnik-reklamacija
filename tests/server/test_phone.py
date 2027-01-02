@@ -351,7 +351,7 @@ def test_phones_from_revision_13_move_to_their_group(pg_uri):
 def web_body(store, **kw) -> dict:  # noqa: ANN001
     return {"oznaka": str(uuid.uuid4()), "prodavnica": str(store), "primljena": "2026-12-10T09:30", "ime": "Đorđe Ilić",
             "telefon": "060111222", "racun": "Račun 5", "kupljeno": "2026-12-01", "zahtev": "opravka", "opis": "Ne radi.",
-            "artikli": [{"naziv": "Šporet", "kolicina": "1,5", "cena": "12.500,00"}], **kw}
+            "artikli": [{"naziv": "Šporet", "kolicina": "1,5", "cena": "12.500"}], **kw}
 
 
 def b64(data: bytes) -> str:

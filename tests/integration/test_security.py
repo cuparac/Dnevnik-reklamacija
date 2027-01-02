@@ -265,6 +265,53 @@ def test_macos_keychain_roundtrip():
 
 
 
+def test_key_windows_cannot_unlock(tmp_path, monkeypatch):
+    """Ključ koji Windows više ne otključava: unosi se ključ za oporavak ili se računar povezuje ponovo; ništa se ne briše."""
+    import reklamacije.infrastructure.remote.outbox as outbox
+    from reklamacije.infrastructure.database.datastore import DataState, DataStore
+    from reklamacije.infrastructure.paths import AppPaths, ensure_layout
+    from reklamacije.infrastructure.remote.replica import Replica
+    from reklamacije.infrastructure.security.keystore import KeyStoreError, WindowsDpapiKeyStore
+
+    account = b"stari:"
+
+    def call(self, fn, data):
+        if fn == "CryptProtectData":
+            return account + data
+        if not data.startswith(account):
+            raise KeyStoreError("Windows DPAPI greška")
+        return data[len(account):]
+
+    monkeypatch.setattr(WindowsDpapiKeyStore, "__init__", lambda self, folder: setattr(self, "_folder", folder))
+    monkeypatch.setattr(WindowsDpapiKeyStore, "_call", call)
+    ks = WindowsDpapiKeyStore(tmp_path / "keys")
+    local, tenant = DataStore(ensure_layout(AppPaths(tmp_path / "lokalno")), ks), uuid.uuid4()
+    recovery = local.create_new()
+    local.close()
+    replica = Replica(AppPaths(tmp_path / "kopija"), ks)
+    replica.open()
+    replica.close()
+    unsent = AppPaths(tmp_path / "pc")
+    assert not outbox.set_aside_unreadable(unsent, ks, tenant)  # ispravan ključ – ništa se ne sklanja
+
+    account = b"novi:"
+    assert local.state() is DataState.KEY_MISSING
+    local.open_with_recovery_key(recovery)
+    local.close()
+    assert local.state() is DataState.READY
+    replica.open()  # podaci su na serveru – nova prazna kopija
+    assert replica.cursor == 0
+    replica.close()
+    with pytest.raises(outbox.OutboxError):
+        outbox.open_outbox(unsent, ks, tenant)
+    assert outbox.set_aside_unreadable(unsent, ks, tenant)
+    assert list(unsent.root.glob("Neposlato/*-necitljivo-*/neposlato.db"))
+    outbox.open_outbox(unsent, ks, tenant).close()
+    assert len(list((tmp_path / "keys").glob("*.necitljiv-*"))) == 3
+    with pytest.raises(KeyStoreError):  # čitljiv ključ se i dalje ne prepisuje
+        ks.put(local.key_name, b"z" * 32)
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="samo Windows (DPAPI)")
 def test_windows_dpapi_roundtrip_and_datastore(app_paths):
     from reklamacije.infrastructure.database.datastore import DataState, DataStore
