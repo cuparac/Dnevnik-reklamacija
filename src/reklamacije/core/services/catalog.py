@@ -172,7 +172,7 @@ class CatalogService(ServiceBase):
             wanted = None if ids is None else set(ids)
             for row in s.scalars(select(model).where(
                     model.tenant_id == tid, model.business_entity_id.is_(None), *conds)
-                    .order_by(model.id).with_for_update()):  # dva administratora: drugi dobija samo ono što je ostalo
+                    .order_by(model.id).with_for_update(key_share=True)):  # drugi administrator dobija ostatak; unos reklamacije ne čeka
                 if wanted is not None and row.id not in wanted:
                     continue
                 if row.id in elsewhere:

@@ -166,11 +166,17 @@ def _header(doc: Document, st: dict[str, ParagraphStyle], width: float) -> list[
     return [*out, Spacer(1, 4 * mm)]
 
 
+def _long(*values: object) -> bool:
+    """Red koji može da bude duži od strane (dug tekst ili mnogo kratkih redova, npr. 100 serijskih brojeva) nastavlja se na
+    sledećoj; kratki ostaju celi."""
+    return any(len(s) + 50 * s.count("\n") > 500 for s in map(str, values))
+
+
 def _fields(block: Fields, st: dict[str, ParagraphStyle], width: float) -> Flowable | None:
     rows = [[_p(k, st["label"]), _p(v, st["cell"])] for k, v in block.visible()]
     if not rows:
         return None
-    t = RLTable(rows, colWidths=[width * 0.32, width * 0.68], splitInRow=int(any(len(str(v)) > 500 for _k, v in block.visible())))
+    t = RLTable(rows, colWidths=[width * 0.32, width * 0.68], splitInRow=int(_long(*(v for _k, v in block.visible()))))
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
                            ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
                            ("LEFTPADDING", (0, 0), (-1, -1), 2)]))
@@ -222,9 +228,7 @@ def _table(block: Table, st: dict[str, ParagraphStyle], width: float, accent: co
         data.append([_p(v, cell_r if i in block.right else bold) for i, v in enumerate(block.totals)])
     if len(data) == 1:
         data.append([_p("–", st["cell"])] + [_p("", st["cell"]) for _ in block.columns[1:]])
-    # red duži od strane (npr. 100 serijskih brojeva) nastavlja se na sledećoj; kratki redovi ostaju celi
-    long = any(len(str(v)) > 500 for row in block.rows for v in row)
-    t = RLTable(data, colWidths=widths, repeatRows=1, splitInRow=int(long))
+    t = RLTable(data, colWidths=widths, repeatRows=1, splitInRow=int(_long(*(v for row in block.rows for v in row))))
     style = [("BACKGROUND", (0, 0), (-1, 0), accent), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("GRID", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
              ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]

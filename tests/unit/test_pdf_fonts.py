@@ -46,3 +46,12 @@ def test_very_long_field_continues_on_next_page():
 
     doc = Document(kind="proba", title="Proba", blocks=(Fields((("Napomena", "duga napomena " * 1500),)),))  # 21.000 znakova
     assert render_pdf(doc).startswith(b"%PDF")
+
+
+def test_many_short_lines_continue_on_next_page():
+    from reklamacije.core.documents.model import Document, Fields, Table
+    from reklamacije.infrastructure.documents.pdf import render_pdf
+
+    text = "\n".join(["1234"] * 70)  # samo 349 znakova, a više od strane
+    for block in (Fields((("Opis", text),)), Table(("Artikal", "Opis"), (("x", text),))):
+        assert render_pdf(Document(kind="proba", title="Proba", blocks=(block,))).startswith(b"%PDF")

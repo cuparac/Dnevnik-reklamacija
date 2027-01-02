@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 56 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Dokumenti:** opis sa mnogo kratkih redova (npr. spisak jedan ispod drugog) nastavlja se na sledećoj strani. Ranije takav dokument
+  nije mogao da se napravi.
+- **Dodela zajedničkih artikala i partnera firmi** više ne zadržava čuvanje reklamacije koja se u isto vreme unosi.
+- **Uvoz iz Excela:** ako fajl ne može da se pročita (npr. izvađen USB), program to jasno kaže.
+
 ## Izmena 55 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite server, pa računare. Ova izmena sadrži i sve iz ranijih izmena.

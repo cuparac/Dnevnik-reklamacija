@@ -403,3 +403,26 @@ def test_shared_products_assigned_to_two_firms_at_once(live, server_db, firm):  
         time.sleep(0.5)
     t.join()
     assert sorted(out) == [0, 1]
+
+
+def test_assigning_products_does_not_wait_for_complaint_entry(live, server_db, firm):  # noqa: F811
+    from reklamacije.core.services.catalog import CatalogService
+    from reklamacije.infrastructure.database.models import Product
+
+    a = firm.admin
+    with server_db.system.session() as s, s.begin():
+        s.add(Product(tenant_id=a.ctx.tenant_id, business_entity_id=None, name="Zajednički", code="Z", created_by=a.ctx.user_id))
+    done = threading.Event()
+
+    def assign() -> None:
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            CatalogService(server_db.data).assign_to_entity(a.ctx, "products", firm.entity)
+        done.set()
+
+    with server_db.system.session() as s, s.begin():  # unos reklamacije ovako drži artikal na koji pokazuje
+        s.execute(text("SELECT 1 FROM products WHERE code = 'Z' FOR KEY SHARE"))
+        t = threading.Thread(target=assign)
+        t.start()
+        free = done.wait(5)
+    t.join()
+    assert free

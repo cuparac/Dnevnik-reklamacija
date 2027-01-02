@@ -1377,3 +1377,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - `nadogradi.sh` u folder zaključavanja upisuje broj procesa; folder procesa koji više ne radi se uklanja. Poznato ograničenje: ako isti
   broj u međuvremenu dobije drugi program, važi dosadašnja poruka o brisanju foldera.
 - Menjaju se server i program na računaru; `SERVER_REVISION` je 55.
+
+## ADR-090: Dopuna šesnaest ispravki (02.01.2027, izmena 56)
+
+- Odobrio vlasnik 02.01.2027. posle pregleda izmene 55.
+- Dodela zajedničkih podataka zaključava redove sa `FOR NO KEY UPDATE`: druga dodela čeka, a unos reklamacije koji samo pokazuje na
+  artikal ili partnera ne čeka.
+- Red tabele u PDF-u sme da se prelomi na sledeću stranu kada je tekst dug ili ima mnogo redova (`_long`, isto za podatke i tabele).
+- Menjaju se server i program na računaru; `SERVER_REVISION` je 56.

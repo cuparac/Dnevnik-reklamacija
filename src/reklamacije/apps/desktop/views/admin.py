@@ -17,7 +17,7 @@ from reklamacije.core.complaints import lists
 from reklamacije.core.complaints.activities import unpack
 from reklamacije.core.complaints.lists import category_name
 from reklamacije.apps.desktop.state import AppState
-from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, run_action, show_info
+from reklamacije.apps.desktop.widgets import SimpleList, button, confirm, on_search, read_file, run_action, show_info
 from reklamacije.core.security.permissions import Action, Scope
 from reklamacije.core.services.users import UserRow
 from reklamacije.core.text import natural_key
@@ -37,7 +37,7 @@ def pick_xlsx(parent: wx.Window, title: str) -> Path | None:
 
 def read_xlsx(parent: wx.Window, title: str) -> bytes | None:
     path = pick_xlsx(parent, title)
-    return run_action(parent, path.read_bytes) if path else None
+    return read_file(parent, path) if path else None
 
 
 def save_example_xlsx(parent: wx.Window, default: str, content: Callable[[], bytes]) -> None:
