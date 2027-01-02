@@ -101,7 +101,7 @@ def _run(args: list[str], env: dict[str, str]) -> str:
         raise BackupError(f"Alat {Path(args[0]).name} nije moguće pokrenuti.") from exc
     if r.returncode != 0:
         # poruka alata može sadržati imena tabela, ne i podatke; lozinka nije u komandnoj liniji
-        raise BackupError(f"{Path(args[0]).name} nije uspeo:\n{r.stderr.strip()[-2000:]}")
+        raise BackupError(f"{Path(args[0]).name} nije uspeo (kod {r.returncode}):\n{r.stderr.strip()[-2000:]}")
     return r.stdout
 
 

@@ -128,6 +128,8 @@ class UserService(ServiceBase):
 
     def set_scopes(self, ctx: AuthContext, user_id: uuid.UUID, scopes: list[Scope]) -> None:
         tid = self._admin(ctx)
+        if user_id == ctx.user_id:  # sa opsegom više ne bi mogao da upravlja korisnicima, ni da ga sam ukloni
+            raise PermissionDenied("Sopstveni opseg ne možete menjati – to radi drugi administrator firme.")
         now = self.clock()
         with self.store.session() as s, s.begin():
             tu = self._membership(s, tid, user_id)

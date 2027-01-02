@@ -19,7 +19,7 @@ from reklamacije.infrastructure.database.models import Complaint, NumberingSeque
 _ALLOCATE = text("""
 UPDATE numbering_sequences SET
   next_number = CASE WHEN yearly_reset = :yes AND current_year IS NOT NULL AND current_year <> :y
-                     THEN start_number + 1 ELSE next_number + 1 END,
+                     THEN :first + 1 ELSE next_number + 1 END,
   current_year = :y,
   version = version + 1
 WHERE id = :id
@@ -33,8 +33,10 @@ def allocate(s: Session, sequence_id: uuid.UUID, year: int) -> tuple[int, str]:
         # naknadni unos reklamacije iz prethodne godine: nastavlja se njen niz, brojač tekuće godine ostaje
         number = max(max_used(s, sequence_id, year), seq.start_number - 1) + 1
         return number, display_of(seq, number, year)
+    # nova godina počinje posle brojeva koji su joj već dodeljeni dok godišnja numeracija nije bila uključena (ADR-086)
+    first = next_for(s, seq, year) if seq is not None else 1
     # ``id`` kao tekst bez crtica: tako je UUID zapisan u SQLite-u; PostgreSQL ga pretvara u uuid
-    row = s.execute(_ALLOCATE, {"id": sequence_id.hex, "y": year, "yes": True}).first()
+    row = s.execute(_ALLOCATE, {"id": sequence_id.hex, "y": year, "yes": True, "first": first}).first()
     if row is None:
         raise NotFound("Numeracija nije podešena.")
     number, pattern, prefix, suffix, digits = row
@@ -75,8 +77,9 @@ def take(s: Session, sequence_id: uuid.UUID, year: int, number: int, *, fresh: b
     if s.scalar(used.limit(1)) is not None or (fresh and number < expected) or (reserved_only and number >= expected):
         raise NumberTaken(f"Broj {display_of(seq, number, year)} ne može da se upotrebi: već je iskorišćen ili ga "
                           "dodeljuje drugi računar.")
-    if number >= expected and (seq.current_year is None or year >= seq.current_year):
-        seq.next_number, seq.current_year, seq.version = number + 1, year, seq.version + 1
+    current = seq.current_year or year
+    if number >= expected and (year >= current or not seq.yearly_reset):  # bez godišnjeg početka niz je jedan (ADR-086)
+        seq.next_number, seq.current_year, seq.version = number + 1, max(year, current), seq.version + 1
     return seq
 
 

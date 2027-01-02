@@ -1340,3 +1340,13 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   `migriraj`, pri pokretanju servera.
 - Privremeni SQL fajl je u folderu kopije, čitljiv samo nalogu servera, i briše se odmah.
 - Menja se samo server; `SERVER_REVISION` je 49.
+
+## ADR-086: Sopstveni opseg, numeracija nove godine, provera vraćanja u Docker-u (02.01.2027, izmena 50)
+
+- Odobrio vlasnik 02.01.2027. posle sedamnaestog pregleda.
+- Sopstveni opseg se ne menja, kao ni sopstvena prava: to radi drugi administrator firme.
+- Pri prelasku u novu godinu prvi broj je posle najvećeg već dodeljenog u toj godini, a najmanje „početni broj“. Bez godišnjeg početka
+  niz je jedan, pa i broj sa starijim datumom prijema, dodeljen bez veze, pomera brojač.
+- Paket servera #58 je pao jer je `psql` iz `pgembed` 0.2.0 za Linux neispravan (ruši se i na `--version`). Testovi na Linux-u zato
+  koriste `psql` iz sistema. Server koristi `postgresql-client-17` iz Debian-a; posao „server“ sada vraća kopiju u Docker-u.
+- Menja se samo server; `SERVER_REVISION` je 50.

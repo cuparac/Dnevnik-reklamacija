@@ -181,6 +181,25 @@ def test_yearly_reset_turned_off_does_not_repeat_numbers(world):
     assert b2c(world, received=datetime(2027, 1, 2, 9)).number == "4"
 
 
+def test_yearly_reset_turned_on_after_late_entry(world):
+    """ADR-086: naknadni unos iz 2026. vrati brojač u tu godinu, pa 2027. posle uključivanja ne sme da krene od 1."""
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    assert [b2c(world, received=datetime(2027, 1, d, 8)).number for d in (2, 3)] == ["1", "2"]
+    assert b2c(world).number == "3"
+    org.set_numbering(world.admin, seq.id, NumberingSettings(yearly_reset=True))
+    assert [b2c(world, received=datetime(2027, 1, 4, h)).number for h in (8, 9)] == ["3", "4"]
+
+
+def test_offline_number_from_last_year_is_not_repeated(world):
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    assert b2c(world, received=datetime(2027, 1, 2, 8)).number == "1"
+    with world.store.session() as s, s.begin():
+        numbering.take(s, seq.id, 2026, 2, fresh=False)
+    assert b2c(world, received=datetime(2027, 1, 2, 9)).number == "3"
+
+
 def test_rolled_back_transaction_does_not_consume_number(world, monkeypatch):
     from reklamacije.core.services import deadlines
 

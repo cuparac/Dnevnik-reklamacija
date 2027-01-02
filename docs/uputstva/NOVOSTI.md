@@ -1,5 +1,15 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 50 – 02.01.2027. (verzija 0.9.0)
+
+Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 48. Ova izmena sadrži i sve iz izmene 49.
+
+- **Opseg korisnika:** administrator više ne može sam sebi da promeni opseg. Ranije je jednim pogrešnim izborom mogao da ostane bez
+  pristupa korisnicima i podešavanjima firme.
+- **Numeracija na prelazu godine:** kada se godišnja numeracija uključi pošto nova godina već ima reklamacije, brojevi se nastavljaju
+  posle dodeljenih. Ranije je unos mogao da bude odbijen.
+- **Naknadno poslata reklamacija iz prošle godine** (unos bez veze, bez godišnje numeracije): njen broj se više ne dodeljuje ponovo.
+
 ## Izmena 49 – 02.01.2027. (verzija 0.9.0)
 
 Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 48.

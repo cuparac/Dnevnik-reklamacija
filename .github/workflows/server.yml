@@ -47,6 +47,14 @@ jobs:
           if curl -fsS https://localhost:8443/api/v1/zdravlje; then echo "sertifikat prihvaćen bez potvrde"; exit 1; fi
           sudo docker compose exec -T server dnevnik-server kopija
           sudo ls -l podaci/kopije
+          # ADR-085: pravo vraćanje kopije alatima iz slike servera; tabela koje nema u kopiji mora da nestane
+          baza() { sudo docker compose exec -T baza psql -U dnevnik_vlasnik -d dnevnik -Atc "$1"; }
+          k=$(sudo ls podaci/kopije | grep '\.kopija$' | tail -1)
+          baza "CREATE TABLE visak (id int)"
+          sudo docker compose stop server kopije
+          echo VRATI | sudo docker compose run --rm -T server dnevnik-server vrati "/podaci/kopije/$k"
+          test -z "$(baza "SELECT to_regclass('visak')")"
+          sudo docker compose up -d && cekaj
           sudo docker compose restart server && cekaj
           sudo docker compose up -d --build && cekaj
           # ADR-037: prava provera GitHub izdanja iz kontejnera (HTTPS, sertifikati slike); bez novijeg

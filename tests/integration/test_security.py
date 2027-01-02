@@ -365,6 +365,13 @@ def test_mail_sent_is_noted_without_recipient(world):
     assert local.verify_chain() == []
 
 
+def test_admin_cannot_limit_own_scope(world):
+    users, auth = world.svc["users"], world.svc["auth"]
+    with pytest.raises(PermissionDenied, match="Sopstveni opseg"):
+        users.set_scopes(world.admin, world.admin_id, [Scope(business_entity_id=world.entity)])
+    assert auth.context(world.admin_id, world.tenant).is_full_admin
+
+
 def test_store_scoped_operator_sees_firm_structure_and_works_in_own_store(world):
     """Prijava vlasnika (14.12.2026): operater ograničen na jednu prodavnicu nije video pravna lica ni
     prodavnice („nema pristup ničemu“), ni šifarnik, ni obaveštenja, i nije mogao da izda (odštampa)

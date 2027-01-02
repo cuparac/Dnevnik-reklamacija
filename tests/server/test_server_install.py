@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import stat
 import sys
@@ -132,10 +133,17 @@ def test_hostname_must_match_certificate(server_db, tmp_path):
 
 
 @pytest.fixture
-def pg_bin(monkeypatch):
+def pg_bin(monkeypatch, tmp_path_factory):
     import pgembed
 
     folder = Path(str(pgembed.__file__)).parent / "pginstall" / "bin"
+    if sys.platform == "linux":  # psql iz pgembed-a 0.2.0 za Linux je neispravan (ruši se i na --version)
+        psql = shutil.which("psql")
+        assert psql, "za testove vraćanja na Linux-u potreban je psql iz sistema"
+        tools = tmp_path_factory.mktemp("pg_bin")
+        for name, source in (("pg_dump", folder / "pg_dump"), ("pg_restore", folder / "pg_restore"), ("psql", psql)):
+            (tools / name).symlink_to(source)
+        folder = tools
     monkeypatch.setenv(backup.ENV_PG_BIN, str(folder))
     return folder
 
