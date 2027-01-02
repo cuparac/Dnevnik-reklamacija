@@ -885,7 +885,7 @@ function poljaArtikla(firma, b2b, a) {
     h("div", { klasa: "dva" }, polje("Šifra", sifra), polje("Količina", unos("a_kolicina", { value: v.kolicina, inputmode: "decimal", maxlength: 20 })),
       polje("Cena (RSD)", unos("a_cena", { value: v.cena, inputmode: "decimal", maxlength: 20 })),
       b2b ? polje("Nabavna cena (RSD)", unos("a_nabavna", { value: v.nabavna, inputmode: "decimal", maxlength: 20 })) : ""),
-    polje("Serijski brojevi (jedan po redu)", h("textarea", { name: "a_serijski", klasa: "nisko", maxlength: 500, value: v.serijski })),
+    polje("Serijski brojevi (jedan po redu)", h("textarea", { name: "a_serijski", klasa: "nisko", maxlength: 2000, value: v.serijski })),
     a ? polje("Opis nedostatka ovog artikla", h("textarea", { name: "a_opis", klasa: "nisko", maxlength: 2000, value: v.opis })) : "");
   el.podaci = () => {
     const p = (n) => el.querySelector(`[name=a_${n}]`)?.value || "";

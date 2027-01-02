@@ -1,5 +1,12 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 54 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite server; računari mogu da ostanu na izmeni 53.
+
+- **Mnogo serijskih brojeva u pregledaču:** uz artikal sada može da se upiše do 2.000 znakova, kao u programu (bilo je 500). Artikal sa
+  dugim spiskom, unet na računaru, sada može da se menja i u pregledaču. U Android aplikaciji važi kada se napravi nova aplikacija.
+
 ## Izmena 53 – 02.01.2027. (verzija 0.9.0)
 
 Menja se samo program na računarima; server može da ostane na izmeni 52.

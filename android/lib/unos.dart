@@ -225,7 +225,7 @@ class _EkranUnosaState extends State<EkranUnosa> {
             Expanded(child: Polje('Cena (RSD)', a.cena, najvise: 20, vrsta: const TextInputType.numberWithOptions(decimal: true))),
           ]),
           Polje('Šifra', a.sifra, najvise: 60),
-          Polje('Serijski broj', a.serijski, najvise: 500),
+          Polje('Serijski broj', a.serijski, najvise: 2000),
           if (_artikli.length > 1)
             TextButton(
               onPressed: () => setState(() {

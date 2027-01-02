@@ -36,6 +36,7 @@ from reklamacije.core.complaints.enums import ConsumerRequest, Decision, Deliver
 from reklamacije.core.complaints.labels import (
     CATEGORY_LABELS, DEADLINE_LABELS, DECISION_LABELS, DELIVERY_LABELS, RECEIPT_LABELS, REQUEST_LABELS, label,
 )
+from reklamacije.core.complaints.serials import MAX_TOTAL
 from reklamacije.core.complaints.status import DECISIONS, FINAL, LABELS, TRANSITIONS, Status
 from reklamacije.core.complaints import adr, checks, replies
 from reklamacije.core.complaints.messages import DISPUTE_KINDS, EXTENSION, GOOD_PARTS, MAX_TEXT, reply_days, request_text, suggestions
@@ -132,7 +133,7 @@ class Napomena(BaseModel):
 class Artikal(BaseModel):
     naziv: str = Field(max_length=200)
     sifra: str = Field(default="", max_length=60)
-    serijski: str = Field(default="", max_length=500)
+    serijski: str = Field(default="", max_length=MAX_TOTAL)
     kolicina: str = Field(default="1", max_length=20)
     cena: str = Field(default="", max_length=20)
     opis: str = Field(default="", max_length=2000)

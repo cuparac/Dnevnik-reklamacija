@@ -503,6 +503,10 @@ def test_corrections_and_events(env):
     assert do("artikal", stavka=str(item.id), naziv="Usisivač X", kolicina="2", cena="1.000,00").status_code == 200
     row = env.svc["complaints"].get(None, cid)["items"][0]
     assert (row.name, row.quantity, row.price, row.purchase_price) == ("Usisivač X", 2, 1000, 700)
+    # spisak serijskih brojeva sme da bude dug kao u programu, a ne kraći
+    serials = "\n".join(f"DOT-4B9X-2322-{n:03d}" for n in range(40))
+    assert do("artikal", stavka=str(item.id), naziv="Usisivač X", kolicina="40", serijski=serials).status_code == 200
+    assert p.get(url).json()["artikli"][0]["serijski"] == serials
     extra = do("artikal", naziv="Crevo").json()["id"]
     assert do("artikal/brisanje", stavka=extra, razlog="").status_code == 400
     assert do("artikal/brisanje", stavka=extra, razlog="Greška").status_code == 200
