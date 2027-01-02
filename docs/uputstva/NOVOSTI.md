@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 48 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite računare; server može da ostane na izmeni 46. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Uvoz artikala i partnera iz Excela:** čitaju se svi redovi i kada je program koji je napravio fajl upisao pogrešnu veličinu tabele.
+  Ranije je deo redova mogao da bude preskočen bez upozorenja. Ako ste već uvozili, uporedite broj artikala i partnera sa fajlom; isti
+  fajl može ponovo da se uveze.
+- **Uvoz partnera:** matični broj koji počinje nulom (npr. 07123456) više se ne gubi kada ga Excel sačuva bez nule.
+
 ## Izmena 47 – 02.01.2027. (verzija 0.9.0)
 
 Nadogradite računare; server može da ostane na izmeni 46. Ova izmena sadrži i sve iz ranijih izmena.

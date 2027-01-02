@@ -1324,3 +1324,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   Ručno upisan period se ne menja.
 - Promena prodavnice, pravnog lica ili modula vraća spisak na prvu stranu, kao i strana koja je ostala prazna.
 - Menja se samo program na računaru; `SERVER_REVISION` ostaje 46.
+
+## ADR-084: Uvoz iz Excela čita sve redove (02.01.2027, izmena 48)
+
+- Odobrio vlasnik 02.01.2027. posle petnaestog pregleda.
+- Veličina lista upisana u fajlu se zanemaruje (`reset_dimensions`), kao i u pregledu priloga; čita se do poslednjeg reda.
+- Matični broj sa 7 cifara dobija nulu na početku, kao telefon. Ostale dužine se i dalje odbacuju.
+- Menja se samo program na računaru; `SERVER_REVISION` ostaje 46.

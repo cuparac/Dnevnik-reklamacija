@@ -101,7 +101,10 @@ def check_container(data: bytes) -> None:
 def _open(data: bytes) -> Any:
     check_container(data)
     try:
-        return load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        for ws in wb.worksheets:
+            ws.reset_dimensions()  # neki programi upišu pogrešnu veličinu lista, pa bi redovi bili izostavljeni
+        return wb
     except Exception as exc:  # noqa: BLE001 – oštećen ili nepodržan fajl
         raise ValidationError(f"Excel fajl ne može da se pročita ({type(exc).__name__}).") from None
 

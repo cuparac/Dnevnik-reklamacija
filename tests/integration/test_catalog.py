@@ -1,6 +1,8 @@
 """Katalog artikala i uvoz šifara/naziva iz Excel-a (ADR-025)."""
 
 import io
+import re
+import zipfile
 
 import pytest
 from openpyxl import Workbook
@@ -41,6 +43,32 @@ def test_header_found_anywhere_with_synonyms_and_numbers():
     assert [(r.code, r.name, r.category) for r in got.rows] == [
         ("1234", "Šporet", "tehnicka_roba"), ("", "Bez šifre", "")]
     assert any("Red 7" in w for w in got.warnings) and any("Nepoznata vrsta" in w for w in got.warnings)
+
+
+@pytest.mark.parametrize("size", ["A1", "A1:C2"])
+def test_wrong_sheet_size_does_not_drop_rows(size):
+    """Neki programi upišu pogrešnu veličinu lista (ADR-084)."""
+    data = xlsx([["Šifra", "Naziv", "Vrsta robe"], ["1", "Prvi", ""], [], ["2", "Drugi", ""], ["3", "", ""]])
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+        for name in src.namelist():
+            part = src.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                part, n = re.subn(rb'<dimension ref="[^"]*"', f'<dimension ref="{size}"'.encode(), part)
+                assert n == 1
+            dst.writestr(name, part)
+    got = read_products(out.getvalue())
+    assert [r.name for r in got.rows] == ["Prvi", "Drugi"]
+    assert any("Red 5" in w for w in got.warnings)  # broj reda je kao u Excel-u
+
+
+def test_partner_registration_number_gets_lost_zero_back():
+    from reklamacije.infrastructure.documents.partner_excel import read_partners
+
+    numbers = (7123456, "07123456", 20123456, 123456)
+    got = read_partners(xlsx([["Naziv", "PIB", "Matični broj"],
+                              *([f"Firma {i}", 100000001 + i, mb] for i, mb in enumerate(numbers))]))
+    assert [r.maticni_broj for r in got.rows] == ["07123456", "07123456", "20123456", ""]
 
 
 def test_bad_files_rejected():

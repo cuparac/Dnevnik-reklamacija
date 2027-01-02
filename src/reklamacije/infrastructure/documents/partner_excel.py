@@ -6,7 +6,8 @@ prepoznaju po zaglavlju i sadržaju, a korisnik predlog potvrđuje ili ispravlja
 * uvoze se samo firme – red mora imati PIB od 9 cifara; red sa 13 cifara (JMBG fizičkog lica) i red
   bez PIB-a se preskaču (podaci o ličnosti se ne prenose bez potrebe);
 * „Mesto“ koje je petocifren broj je poštanski broj (16000 → poštanski broj, mesto prazno);
-* telefon sačuvan kao broj izgubio je nulu na početku (16215862 → 016215862).
+* telefon sačuvan kao broj izgubio je nulu na početku (16215862 → 016215862);
+* matični broj sa 7 cifara na isti način dobija nulu na početku (7123456 → 07123456).
 """
 
 from __future__ import annotations
@@ -95,6 +96,8 @@ def read_partners(data: bytes, layout: TableLayout | None = None) -> ExcelPartne
         if city.isdigit() and len(city) == 5:  # „Mesto“ je zapravo poštanski broj
             postal, city = postal or city, ""
         mb = _digits(rec.get("maticni_broj", ""))
+        if len(mb) == 7:
+            mb = "0" + mb  # Excel je broj 07123456 sačuvao kao 7123456
         phones = [p for p in (_phone(rec.get("phone", "")), _phone(rec.get("mobile", ""))) if p]
         if len(out.rows) >= MAX_IMPORT_PRODUCTS:
             raise ValidationError(f"U fajlu je više od {MAX_IMPORT_PRODUCTS} partnera.")
