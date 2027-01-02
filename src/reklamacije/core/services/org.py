@@ -306,12 +306,12 @@ class OrgService(ServiceBase):
             seq = numbering.lock(s, numbering.sequence_for(s, tid, "B2C", st.business_entity_id, st.id).id)
             assert seq is not None
             s.refresh(st)
-            if next_number is not None and next_number != seq.next_number:
-                if next_number < seq.next_number:
-                    raise ValidationError(f"Sledeći broj ne može biti manji od {seq.next_number}.")
-                seq.next_number, seq.version = next_number, seq.version + 1
-                if seq.current_year is None:
-                    seq.current_year = self.clock().astimezone().year
+            if next_number is not None:
+                year = self.clock().astimezone().year  # brojač može još da stoji u prošloj godini (ADR-081)
+                expected = numbering.next_for(s, seq, year)
+                if next_number < expected:
+                    raise ValidationError(f"Sledeći broj ne može biti manji od {expected}.")
+                seq.next_number, seq.current_year, seq.version = next_number, year, seq.version + 1
             old = st.device_id
             st.device_id, st.device_name = device_id, (device_name[:200] if device_id else None)
             st.updated_by, st.version = ctx.user_id, st.version + 1
@@ -337,17 +337,20 @@ class OrgService(ServiceBase):
             raise ValidationError("Neispravna podešavanja numeracije.")
         year = (today or self.today()).year
         with self.store.session() as s, s.begin():
-            seq = s.get(NumberingSequence, sequence_id)
+            seq = numbering.lock(s, sequence_id)
             if seq is None or seq.tenant_id != tid:
                 raise NotFound("Numeracija nije pronađena.")
+            # bez godišnjeg početka broj ne sme da se ponovi ni iz ranijih godina (ADR-081)
+            used = numbering.max_used(s, seq.id, year if seq.yearly_reset and ns.yearly_reset else None)
             if ns.next_number is not None:
-                used = numbering.max_used(s, seq.id, year if seq.yearly_reset else None)
                 if ns.next_number <= used:
                     raise ValidationError(
                         f"Sledeći broj mora biti veći od poslednjeg iskorišćenog ({used}). "
                         "Već dodeljeni brojevi se ne mogu ponovo koristiti.")
                 seq.next_number = ns.next_number
                 seq.current_year = year  # ručno podešen broj važi za tekuću godinu
+            elif not ns.yearly_reset:
+                seq.next_number = max(seq.next_number, used + 1)
             seq.pattern, seq.prefix, seq.suffix, seq.digits = ns.pattern, ns.prefix, ns.suffix, ns.digits
             seq.start_number, seq.yearly_reset, seq.updated_by = ns.start_number, ns.yearly_reset, ctx.user_id
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,

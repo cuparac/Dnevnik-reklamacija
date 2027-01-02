@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 45 – 02.01.2027. (verzija 0.9.0)
+
+Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43.
+
+- **Zamena računara prodavnice na početku godine:** kada brojevi svake godine kreću od početka, upisani „Sledeći broj“ sada važi za novu
+  godinu i kada na server još nije stigla nijedna reklamacija iz nje. Ranije je mogao da bude odbijen ili zanemaren.
+- **Isključivanje „Numeracija počinje od početka svake godine“:** brojevi se nastavljaju posle najvećeg ikada dodeljenog, pa se brojevi iz
+  ranijih godina ne ponavljaju.
+
 ## Izmena 44 – 02.01.2027. (verzija 0.9.0)
 
 Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 43.

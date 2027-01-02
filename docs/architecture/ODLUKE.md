@@ -1301,3 +1301,11 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Izmene se šalju u delovima, a svaki zapis u sadašnjem stanju. Stavka zato može da upućuje na artikal iz kasnijeg dela, pa je kopija
   odbijala ceo deo (strani ključ). Server sada uz stavku šalje i njen artikal ako ga nema u istom delu, i pravno lice tog artikla
   (kao ADR-042). Ponovljen zapis u kasnijem delu ne smeta. Radi i sa starijim programima, jer se menja samo server.
+
+## ADR-081: Brojač i promena godine (02.01.2027, izmena 45)
+
+- Odobrio vlasnik 02.01.2027. posle dvanaestog pregleda.
+- „Sledeći broj“ pri promeni računara prodavnice poredi se sa sledećim brojem za tekuću godinu, a ne sa brojačem koji još stoji u
+  prošloj, i važi za tekuću godinu.
+- Kada se godišnji početak isključi, brojač ide iza najvećeg broja iz svih godina. Podešavanje numeracije zaključava brojač, kao i dodela
+  broja.

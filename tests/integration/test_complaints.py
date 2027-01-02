@@ -1,4 +1,5 @@
 import threading
+import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -151,6 +152,33 @@ def test_yearly_reset_respects_manual_start(world):
     assert b2c(world).number == "51/2026"
     assert b2c(world, received=datetime(2027, 1, 2, 8, 0)).number == "1/2027"
     assert b2c(world, received=datetime(2027, 1, 3, 8, 0)).number == "2/2027"
+
+
+def test_new_computer_in_new_year_keeps_entered_number(world):
+    """ADR-081: stari računar je bez veze dodelio 1–3 za 2027, a brojač na serveru je još u 2026."""
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    org.set_numbering(world.admin, seq.id, NumberingSettings(pattern="{broj}/{godina}", yearly_reset=True, next_number=99))
+    assert b2c(world).number == "99/2026"
+    world.clock.advance(days=28)  # 04.01.2027.
+    org.assign_device(world.admin, world.store_a, uuid.uuid4(), "Nov", 4)
+    with pytest.raises(ValidationError, match="manji od 4"):
+        org.assign_device(world.admin, world.store_a, uuid.uuid4(), "Nov", 3)
+    org.assign_device(world.admin, world.store_a, None, "")
+    assert b2c(world, received=datetime(2027, 1, 4, 10)).number == "4/2027"
+    assert b2c(world).number == "100/2026"  # naknadni unos iz prošle godine nastavlja njen niz
+
+
+def test_yearly_reset_turned_off_does_not_repeat_numbers(world):
+    org = world.svc["org"]
+    seq = org.sequence_of(world.admin, "B2C", world.entity, world.store_a)
+    org.set_numbering(world.admin, seq.id, NumberingSettings(yearly_reset=True))
+    assert [b2c(world).number for _ in range(3)] == ["1", "2", "3"]
+    assert b2c(world, received=datetime(2027, 1, 2, 8)).number == "1"
+    with pytest.raises(ValidationError, match="3"):
+        org.set_numbering(world.admin, seq.id, NumberingSettings(next_number=3))
+    org.set_numbering(world.admin, seq.id, NumberingSettings())
+    assert b2c(world, received=datetime(2027, 1, 2, 9)).number == "4"
 
 
 def test_rolled_back_transaction_does_not_consume_number(world, monkeypatch):
