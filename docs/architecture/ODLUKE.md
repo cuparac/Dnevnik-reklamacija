@@ -1258,3 +1258,9 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   izjašnjenje (3 dana). Izjašnjenje primljeno u roku skraćuje ga na stvaran broj dana.
 - Izjašnjenje primljeno posle roka ne produžava zastoj. To je oprezno tumačenje (raniji rok za trgovca) dok advokat ne odgovori na N4.
 - Rokove računa server, pa stariji programi posle nadogradnje servera dobijaju ispravne rokove.
+
+## ADR-076: Prava za robu kupljenu pre 02.08.2026 (02.01.2027, izmena 40)
+
+- Odobrio vlasnik 02.01.2027, prema odgovoru advokata na pitanje A14 istog dana: prava kupca su po zakonu 88/2021, a postupak po 35/2026.
+- Menja se samo tekst upozorenja iz ADR-067 (unos reklamacije i prozor za odgovor, i na vebu). Upozorenje i dalje ništa ne zabranjuje.
+- Bez promene: rokovi za odgovor i rešavanje (35/2026) i pretpostavka od godinu dana da je nedostatak postojao, jer je povoljnija za kupca.

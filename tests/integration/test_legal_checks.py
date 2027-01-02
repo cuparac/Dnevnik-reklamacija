@@ -101,12 +101,12 @@ def test_resolving_without_consent_warns(world):
 
 
 def test_goods_bought_before_new_law(world):
-    """Do šest meseci od kupovine pre 2.8.2026. raniji zakon je davao širi izbor (88/2021, čl. 51)."""
+    """Do šest meseci od kupovine pre 2.8.2026. važi širi izbor iz ranijeg zakona (88/2021, čl. 51; ADR-076)."""
     def first(bought):
         return b2c(world, purchase_date=bought, consumer_request=ConsumerRequest.RASKID_UGOVORA).warnings[0]
-    assert "ranijem zakonu" in first(date(2026, 7, 1)) and "po pravilu sledi" in first(date(2026, 5, 1))
+    assert "prava iz ranijeg zakona" in first(date(2026, 7, 1)) and "po pravilu sledi" in first(date(2026, 5, 1))
     assert "po pravilu sledi" in first(date(2026, 8, 2)) and "pravnu proveru" in first(date(2026, 11, 20))
     assert checks.six_months_old_law(date(2026, 8, 1), date(2027, 2, 1)) and not checks.six_months_old_law(date(2026, 8, 1), date(2027, 2, 2))
     assert checks.six_months_old_law(date(2025, 8, 31), date(2026, 2, 28)) and not checks.six_months_old_law(date(2025, 8, 31), date(2026, 3, 1))
     note = checks.old_law_note(SimpleNamespace(module="B2C", purchase_date=date(2026, 7, 1), received_at=datetime(2026, 12, 7)))
-    assert "ne odbijajte" in note
+    assert "Ne odbijajte" in note and "izričita saglasnost" in note and "advokat" not in note

@@ -207,8 +207,8 @@ def request_warnings(request: ConsumerRequest | None, purchase: date | None, rec
     if request in (ConsumerRequest.UMANJENJE_CENE, ConsumerRequest.RASKID_UGOVORA):
         within_30 = purchase is not None and (received - purchase).days <= 30
         if checks.six_months_old_law(purchase, received):
-            w.append("Roba je kupljena pre 02.08.2026. i nije prošlo šest meseci. Po ranijem zakonu kupac je tada mogao odmah da "
-                     "bira umanjenje cene ili raskid, pa zahtev ne odbijajte samo zato što je prošlo 30 dana.")
+            w.append("Roba je kupljena pre 02.08.2026. i nije prošlo šest meseci. Zato važe prava iz ranijeg zakona: kupac može "
+                     "odmah da bira umanjenje cene ili raskid. Ne odbijajte zahtev zato što je prošlo 30 dana.")
         elif not within_30:
             w.append("Prema čl. 56–57 ZZP, umanjenje cene ili raskid ugovora po pravilu sledi tek ako "
                      "opravka ili zamena nisu moguće ili nisu uspele, osim kada se nesaobraznost pojavi "

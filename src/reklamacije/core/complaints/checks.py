@@ -78,7 +78,7 @@ def resolve_warning(c: Any) -> str:
 
 
 def six_months_old_law(purchase: date | None, received: date) -> bool:
-    """Kupljeno pre novog zakona i mlađe od šest meseci: raniji zakon (88/2021, čl. 51) je tada davao širi izbor."""
+    """Kupljeno pre novog zakona i mlađe od šest meseci: i dalje važi širi izbor iz ranijeg zakona (88/2021, čl. 51; ADR-076)."""
     if purchase is None or purchase >= NEW_LAW_FROM:
         return False
     year, month = purchase.year + (purchase.month + 5) // 12, (purchase.month + 5) % 12 + 1
@@ -88,6 +88,6 @@ def six_months_old_law(purchase: date | None, received: date) -> bool:
 def old_law_note(c: Any) -> str:
     if c.module != "B2C" or not six_months_old_law(c.purchase_date, c.received_at.date()):
         return ""
-    return (f"Roba je kupljena pre {NEW_LAW_FROM:%d.%m.%Y}. i nije prošlo šest meseci. Po ranijem zakonu kupac je tada mogao odmah da bira "
-            "zamenu, umanjenje cene ili raskid, a popravka je tražila njegovu izričitu saglasnost. Dok advokat ne odgovori koji "
-            "zakon važi, ne odbijajte zahtev samo zato što je prošlo 30 dana.")
+    return (f"Roba je kupljena pre {NEW_LAW_FROM:%d.%m.%Y}. i nije prošlo šest meseci. Zato važe prava iz ranijeg zakona: kupac može "
+            "odmah da bira zamenu, umanjenje cene ili raskid, a za popravku je potrebna njegova izričita saglasnost. Ne odbijajte "
+            "zahtev zato što je prošlo 30 dana.")

@@ -109,7 +109,10 @@ po Zakonu o državnim i drugim praznicima, čl. 1–3a.
 ## 6. Ponovni pregled 01.01.2027 (ADR-067)
 * Novi zakon skraćuje izbor zamene, umanjenja cene ili raskida sa šest meseci (88/2021, čl. 51) na 30 dana (35/2026, čl. 56), a pretpostavku
   da je nedostatak postojao produžava sa šest meseci (čl. 52) na godinu dana (čl. 59).
-* **[PRAVNA PROVERA]** Čl. 215 govori o nezavršenim postupcima, čl. 218 o digitalnom sadržaju, a o robi kupljenoj pre 02.08.2026. i
+* **Odgovor advokata 02.01.2027 (A14):** za robu kupljenu pre 02.08.2026. i dalje važe prava i rokovi koje je kupac imao po ranijem zakonu, a
+  prijem, obrada i ostali postupci posle tog dana idu po novom. Program zato navodi šest meseci iz čl. 51 (ADR-076). Nije izričito rečeno na
+  koje se rokove misli; rokove za odgovor i rešavanje program računa po novom zakonu (**[PRAVNA PROVERA]**).
+* Zakon to ne uređuje izričito: čl. 215 govori o nezavršenim postupcima, čl. 218 o digitalnom sadržaju, a o robi kupljenoj pre 02.08.2026. i
   reklamiranoj posle toga nema izričite odredbe. Program upozorava, a teret dokazivanja računa na godinu dana (povoljnije za kupca).
 * Izmene zakona 35/2026 posle objavljivanja nisu nađene u javnoj pretrazi; PIS i dalje nije proveren.
 * Tekst 88/2021: `must.gov.rs/extfile/sr/2221/zakon_o_zastiti_potrosaca.pdf`.

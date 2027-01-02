@@ -1,5 +1,13 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 40 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena od 35 do 39.
+
+- **Roba kupljena pre 2. avgusta 2026:** advokat je odgovorio da za nju i dalje važe prava iz ranijeg zakona. Ako od kupovine nije prošlo
+  šest meseci, program sada jasno kaže da kupac može odmah da bira zamenu, umanjenje cene ili raskid, a da je za popravku potrebna
+  njegova izričita saglasnost. Prijem i obrada reklamacije idu po novom zakonu, kao i do sada.
+
 ## Izmena 39 – 02.01.2027. (verzija 0.9.0)
 
 Ispravke posle sedmog pregleda celog programa. Nadogradite server, pa računare. Ova izmena sadrži i sve iz izmena 35, 36, 37 i 38.
