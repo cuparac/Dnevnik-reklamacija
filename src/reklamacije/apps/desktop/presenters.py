@@ -344,10 +344,6 @@ def default_received_time(now: datetime) -> tuple[str, str]:
     return local.strftime("%d.%m.%Y"), local.strftime("%H:%M")
 
 
-def start_of_day(d: date) -> datetime:
-    return datetime.combine(d, time.min)
-
-
 PERIOD_PRESETS = {"ova_godina": "Ova godina", "prosla_godina": "Prošla godina", "ovaj_mesec": "Ovaj mesec",
                   "prosli_mesec": "Prošli mesec", "proizvoljno": "Proizvoljan period"}
 

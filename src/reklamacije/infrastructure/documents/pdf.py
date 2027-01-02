@@ -54,6 +54,7 @@ def _fonts() -> None:
         pdfmetrics.registerFont(TTFont(REG, str(reg)))
         pdfmetrics.registerFont(TTFont(BOLD, str(bold)))
         pdfmetrics.registerFontFamily(REG, normal=REG, bold=BOLD, italic=REG, boldItalic=BOLD)
+        colors.getAllNamedColors()  # ReportLab spisak boja puni pri prvoj upotrebi, a druga nit bi videla nepotpun
         _fonts_ready = True
 
 

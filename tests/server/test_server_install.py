@@ -575,3 +575,37 @@ def test_upgrade_gives_catalog_to_the_only_firm(pg_uri):
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
         admin.dispose()
+
+
+def test_warning_when_backups_are_late_or_broken(tmp_path, monkeypatch):
+    """ADR-068: administrator vidi da kopija kasni ili da provera ima grešku; provera svaki fajl čita jednom."""
+    from datetime import UTC, datetime, timedelta
+
+    from reklamacije.infrastructure.remote.info import parse
+    from reklamacije.infrastructure.server_db import backup
+
+    now = datetime(2027, 1, 10, 12, tzinfo=UTC)
+    assert "nijednu" in backup.warning(tmp_path, now)
+
+    def copy(when: datetime) -> None:
+        (tmp_path / f"dnevnik-auto-{when.astimezone():%Y%m%d-%H%M%S}.kopija").write_bytes(b"x")
+
+    copy(now - timedelta(days=3))
+    assert "na vreme" in backup.warning(tmp_path, now)
+    backup.save_schedule(tmp_path, 7, 5)  # kopija na svakih 7 dana još ne kasni
+    assert backup.warning(tmp_path, now) == ""
+    monkeypatch.setattr(backup, "verify", lambda *a, **k: (_ for _ in ()).throw(backup.BackupError("oštećena")))
+    backup.check_all(tmp_path, now)
+    assert "grešku" in backup.warning(tmp_path, now)
+    assert parse({"upozorenje_kopije": "Kasni."}).backup_warning == "Kasni." and parse({}).backup_warning == ""
+
+    f = tmp_path / "a.kopija"
+    f.write_bytes(b"1")
+    backup._write_sha(f)
+    read: list[int] = []
+    real = backup._sha
+    monkeypatch.setattr(backup, "_sha", lambda p: (read.append(1), real(p))[1])
+    sums: dict = {}
+    for _ in range(3):
+        backup._check_sha(f, sums)
+    assert len(read) == 1

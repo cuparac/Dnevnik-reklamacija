@@ -183,7 +183,7 @@ Za server i povezivanje više računara pratite [vodič za instalaciju](docs/ins
 
 | | |
 |---|---|
-| **Pre zvaničnog izdanja** | Pravna provera rokova i dokumenata, početak rada u prodavnicama |
+| **Pre zvaničnog izdanja** | Pravna provera rokova i dokumenata, proba rada prodavnice bez interneta na Windows-u, početak rada u prodavnicama |
 | **Telefon** | Aplikacija za Android: proba na pravim telefonima, pa podela zaposlenima ([odluka](docs/architecture/PREDLOG-TELEFON.md)) |
 | **Verzija 1.0** | Instalacija za Windows i potpisan program, uz portable pakete |
 

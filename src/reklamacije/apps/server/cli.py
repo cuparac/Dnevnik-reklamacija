@@ -41,7 +41,7 @@ import argparse
 import getpass
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from reklamacije.core.errors import DomainError
 
@@ -258,12 +258,20 @@ def _backup_folder():
     return Path(raw)
 
 
+def _unused_attachments(store) -> int:  # noqa: ANN001
+    """Sadržaj priloga čije čuvanje nije uspelo (nijedan zapis ga ne koristi), stariji od sedam dana (ADR-068)."""
+    from reklamacije.core.services.complaints import ComplaintService
+
+    assert store.attachments is not None
+    return store.attachments.delete_orphans(ComplaintService(store).referenced_blob_ids(), min_age=timedelta(days=7))
+
+
 def cmd_backup(args: argparse.Namespace) -> int:
     from reklamacije.infrastructure.server_db import backup
 
     folder = _backup_folder()
     schedule = backup.load_schedule(folder)
-    code = 0
+    code, created = 0, False
     due = backup.next_due(folder, schedule) if args.auto else None
     if args.auto and due is not None and datetime.now(UTC) < due:  # zadatak se pokreće svaki dan
         print(f"Automatska kopija još nije na redu (na svakih {schedule.days} dana; sledeća posle "
@@ -274,6 +282,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
         except backup.BackupError as exc:
             print(f"Rezervna kopija NIJE napravljena: {exc}")
             return 1
+        created = True
         print(f"Rezervna kopija je napravljena i proverena: {b.path} ({_mb(b.size)}; u njoj su baza i samo novi "
               f"prilozi, stariji su u ranijim kopijama). Sve kopije: {_mb(backup.backups_size(folder))}.\n"
               "Na spoljni disk povremeno prenesite CEO folder kopija; ključ priloga čuvajte odvojeno od kopija.")
@@ -285,6 +294,11 @@ def cmd_backup(args: argparse.Namespace) -> int:
             _state_holidays(store)
         except Exception as exc:  # noqa: BLE001 – kopija je važnija; pokušava se ponovo sutra
             print(f"Praznici nisu dodati: {type(exc).__name__}")
+        try:
+            if created and (n := _unused_attachments(store)):  # tek posle uspešne kopije
+                print(f"Obrisano nekorišćenih fajlova priloga: {n}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"Nekorišćeni prilozi nisu obrisani: {type(exc).__name__}")
         finally:
             store.dispose()
     if args.auto and backup.check_due(folder):  # jednom nedeljno – ceo niz kopija
@@ -501,7 +515,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         from reklamacije.infrastructure.server_db import backup
 
         app = create_app(system, data, upload_dir=upload_dir, video_dir=video_dir, owner_from=owner_from,
-                         make_backup=(lambda: backup.create(url, Path(backups)).path.name) if backups else None)
+                         make_backup=(lambda: backup.create(url, Path(backups)).path.name) if backups else None,
+                         backup_warning=(lambda: backup.warning(Path(backups))) if backups else None)
     except AttachmentKeyError as exc:
         print(exc)
         return 1

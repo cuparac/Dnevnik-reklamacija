@@ -8,6 +8,7 @@ Nešifrovan ``http://`` je dozvoljen samo za server na istom računaru (probe).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import socket
 import ssl
@@ -241,8 +242,11 @@ class HttpTransport:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout, context=self._ctxs[url]) as resp:
                 return resp.status, resp.read()
         except urllib.error.HTTPError as exc:
-            with exc:
-                return exc.code, exc.read()
+            try:
+                with exc:
+                    return exc.code, exc.read()
+            except (OSError, http.client.HTTPException) as cut:
+                raise ConnectionLost("Server nije dostupan.") from cut
         except ssl.SSLCertVerificationError as exc:
             raise _NotReached(UntrustedCertificate(untrusted)) from exc
         except urllib.error.URLError as exc:
@@ -250,7 +254,7 @@ class HttpTransport:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise _NotReached(UntrustedCertificate(untrusted)) from exc
             raise _NotReached(ConnectionLost("Server nije dostupan.")) from exc
-        except (TimeoutError, socket.timeout, ConnectionError, ssl.SSLError) as exc:
+        except (TimeoutError, socket.timeout, ConnectionError, ssl.SSLError, http.client.HTTPException) as exc:
             # odgovor nije stigao posle poslatog zahteva – ne ponavlja se na drugoj adresi
             raise ConnectionLost("Server nije dostupan.") from exc
 

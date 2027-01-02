@@ -156,3 +156,26 @@ def test_phone_code_message_and_device_groups():
     assert unique_name("Kasa", {"kasa", "Kasa (2)"}) == "Kasa (3)" and unique_name("Kasa", set()) == "Kasa"
     assert audit_detail("server.uredjaj_opozvan", {"vrsta": "veb"}) == "Veb"
     assert audit_detail("server.uredjaj_opozvan", {}) == ""
+
+
+@pytest.mark.parametrize("status", [200, 400])
+def test_answer_cut_in_the_middle_is_a_lost_connection(status):
+    """Prekid dok odgovor stiže (A1): radnja je možda izvršena, pa program ne sme da javi da nije."""
+    import socket
+    import threading
+
+    srv = socket.create_server(("127.0.0.1", 0))
+
+    def half() -> None:
+        c, _ = srv.accept()
+        with c:
+            c.recv(65536)
+            c.sendall(f"HTTP/1.1 {status} X\r\nContent-Length: 500\r\n\r\n{{\"a\":".encode())
+
+    t = threading.Thread(target=half)
+    t.start()
+    transport = http.HttpTransport(f"http://127.0.0.1:{srv.getsockname()[1]}")
+    with pytest.raises(http.ConnectionLost):
+        transport.request("POST", "/api/v1/servis/x/y", {})
+    t.join()
+    srv.close()

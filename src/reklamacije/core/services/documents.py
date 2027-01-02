@@ -40,9 +40,6 @@ class DocumentService(ServiceBase):
         super().__init__(store, clock)
         self.complaints = ComplaintService(store, clock)
 
-    def _today(self) -> date:
-        return self.clock().astimezone().date()
-
     def prepare(self, ctx: AuthContext, complaint_id: uuid.UUID, kind: str, *, extra_text: str = "",
                 extra_due: date | None = None) -> Document:
         if kind not in BUILDERS:
@@ -66,7 +63,7 @@ class DocumentService(ServiceBase):
                     LABELS.get(Status(h.to_status), str(h.to_status)), str(users.get(h.user_id, "")))
                    for h in data["history"]]
         inp = DocInput(complaint=c, items=data["items"], deadlines=data["deadlines"], rules=rules,
-                       reply_rule=rule_basis(reply) if reply else None, today=self._today(), logo=logo,
+                       reply_rule=rule_basis(reply) if reply else None, today=self.today(), logo=logo,
                        issued_by=issued_by, history=history,
                        attachments=[d.filename for d in data["documents"]],
                        extra_text=extra_text, extra_due=extra_due,
@@ -85,11 +82,11 @@ class DocumentService(ServiceBase):
             snap = {k: getattr(e, k) for k in SNAP_ENTITY}
             logo_ref, script = e.logo_ref, e.document_script
         logo = self.blobs.get(uuid.UUID(logo_ref)) if logo_ref else None
-        return in_script(style_preview(style, snap, logo, self._today()), script)
+        return in_script(style_preview(style, snap, logo, self.today()), script)
 
     def store_notice(self, ctx: AuthContext, store_id: uuid.UUID) -> Document:
         """Obaveštenje o reklamacijama za isticanje u prodavnici, sa rokovima koji važe danas."""
-        today = self._today()
+        today = self.today()
         with self.store.session() as s:
             st = s.get(StoreRow, store_id)
             if st is None or st.tenant_id != ctx.tenant_id or st.deleted_at is not None:

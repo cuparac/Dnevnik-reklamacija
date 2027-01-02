@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import wx
@@ -23,7 +23,7 @@ from reklamacije.apps.desktop.main_frame import MainFrame, run_auto_backup_if_du
 from reklamacije.apps.desktop.presenters import BACKUP_LABELS, fmt_datetime
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.core.services.auth import MAX_FAILED
-from reklamacije.core.services.settings import SettingsService
+from reklamacije.core.services.settings import LAST_ATTACHMENT_CHECK_KEY, SettingsService
 from reklamacije.infrastructure.backups.service import BackupService
 from reklamacije.infrastructure.backups.sqlite_backup import BackupError
 from reklamacije.infrastructure.database.datastore import CorruptedDatabaseError, DataState, DataStoreError
@@ -202,7 +202,12 @@ def _startup_checks(state: AppState, ctx: AppContext) -> None:
         wx.MessageBox(_(f"Na disku je ostalo malo slobodnog prostora ({ctx.disk.free_gb:.2f} GB).\n"
                         "Oslobodite prostor da bi čuvanje reklamacija, priloga i rezervnih kopija bilo pouzdano."),
                       _("Malo prostora na disku"), wx.OK | wx.ICON_WARNING)
-    problems = state.complaints.verify_attachment_links()
+    # da su svi prilozi tu – pri svakom pokretanju; ceo sadržaj jednom nedeljno, jer se čitaju svi fajlovi
+    now = datetime.now(UTC)
+    whole = state.settings.get_text(LAST_ATTACHMENT_CHECK_KEY) != f"{now:%G-%V}"
+    problems = state.complaints.verify_attachment_links(content=whole)
+    if whole and not problems:
+        state.settings.set_system_text(LAST_ATTACHMENT_CHECK_KEY, f"{now:%G-%V}")
     if problems:
         log.error("Provera priloga: %d problema", len(problems))
         wx.MessageBox(_("Provera priloga je pronašla probleme:\n• ") + "\n• ".join(problems[:10]) +
@@ -418,7 +423,7 @@ def _check_auto_lock(frame: MainFrame, state: AppState, password: str) -> None:
 
 def _gui_smoke(app: DesktopApp, auto_close_ms: int) -> int:
     """Provera GUI-ja (CI/build): privremeni podaci, nasumična lozinka, glavni prozor sa primerom podataka."""
-    from datetime import datetime, timedelta
+    from datetime import UTC, datetime, timedelta
 
     from reklamacije.apps.desktop.complaint_dialogs import ItemDialog, ResponseDialog
     from reklamacije.apps.desktop.document_dialogs import DocumentChooserDialog, DocumentStyleDialog

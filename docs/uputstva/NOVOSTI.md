@@ -1,5 +1,21 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 31 – 02.01.2027. (verzija 0.9.0)
+
+Ispravke posle pregleda celog programa. Nadogradite i server i računare.
+
+- **Prekid interneta pri čuvanju:** ako veza pukne dok odgovor servera stiže, program sada zna da je reklamacija možda već sačuvana i ne
+  javlja da nije. Ranije je prodavac mogao da je unese dva puta.
+- **Dve osobe na istoj reklamaciji:** ako je sačuvaju u istom trenutku, druga dobija poruku da osveži prikaz. Ranije je jedna izmena mogla
+  da se izgubi.
+- **Nova lozinka** odjavljuje korisnika sa svih uređaja. Ko sam promeni svoju lozinku ostaje prijavljen na uređaju na kojem radi.
+- **Završena reklamacija:** prilozi ne mogu da se dodaju ni uklone ni kada je na ekranu još otvorena. Štampa dokumenata i dalje radi.
+- **Rezervne kopije servera:** administrator dobija upozorenje ako kopija kasni ili provera nađe grešku.
+- **Prijava:** sa uređaja koji nije odobren više ne može da se zaključa tuđ nalog, a broje se i istovremeni pogrešni pokušaji.
+- Posle ponoći program više ne odbija današnji datum kada robu šaljete na pregled.
+- Znakovi % i _ u pretrazi traže se baš kao takvi.
+- Server sam briše sadržaj priloga čije čuvanje nije uspelo, posle sedam dana i tek posle uspešne rezervne kopije.
+
 ## Izmena 30 – 01.01.2027. (verzija 0.9.0)
 
 Program je ponovo upoređen sa Zakonom o zaštiti potrošača. Ovo važi za reklamacije kupaca, osim provere datuma, koja važi i za firme.

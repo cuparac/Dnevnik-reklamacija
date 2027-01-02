@@ -131,15 +131,6 @@ class AttachmentStore:
         with Session(self.engine) as s:
             return set(s.scalars(select(Blob.id)))
 
-    def verify_all(self) -> list[str]:
-        problems = []
-        for blob_id in self.ids():
-            try:
-                self.get(blob_id)
-            except AttachmentError as exc:
-                problems.append(f"{blob_id}: {exc}")
-        return problems
-
     def delete_orphans(self, referenced: set[uuid.UUID], *, min_age: timedelta = timedelta(hours=24),
                        now: datetime | None = None) -> int:
         """Pravilo: briše se samo prilog koji nijedan zapis u glavnoj bazi ne koristi

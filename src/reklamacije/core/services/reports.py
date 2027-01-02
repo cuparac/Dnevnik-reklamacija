@@ -139,9 +139,6 @@ class ReportService(ServiceBase):
             out["kupac"] = "Reklamacije po poslovnom partneru"
         return out
 
-    def _today(self) -> date:
-        return self.clock().astimezone().date()
-
     # ---------------------------------------------------------------- prava
     @staticmethod
     def _require_export(ctx: AuthContext, f: ReportFilter) -> None:
@@ -204,10 +201,10 @@ class ReportService(ServiceBase):
         title = self.kinds(f.module)[kind]
         scope = "B2C – maloprodaja" if f.module is Module.B2C else "B2B – veleprodaja"
         store, store_notes = self._store_scope(ctx, f)
-        period = (f"Stanje na dan {self._today():%d.%m.%Y}" if kind == "rokovi"
+        period = (f"Stanje na dan {self.today():%d.%m.%Y}" if kind == "rokovi"
                   else f"Period: {f.date_from:%d.%m.%Y} – {f.date_to:%d.%m.%Y}")
         sub = " · ".join(x for x in (period, scope, store) if x)
-        name = f"{kind}-{f.date_from:%Y%m%d}-{f.date_to:%Y%m%d}" if kind != "rokovi" else f"rokovi-{self._today():%Y%m%d}"
+        name = f"{kind}-{f.date_from:%Y%m%d}-{f.date_to:%Y%m%d}" if kind != "rokovi" else f"rokovi-{self.today():%Y%m%d}"
         return Report(kind=kind, title=title, subtitle=sub, columns=rep.columns, rows=rep.rows, totals=rep.totals,
                       notes=(*store_notes, *rep.notes), landscape=rep.landscape, filename=name, summary=rep.summary)
 
@@ -340,7 +337,7 @@ class ReportService(ServiceBase):
                              "a u redu „Ukupno“ jednom."))
 
     def _r_rokovi(self, ctx: AuthContext, f: ReportFilter) -> Report:
-        today = self._today()
+        today = self.today()
         sub = self._base(ctx, f, period=False).with_only_columns(Complaint.id).where(
             Complaint.status.not_in([st.value for st in FINAL]))
         q = (select(Complaint.number_display, Complaint.received_at, Complaint.customer_snapshot,
@@ -441,7 +438,7 @@ class ReportService(ServiceBase):
     def document(self, ctx: AuthContext, report: Report, f: ReportFilter) -> Document:
         issuer, logo, script = self._issuer(ctx, f.business_entity_id)
         return to_document(report, issuer, logo=logo, script=script,
-                           place_date=f"{self._today():%d.%m.%Y}")
+                           place_date=f"{self.today():%d.%m.%Y}")
 
     def excel_report(self, ctx: AuthContext, report: Report, f: ReportFilter) -> tuple[Report, str]:
         """Izveštaj u pismu pravnog lica i naziv pravnog lica (zaglavlje Excel lista)."""

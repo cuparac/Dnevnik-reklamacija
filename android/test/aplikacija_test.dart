@@ -287,6 +287,7 @@ void main() {
     await t.pumpAndSettle();
     expect(greska(), findsNothing);
     // položen telefon sa tastaturom: polje u koje se piše ostaje vidljivo
+    addTearDown(t.view.reset);
     t.view.physicalSize = const Size(914, 411) * t.view.devicePixelRatio;
     t.view.viewInsets = FakeViewPadding(bottom: 260 * t.view.devicePixelRatio);
     await t.showKeyboard(polje('Ime i prezime *'));
@@ -315,6 +316,36 @@ void main() {
     await dodirni('Odbaci');
     expect(find.text('Petar Petrović'), findsOneWidget);
     expect(t.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('dugme pamti grešku i kada se tastatura zatvori tokom slanja', (t) async {
+    final (s, api, _) = nova();
+    api.odgovori['/unos'] = (_) => {
+          'sada': '2026-12-20T10:00:00', 'slika_px': 1600, 'slika_najvise': 5,
+          'prijemi': [['licno', 'Lično']], 'zahtevi': [['zamena', 'Zamena']],
+          'prodavnice': [<String, dynamic>{'id': 'p', 'naziv': 'Centar', 'vrste': [['ostala', 'Ostala roba']]}],
+        };
+    Finder polje(String naziv) => find.ancestor(of: find.text(naziv), matching: find.byType(TextFormField));
+    await t.pumpWidget(Aplikacija(s));
+    await s.registruj('firma.rs', 'Proba', 'AAAA');
+    await s.prijavi('ana', 'x');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Spisak'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Nova'));
+    await t.pumpAndSettle();
+    await t.enterText(polje('Ime i prezime *'), 'Petar');
+    await t.tap(find.text('Dalje'));
+    await t.pumpAndSettle();
+    expect(find.text('Upišite telefon ili e-mail kupca.'), findsOneWidget);
+    addTearDown(t.view.reset);
+    t.view.physicalSize = const Size(914, 411) * t.view.devicePixelRatio;
+    t.view.viewInsets = FakeViewPadding(bottom: 260 * t.view.devicePixelRatio);
+    await t.pumpAndSettle();
+    expect(find.text('Upišite telefon ili e-mail kupca.', skipOffstage: false), findsOneWidget); // dugme je sada ispod polja
+    t.view.reset();
+    await t.pumpAndSettle();
+    expect(find.text('Upišite telefon ili e-mail kupca.'), findsOneWidget);
   });
 
   testWidgets('meni pri dnu: pločica otvara grupu, „nazad“ vraća na početnu', (t) async {

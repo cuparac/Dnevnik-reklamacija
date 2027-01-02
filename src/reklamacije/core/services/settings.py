@@ -50,6 +50,7 @@ SESSION_TIMEOUT_KEY = "zakljucavanje_minuta"
 AUTO_BACKUP_KEY = "auto_kopija_sati"
 AUTO_BACKUP_KEEP_KEY = "auto_kopija_broj"  # ADR-034
 LAST_AUTO_BACKUP_KEY = "poslednja_auto_kopija"
+LAST_ATTACHMENT_CHECK_KEY = "poslednja_provera_priloga"  # godina i sedmica
 
 
 def _read_by(user_id: uuid.UUID) -> ColumnElement[bool]:
@@ -131,7 +132,7 @@ class SettingsService(ServiceBase):
 
     def _recompute_open(self, s: Session, tid: uuid.UUID | None) -> int:
         """Rokovi otvorenih reklamacija firme; ``None`` – svih firmi (praznici na serveru)."""
-        today = self.clock().date()
+        today = self.today()
         q = select(Complaint).where(Complaint.status.not_in([f.value for f in FINAL]))
         if tid is not None:
             q = q.where(Complaint.tenant_id == tid)

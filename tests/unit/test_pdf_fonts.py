@@ -5,6 +5,12 @@ from __future__ import annotations
 import subprocess
 import sys
 
+COLORS = """
+from reportlab.lib import colors
+from reklamacije.infrastructure.documents import pdf
+pdf._fonts()
+assert colors._namedColors and "black" in colors._namedColors
+"""
 CODE = """
 import threading, time
 from reportlab.lib.fonts import ps2tt
@@ -26,4 +32,9 @@ first.join()
 
 def test_first_pdf_from_several_threads():
     r = subprocess.run([sys.executable, "-c", CODE], capture_output=True, text=True, timeout=60)  # nov proces: font još nije učitan
+    assert r.returncode == 0, r.stderr[-800:]
+
+
+def test_color_list_is_ready_before_the_first_pdf():
+    r = subprocess.run([sys.executable, "-c", COLORS], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr[-800:]

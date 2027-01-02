@@ -295,7 +295,7 @@ class OrgService(ServiceBase):
         validate_pattern(ns.pattern)
         if ns.digits < 0 or ns.digits > 10 or ns.start_number < 1:
             raise ValidationError("Neispravna podešavanja numeracije.")
-        year = (today or self.clock().date()).year
+        year = (today or self.today()).year
         with self.store.session() as s, s.begin():
             seq = s.get(NumberingSequence, sequence_id)
             if seq is None or seq.tenant_id != tid:

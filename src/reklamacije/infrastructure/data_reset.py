@@ -52,7 +52,3 @@ def cleanup_leftovers(paths: AppPaths) -> None:
     for p in paths.root.glob(f"{paths.data.name}{ASIDE}*"):
         if p.is_dir() and p.parent == paths.root:
             shutil.rmtree(p, ignore_errors=True)
-
-
-def is_reset_leftover(path: Path) -> bool:
-    return ASIDE in path.name

@@ -391,7 +391,8 @@ def allowed_statuses(ctx: AuthContext, c: Any) -> list[Status]:
 
 
 def register(app: FastAPI, api_prefix: str, access: ServerAccessService, services: dict[str, Any],
-             clock: Clock, videos: video.VideoJobs) -> None:
+             clock: Clock, videos: video.VideoJobs,
+             copies_warning: Callable[[AuthContext], str] = lambda _ctx: "") -> None:
     prefix = f"{api_prefix}/telefon"
     api = APIRouter(prefix=prefix)
     complaints, org, users = services["complaints"], services["org"], services["users"]
@@ -529,7 +530,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
             return {"unos": bool(creatable(ctx)), "unos_b2b": bool(creatable_b2b(ctx)),
                     "izvestaji": bool(web_reports.exportable(ctx, org)), "prodavnice": stores, "moduli": sorted(modules, reverse=True), "prodavci": users.my_sellers(ctx)}
 
-        return {"ime": name, "firma": firm, "upozorenje": server_disk_warning(videos.free_space(ctx)), "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
+        return {"ime": name, "firma": firm, "upozorenje": " ".join(x for x in (server_disk_warning(videos.free_space(ctx)), copies_warning(ctx)) if x), "uredjaj": access.device_name(uuid.UUID(ctx.extra["uredjaj"])), "prodavac": ctx.seller, **run(ctx, load),
                 "statusi": {st.value: LABELS[st] for st in Status},
                 "odluke": {d.value: DECISION_LABELS[d] for d in Decision},
                 "dostave": {d.value: DELIVERY_LABELS[d] for d in DeliveryMethod}}
@@ -801,13 +802,7 @@ def register(app: FastAPI, api_prefix: str, access: ServerAccessService, service
         return {"ok": True}
 
     def attach(ctx: AuthContext, cid: uuid.UUID, files: list[AttachmentInput]) -> int:
-        def save() -> None:
-            if Status(complaints.get(ctx, cid)["complaint"].status) in FINAL:
-                raise ValidationError("Reklamacija je završena, pa se prilozi ne mogu dodati.")
-            for f in files:
-                complaints.add_attachment(ctx, cid, f)
-        run(ctx, save)
-        return len(files)
+        return len(run(ctx, lambda: complaints.add_attachments(ctx, cid, files)))
 
     @api.post("/reklamacije/{cid}/slike")
     def nove_slike(cid: uuid.UUID, z: NoveSlike, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, int]:

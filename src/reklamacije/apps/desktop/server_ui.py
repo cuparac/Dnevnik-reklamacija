@@ -619,7 +619,8 @@ class ServerPanel(wx.Panel):
         old = _("\nServer je starije izdanje od ovog programa – nadogradite server.") if mode.info.older_server else ""
         free = mode.info.free_space
         disk = "" if free is None else _(f"\nSlobodno na disku servera: {fmt_size(free)}") + (_(" – MALO PROSTORA!") if server_disk_warning(free) else "")
-        self.info.SetLabel(_(f"Server: {server}{extra}{old}{disk}\nOvaj računar: {self.cfg.device_name}\n")
+        copies = f"\n{_(mode.info.backup_warning)}" if mode.info.backup_warning else ""
+        self.info.SetLabel(_(f"Server: {server}{extra}{old}{disk}{copies}\nOvaj računar: {self.cfg.device_name}\n")
                            + status_text(self.state))
         self.Layout()
 

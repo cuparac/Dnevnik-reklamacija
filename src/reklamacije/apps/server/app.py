@@ -36,7 +36,7 @@ from reklamacije.core.devices import DeviceKind, display_name
 from reklamacije.core.errors import (
     AuthenticationError, ConflictError, DomainError, NotFound, PermissionDenied, SessionExpired, ValidationError,
 )
-from reklamacije.core.security.permissions import AuthContext
+from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services.base import Clock, utc_clock
 from reklamacije.core.services.complaints import MAX_ATTACHMENT
 from reklamacije.core.services.platform import PlatformService
@@ -315,11 +315,13 @@ def owner_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Netw
 def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: Clock = utc_clock,
                upload_dir: Path | None = None, min_client_version: str = MIN_CLIENT_VERSION,
                owner_from: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (),
-               make_backup: Callable[[], str] | None = None, video_dir: Path | None = None) -> FastAPI:
+               make_backup: Callable[[], str] | None = None, video_dir: Path | None = None,
+               backup_warning: Callable[[], str] | None = None) -> FastAPI:
     """``system`` – sistemska veza (prijava, uređaji, firme); ``data`` – veza sa RLS-om (podaci firme, 7.3);
     ``upload_dir`` – folder za izvoz firme koji stiže pri prelasku na server (7.5); ``owner_from`` –
     adrese (osim samog servera) sa kojih se vlasnik platforme sme prijaviti; ``make_backup`` – pravi kopiju baze i vraća njeno ime
-    (bez nje nema brisanja probnih podataka, ADR-058); ``video_dir`` – snimci koji stižu i čekaju obradu (ADR-061)."""
+    (bez nje nema brisanja probnih podataka, ADR-058); ``video_dir`` – snimci koji stižu i čekaju obradu (ADR-061);
+    ``backup_warning`` – upozorenje o rezervnim kopijama za administratora (ADR-068)."""
     app = FastAPI(title="Dnevnik reklamacija – server", version=_app_version(), docs_url=None, redoc_url=None,
                   openapi_url=None)
     access = ServerAccessService(system, clock)
@@ -539,6 +541,11 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
         store = system.attachments
         services = {name: cls(data, clock) for name, cls in SERVICES.items()}
         services["audit"].chain_store = system
+        services["users"].password_changed = access.end_sessions
+
+        def copies_warning(ctx: AuthContext) -> str:
+            return backup_warning() if backup_warning is not None and ctx.can(Action.MANAGE_ORG) else ""
+
         services["complaints"].prepare = lambda a: heic.to_jpeg(a, services["settings"].get_int(PHOTO_MAX_KEY)) if heic.is_heic(a.data) else a
 
         @app.post(f"{API}/servis/{{servis}}/{{metoda}}")
@@ -603,7 +610,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
             from reklamacije.infrastructure.remote.info import payload
 
             return payload() | {"reset_probe": make_backup is not None and trial_reset.available(clock()),
-                                "slobodno_na_disku": videos.free_space(ctx)}
+                                "slobodno_na_disku": videos.free_space(ctx), "upozorenje_kopije": copies_warning(ctx)}
 
         @app.post(f"{API}/firma/reset-probe")
         def reset_probe(z: ResetZahtev, ctx: Annotated[AuthContext, Depends(user)]) -> dict[str, Any]:
@@ -649,7 +656,7 @@ def create_app(system: PostgresStore, data: PostgresStore | None = None, clock: 
 
         videos = video.VideoJobs(video_dir, clock, services["complaints"], services["settings"], store)
         app.state.videos = videos
-        phone.register(app, API, access, services, clock, videos)
+        phone.register(app, API, access, services, clock, videos, copies_warning)
         desktop = APIRouter(prefix=API)
         video.add_routes(desktop, videos, user, phone=False)
 

@@ -32,6 +32,7 @@ class _EkranUnosaState extends State<EkranUnosa> {
   late Future<Mapa> _podaci = _citaj();
   static const _koraci = ['Kupac', 'Roba', 'Reklamacija'];
   final _obrasci = [for (final _ in _koraci) GlobalKey<FormState>()];
+  final _dugmad = [for (final _ in _koraci) GlobalKey()]; // dugme pamti slanje i grešku i kada pređe ispod polja
   final _klizac = ScrollController();
   int _korak = 0;
   final _oznaka = novaOznaka(); // ista pri ponovnom slanju, pa prekid veze ne pravi drugu reklamaciju
@@ -161,7 +162,7 @@ class _EkranUnosaState extends State<EkranUnosa> {
             padding: const EdgeInsets.only(right: 8, bottom: 4),
             child: TextButton(style: TextButton.styleFrom(minimumSize: const Size(84, 52)), onPressed: () => _na(_korak - 1), child: const Text('Nazad')),
           ),
-        Expanded(child: poslednji ? Radnja('Sačuvaj', () => _sacuvaj(u), key: const ValueKey('sacuvaj')) : Radnja('Dalje', _dalje, key: ValueKey(_korak))),
+        Expanded(child: poslednji ? Radnja('Sačuvaj', () => _sacuvaj(u), key: _dugmad[_korak]) : Radnja('Dalje', _dalje, key: _dugmad[_korak])),
       ]),
     );
     return Column(children: [

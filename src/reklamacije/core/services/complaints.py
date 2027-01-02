@@ -29,6 +29,7 @@ from reklamacije.core.errors import (
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit, deadlines, numbering
 from reklamacije.core.services.base import ServiceBase
+from reklamacije.core.text import contains
 from reklamacije.infrastructure.database.attachments import AttachmentError
 from reklamacije.infrastructure.database.models import (
     AuditLog, BusinessEntity, Complaint, ComplaintDeadline, ComplaintDocument, ComplaintItem,
@@ -267,7 +268,10 @@ class ComplaintService(ServiceBase):
         return ctx.tenant_id
 
     def _load(self, s: Session, ctx: AuthContext, complaint_id: uuid.UUID, action: Action) -> Complaint:
-        c = s.get(Complaint, complaint_id)
+        # izmena zaključava red: druga istovremena izmena čeka, pa vidi novu verziju. ``key_share`` – ne smeta upisima koji
+        # samo pokazuju na reklamaciju (rokovi, obaveštenja); SQLite ovo ne koristi
+        lock = None if action is Action.VIEW else {"key_share": True}
+        c = s.get(Complaint, complaint_id, with_for_update=lock)
         if c is None or c.tenant_id != ctx.tenant_id:
             raise NotFound("Reklamacija nije pronađena.")
         ctx.require(action, business_entity_id=c.business_entity_id, store_id=c.store_id,
@@ -334,7 +338,7 @@ class ComplaintService(ServiceBase):
                                      changed_at=min(entry.created_at, self.clock()) if entry else self.clock(),
                                      seller_name=ctx.seller))
         s.flush()
-        warnings.extend(deadlines.recompute(s, c, self.clock().date()))
+        warnings.extend(deadlines.recompute(s, c, self.today()))
         details: dict[str, Any] = {"broj": c.number_display, "modul": c.module, "prilozi": len(blobs)}
         if entry is not None:
             details |= {"uneo": str(ctx.user_id), "uneto": entry.created_at.isoformat(), "racunar": True}
@@ -361,11 +365,22 @@ class ComplaintService(ServiceBase):
     def create_from_web(self, ctx: AuthContext, d: B2CInput, complaint_id: uuid.UUID) -> SaveResult:
         """Unos iz pregledača (ADR-051). Oznaku daje pregledač: ponovljeno slanje posle prekida veze vraća već
         sačuvanu reklamaciju. Samo za server – nije dostupno programima kao radnja servisa."""
-        return self._already(ctx, complaint_id, d) or self._create_b2c(ctx, d, None, own_id=complaint_id)
+        return self._once(ctx, complaint_id, d, lambda: self._create_b2c(ctx, d, None, own_id=complaint_id))
 
     def create_b2b_from_web(self, ctx: AuthContext, d: B2BInput, complaint_id: uuid.UUID) -> SaveResult:
         """Isto za B2B (ADR-052)."""
-        return self._already(ctx, complaint_id, d) or self._create_b2b(ctx, d, complaint_id)
+        return self._once(ctx, complaint_id, d, lambda: self._create_b2b(ctx, d, complaint_id))
+
+    def _once(self, ctx: AuthContext, complaint_id: uuid.UUID, d: B2CInput | B2BInput,
+              create: Callable[[], SaveResult]) -> SaveResult:
+        if (old := self._already(ctx, complaint_id, d)) is not None:
+            return old
+        try:
+            return create()
+        except ComplaintSaveError:  # možda je isto slanje stiglo dvaput u isto vreme, a prvo je upravo sačuvano
+            if (old := self._already(ctx, complaint_id, d)) is None:
+                raise
+            return old
 
     def _already(self, ctx: AuthContext, complaint_id: uuid.UUID, d: B2CInput | B2BInput) -> SaveResult | None:
         with self.store.session() as s:
@@ -601,7 +616,7 @@ class ComplaintService(ServiceBase):
             s.add(ComplaintStatusHistory(tenant_id=c.tenant_id, complaint_id=c.id, from_status=old,
                                          to_status=new, user_id=ctx.user_id, note=note, seller_name=ctx.seller,
                                          changed_at=self.clock()))
-            deadlines.recompute(s, c, self.clock().date())
+            deadlines.recompute(s, c, self.today())
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action="reklamacija.status", object_type="complaint", object_id=c.id,
                          details={"staro": old.value, "novo": new.value})
@@ -612,8 +627,7 @@ class ComplaintService(ServiceBase):
         place = place.strip()
         if not place:
             raise ValidationError("Upišite kuda je roba poslata (npr. „Servis Elektro“ ili „Magacin“).")
-        if sent_on > self.clock().date():
-            raise ValidationError("Datum slanja ne može biti u budućnosti.")
+        checks.not_future(sent_on, self.clock(), "Datum slanja")
 
         def apply(s: Session, c: Complaint) -> None:
             if c.inspection_sent_on is not None and c.inspection_returned_on is None:
@@ -628,8 +642,7 @@ class ComplaintService(ServiceBase):
 
     def inspection_returned(self, ctx: AuthContext, complaint_id: uuid.UUID, returned_on: date,
                             note: str = "") -> None:
-        if returned_on > self.clock().date():
-            raise ValidationError("Datum povratka ne može biti u budućnosti.")
+        checks.not_future(returned_on, self.clock(), "Datum povratka")
 
         def apply(s: Session, c: Complaint) -> None:
             if c.inspection_sent_on is None or c.inspection_returned_on is not None:
@@ -712,7 +725,7 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Rok za rešavanje je već produžen. Produženje je moguće samo jednom.")
             if not reason.strip():
                 raise ValidationError("Razlog produženja je obavezan.")
-            deadlines.recompute(s, c, self.clock().date())  # zastoj raste iz dana u dan, a upisan rok je od poslednje izmene
+            deadlines.recompute(s, c, self.today())  # zastoj raste iz dana u dan, a upisan rok je od poslednje izmene
             s.flush()
             cur = s.scalar(select(ComplaintDeadline.due_date).where(
                 ComplaintDeadline.complaint_id == c.id, ComplaintDeadline.kind == "resavanje"))
@@ -739,25 +752,38 @@ class ComplaintService(ServiceBase):
                 raise ValidationError("Zatvorena ili stornirana reklamacija se ne može menjati.")
             apply(s, c)
             self._bump(c, ctx, expected_version)
-            deadlines.recompute(s, c, self.clock().date())
+            deadlines.recompute(s, c, self.today())
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
                          action=f"reklamacija.{name}", object_type="complaint", object_id=c.id)
 
     # ------------------------------------------------------------------ prilozi
     def add_attachment(self, ctx: AuthContext, complaint_id: uuid.UUID, a: AttachmentInput) -> uuid.UUID:
-        with self.store.session() as s:
-            self._load(s, ctx, complaint_id, Action.EDIT)
-        blobs = self._store_blobs([a])
-        with self.store.session() as s, s.begin():
+        return self.add_attachments(ctx, complaint_id, [a])[0]
+
+    def add_attachments(self, ctx: AuthContext, complaint_id: uuid.UUID, files: list[AttachmentInput]) -> list[uuid.UUID]:
+        """Svi prilozi u jednoj transakciji: ako jedan ne uspe, ne ostaje nijedan, pa ponovno slanje ne pravi duple."""
+        def load(s: Session) -> Complaint:
             c = self._load(s, ctx, complaint_id, Action.EDIT)
+            if Status(c.status) in FINAL and any(a.kind != "generisan" for a in files):  # izdat dokument sme
+                raise ValidationError("Reklamacija je završena, pa se prilozi ne mogu dodati.")
+            return c
+
+        with self.store.session() as s:
+            load(s)
+        blobs = self._store_blobs(files)
+        out = []
+        with self.store.session() as s, s.begin():
+            c = load(s)
             self._add_docs(s, c, blobs, ctx.user_id)
             s.flush()
-            doc_id = s.scalar(select(ComplaintDocument.id).where(ComplaintDocument.blob_id == blobs[0][1]))
-            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
-                         action="prilog.dodat", object_type="complaint_document", object_id=doc_id,
-                         details={"reklamacija": str(c.id), "velicina": blobs[0][3]})
-            assert doc_id is not None
-            return doc_id
+            for _a, blob_id, _digest, size in blobs:
+                doc_id = s.scalar(select(ComplaintDocument.id).where(ComplaintDocument.blob_id == blob_id))
+                assert doc_id is not None
+                audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=c.tenant_id,
+                             action="prilog.dodat", object_type="complaint_document", object_id=doc_id,
+                             details={"reklamacija": str(c.id), "velicina": size})
+                out.append(doc_id)
+        return out
 
     # ---- video snimci na serveru (ADR-061): sadržaj ide u delovima, van ovih servisa
     def check_can_attach(self, ctx: AuthContext, complaint_id: uuid.UUID) -> None:
@@ -794,7 +820,8 @@ class ComplaintService(ServiceBase):
             doc = s.get(ComplaintDocument, document_id)
             if doc is None or doc.tenant_id != ctx.tenant_id:
                 raise NotFound("Prilog nije pronađen.")
-            self._load(s, ctx, doc.complaint_id, Action.EDIT)
+            if Status(self._load(s, ctx, doc.complaint_id, Action.EDIT).status) in FINAL:
+                raise ValidationError("Reklamacija je završena, pa se prilozi ne mogu ukloniti.")
             doc.removed_at, doc.updated_by = self.clock(), ctx.user_id
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=doc.tenant_id,
                          action="prilog.uklonjen", object_type="complaint_document", object_id=doc.id,
@@ -812,8 +839,8 @@ class ComplaintService(ServiceBase):
             raise AttachmentError("Prilog ne odgovara zapisu u bazi (kontrolni zbir).")
         return name, data
 
-    def verify_attachment_links(self) -> list[str]:
-        """Svaki aktivni prilog mora postojati u skladištu i biti ispravan."""
+    def verify_attachment_links(self, *, content: bool = True) -> list[str]:
+        """Svaki aktivni prilog mora postojati u skladištu i biti ispravan (``content`` – čita se i ceo sadržaj)."""
         problems = []
         with self.store.session() as s:
             docs = s.execute(select(ComplaintDocument.id, ComplaintDocument.blob_id,
@@ -822,6 +849,8 @@ class ComplaintService(ServiceBase):
         for doc_id, blob_id, digest in docs:
             if blob_id not in stored:
                 problems.append(f"prilog {doc_id}: sadržaj nedostaje u skladištu")
+                continue
+            if not content:
                 continue
             try:
                 data = self.blobs.get(blob_id)
@@ -913,15 +942,15 @@ class ComplaintService(ServiceBase):
         if f.purchase_to:
             q = q.where(Complaint.purchase_date <= f.purchase_to)
         if f.text.strip():
-            like = f"%{f.text.strip()}%"
+            like = contains(f.text)
             # Namerno IN (podupit), ne korelisani EXISTS: SQLite 3.51.1 (u sqlcipher3-wheels 0.5.7)
             # za EXISTS sa IN uslovom nad složenim indeksom vraća duplirane redove.
             item_match = Complaint.id.in_(select(ComplaintItem.complaint_id).where(
-                or_(ComplaintItem.name.ilike(like), ComplaintItem.code.ilike(like),
-                    ComplaintItem.serial_number.ilike(like)), ComplaintItem.deleted_at.is_(None)))
-            cust_match = Complaint.customer_id.in_(select(Customer.id).where(Customer.name.ilike(like)))
-            q = q.where(or_(Complaint.number_display.ilike(like), cust_match, item_match))
-        today = self.clock().date()
+                or_(ComplaintItem.name.ilike(like, escape="\\"), ComplaintItem.code.ilike(like, escape="\\"),
+                    ComplaintItem.serial_number.ilike(like, escape="\\")), ComplaintItem.deleted_at.is_(None)))
+            cust_match = Complaint.customer_id.in_(select(Customer.id).where(Customer.name.ilike(like, escape="\\")))
+            q = q.where(or_(Complaint.number_display.ilike(like, escape="\\"), cust_match, item_match))
+        today = self.today()
         if f.overdue_only or f.due_within_days is not None:
             limit = today - timedelta(days=1) if f.overdue_only else today + timedelta(days=f.due_within_days or 0)
             lower = None if f.overdue_only else today

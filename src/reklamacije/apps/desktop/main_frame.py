@@ -68,6 +68,7 @@ class MainFrame(wx.Frame):
         self._asked_relogin = False
         self._revoked_handled = False
         self._newer_told = False
+        self._backup_told = False
         self._disk_told = 0  # 1 – malo prostora na serveru, 2 – server ne prima snimke
         self._sent_seen = 0
         self._problems_told: set[uuid.UUID] = set()
@@ -574,11 +575,15 @@ class MainFrame(wx.Frame):
                                       (_(" – MALO PROSTORA!") if disk.low else ""), 2)
             newer = self.state.server.info.newer_program
             full = server_disk_warning(self.state.server.info.free_space)
-            self.status.SetStatusText(_("SERVER: MALO PROSTORA NA DISKU!") if full else _("Dostupna je nova verzija programa") if newer else
+            copies = self.state.server.info.backup_warning
+            self.status.SetStatusText(_("SERVER: MALO PROSTORA NA DISKU!") if full else _("SERVER: PROVERITE REZERVNE KOPIJE!") if copies else _("Dostupna je nova verzija programa") if newer else
                                       _(f"Računar: {self.server_cfg.device_name if self.server_cfg else ''}"), 3)
             if newer:
                 self._newer_program_notice()
             self._server_disk_notice(full)
+            if copies and not self._backup_told:  # jednom dok je program otvoren
+                self._backup_told = True
+                wx.CallAfter(lambda: self and wx.MessageBox(_(copies), _("Rezervne kopije servera"), wx.OK | wx.ICON_WARNING, self))
             return
         disk = disk_status(self.state.store.paths.root)
         last = self.state.settings.get_text(LAST_AUTO_BACKUP_KEY)

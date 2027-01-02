@@ -14,7 +14,7 @@ from reklamacije.apps.desktop.presenters import ROLE_LABELS, parse_date, parse_i
 from reklamacije.apps.desktop.state import AppState
 from reklamacije.apps.desktop.widgets import FormDialog
 from reklamacije.core.complaints import activities, lists
-from reklamacije.core.complaints.enums import GoodsCategory, Module
+from reklamacije.core.complaints.enums import GoodsCategory
 from reklamacije.core.errors import DomainError, ValidationError
 from reklamacije.core.numbering.format import format_number
 from reklamacije.core.security.permissions import (
@@ -479,9 +479,6 @@ class HolidayDialog(FormDialog):
         assert day is not None
         self.state.settings.add_holiday(self.state.user, day, self.form.get("name"))
         return True
-
-
-MODULE_LABELS = {Module.B2B: "B2B – veleprodaja", Module.B2C: "B2C – maloprodaja"}
 
 
 def catalog_categories(state: AppState, entity_id: uuid.UUID | None, keep: str = "") -> lists.Items:

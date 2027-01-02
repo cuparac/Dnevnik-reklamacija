@@ -24,7 +24,7 @@ MAX_FAILED = 5
 LOCKOUT = timedelta(minutes=15)
 
 
-def _aware(dt: datetime | None) -> datetime | None:
+def aware(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
 
 
@@ -49,14 +49,16 @@ class AuthService(ServiceBase):
         # Neuspeh se upisuje (brojač, zaključavanje, audit) i transakcija se POTVRĐUJE;
         # greška se prijavljuje tek posle commit-a – inače bi se brojač poništio.
         with self.store.session() as s, s.begin():
-            u = s.scalar(select(User).where(User.username == username.strip().lower()))
+            # red se zaključava da se istovremeni pogrešni pokušaji ne bi brojali kao jedan; ``key_share`` – upisi koji samo
+            # pokazuju na korisnika (evidencija) ne čekaju, inače bi se dve radnje uzajamno čekale
+            u = s.scalar(select(User).where(User.username == username.strip().lower()).with_for_update(key_share=True))
             if u is None:
                 # isto trajanje kao provera prave lozinke – iz brzine odgovora se ne vidi da li ime postoji
                 verify_password(password, _dummy_hash())
                 audit.record(s, now, user_id=None, tenant_id=None, action="prijava.neuspesna",
                              object_type="user", details={"razlog": "nepoznat_korisnik"})
                 error, reason = msg, "nepoznat"
-            elif (locked := _aware(u.locked_until)) and locked > now:
+            elif (locked := aware(u.locked_until)) and locked > now:
                 error = (f"Nalog je privremeno zaključan zbog više neuspešnih prijava. Pokušajte posle "
                          f"{locked.astimezone():%H:%M}.")
                 reason = "zakljucan"
@@ -119,7 +121,7 @@ class AuthService(ServiceBase):
                     SupportAccessGrant.tenant_id == tenant_id,
                     SupportAccessGrant.grantee_user_id == user_id,
                     SupportAccessGrant.revoked_at.is_(None)).order_by(SupportAccessGrant.valid_until.desc()))
-                until = _aware(grant.valid_until) if grant else None
+                until = aware(grant.valid_until) if grant else None
                 if until and until > now:
                     return AuthContext(user_id=u.id, is_platform_owner=True, tenant_id=tenant_id,
                                        support_access_until=until)

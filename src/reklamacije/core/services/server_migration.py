@@ -25,9 +25,10 @@ from sqlalchemy import select
 from reklamacije.core.errors import AuthenticationError, ConflictError, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import AuthContext, Role
 from reklamacije.core.services import audit
+from reklamacije.core.services.auth import aware
 from reklamacije.core.services.base import ServiceBase
 from reklamacije.core.services.server_access import (
-    DeviceInfo, Registration, ServerAccessService, _aware, _hash, _new_code, _norm_code,
+    DeviceInfo, Registration, ServerAccessService, _hash, _new_code, _norm_code,
 )
 from reklamacije.core.services.transfer import TABLES, DataTransferService, ImportResult
 from reklamacije.infrastructure.database.models import Tenant, User
@@ -57,7 +58,7 @@ class ServerMigrationService(ServiceBase):
     def _code_row(self, s, code: str, lock: bool = False) -> OneTimeCode:  # noqa: ANN001
         q = select(OneTimeCode).where(OneTimeCode.code_hash == _hash(_norm_code(code)), OneTimeCode.kind == KIND)
         row = s.scalar(q.with_for_update() if lock else q)
-        expires = _aware(row.expires_at) if row else None
+        expires = aware(row.expires_at) if row else None
         if row is None or row.used_at is not None or expires is None or expires <= self.clock():
             raise AuthenticationError(WRONG_CODE)
         return row

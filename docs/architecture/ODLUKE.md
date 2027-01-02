@@ -1178,3 +1178,20 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
   kupovine. Zakon 35/2026 (čl. 215–219) ne kaže izričito koja prava važe za ranije kupovine; pitanje je kod advokata (A14).
 - Datumi se porede sa danom po UTC+2, da server koji radi po UTC ne odbije unos posle ponoći.
 - Reklamacija uneta bez veze se ne odbija zbog ovih pravila kada stigne na server, jer kupac već ima potvrdu; proverava je program pri unosu.
+
+## ADR-068: Ispravke posle pregleda koda (02.01.2027, izmena 31)
+
+- Odobrio vlasnik („ispravi sve“) posle pregleda od 01.01.2027.
+- Istovremene izmene: svaka izmena reklamacije zaključava njen red (`FOR NO KEY UPDATE`), pa druga vidi novu verziju i dobija sukob. Slabija
+  brava je izabrana namerno: preračun svih rokova samo pokazuje na reklamaciju i ne sme da je čeka (inače uzajamno čekanje sa bravom evidencije).
+- Nova lozinka poništava prijave korisnika (`end_sessions`), preko sistemske veze, jer uloga aplikacije nema prava nad `api_sessions`. Ko menja
+  svoju lozinku ostaje prijavljen na istom uređaju.
+- Prijava na računaru proverava uređaj pre lozinke, kao i na telefonu (ADR-048). Bez uređaja je odgovor isti za sve naloge, da se ne vidi koji je
+  vlasnikov. Opozvan računar zato briše kopiju pri svakom pokušaju prijave, i sa pogrešnom lozinkom; neposlate reklamacije ostaju (ADR-045).
+- Brojač pogrešnih lozinki čita se pod bravom. Vreme poslednjeg rada se upisuje najviše na 30 sekundi.
+- Prilozi završene reklamacije se ne menjaju ni preko servisa; izuzetak je izdat dokument („generisan“) i snimak koji je poslat pre zatvaranja.
+- `upozorenje_kopije` u odgovoru o mogućnostima servera dobija samo administrator: nema kopije, kasni više od dana ili provera ima grešku.
+- Pravilo za brisanje na serveru: sadržaj priloga koji nijedan zapis ne koristi, stariji od sedam dana, posle uspešne kopije. Uklonjeni prilozi imaju
+  zapis i zato se čuvaju. Prijave i kodovi se brišu 90 dana posle isteka.
+- „Danas“ je dan po vremenu računara (na serveru `TZ=Europe/Belgrade`), a ne po UTC.
+- Brisanje probnih reklamacija (ADR-058) ostaje do 04.01.2027, pa se uklanja iz koda u sledećoj izmeni.

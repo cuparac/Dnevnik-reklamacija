@@ -20,8 +20,9 @@ from reklamacije.core.errors import NotFound, PermissionDenied, ValidationError
 from reklamacije.core.security.permissions import Action, AuthContext
 from reklamacije.core.services import audit
 from reklamacije.core.services.base import ServiceBase
+from reklamacije.core.text import contains, like_escape
 from reklamacije.infrastructure.database.models import (
-    BusinessEntity, Complaint, ComplaintItem, Customer, Product, Store, Supplier,
+    BusinessEntity, Complaint, ComplaintItem, Customer, Product, Store,
 )
 
 
@@ -236,23 +237,11 @@ class CatalogService(ServiceBase):
     def search_partners(self, ctx: AuthContext, text: str, limit: int = 50,
                         entity_id: uuid.UUID | None = None) -> list[Customer]:
         tid = self._tid(ctx, Action.VIEW)
-        like = f"%{text.strip()}%"
+        like = contains(text)
         with self.store.session() as s:
             return list(s.scalars(select(Customer).where(
                 Customer.tenant_id == tid, Customer.kind == "company", *self._belongs(s, ctx, Customer, entity_id),
-                or_(Customer.name.ilike(like), Customer.pib.like(like))).order_by(Customer.name).limit(limit)))
-
-    def create_supplier(self, ctx: AuthContext, name: str, pib: str = "") -> uuid.UUID:
-        tid = self._tid(ctx)
-        if not name.strip():
-            raise ValidationError("Naziv dobavljača je obavezan.")
-        with self.store.session() as s, s.begin():
-            sp = Supplier(tenant_id=tid, name=name.strip(), pib=pib, created_by=ctx.user_id)
-            s.add(sp)
-            s.flush()
-            audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
-                         action="dobavljac.kreiran", object_type="supplier", object_id=sp.id)
-            return sp.id
+                or_(Customer.name.ilike(like, escape="\\"), Customer.pib.like(like, escape="\\"))).order_by(Customer.name).limit(limit)))
 
     def create_product(self, ctx: AuthContext, name: str, code: str = "", category: str = "ostalo",
                        supplier_id: uuid.UUID | None = None, entity_id: uuid.UUID | None = None) -> uuid.UUID:
@@ -296,8 +285,8 @@ class CatalogService(ServiceBase):
         t = text.strip()
         q = select(Product).where(Product.tenant_id == tid, Product.deleted_at.is_(None))
         if t:
-            like = f"%{t}%"
-            q = q.where(or_(Product.code.ilike(like), Product.name.ilike(like)))
+            like = contains(t)
+            q = q.where(or_(Product.code.ilike(like, escape="\\"), Product.name.ilike(like, escape="\\")))
         with self.store.session() as s:
             q = q.where(*self._belongs(s, ctx, Product, entity_id))
             rows = list(s.scalars(q.order_by(Product.name).limit(limit)))
@@ -315,11 +304,11 @@ class CatalogService(ServiceBase):
         if not t:
             return []
         base = select(Product).where(Product.tenant_id == tid, Product.deleted_at.is_(None))
-        by_code = base.where(Product.code.ilike(f"{_like_escape(t)}%", escape="\\"))
+        by_code = base.where(Product.code.ilike(f"{like_escape(t)}%", escape="\\"))
         by_code = by_code.order_by(func.length(Product.code), Product.code).limit(limit)
         by_name = base
         for word in t.split()[:6]:
-            by_name = by_name.where(Product.name.ilike(f"%{_like_escape(word)}%", escape="\\"))
+            by_name = by_name.where(Product.name.ilike(f"%{like_escape(word)}%", escape="\\"))
         by_name = by_name.order_by(Product.name).limit(limit)
         with self.store.session() as s:
             mine = self._belongs(s, ctx, Product, entity_id)
@@ -455,8 +444,3 @@ class CatalogService(ServiceBase):
             return s.scalar(select(func.count()).select_from(Customer).where(
                 Customer.tenant_id == tid, Customer.kind == "company", Customer.deleted_at.is_(None),
                 *self._belongs(s, ctx, Customer, entity_id))) or 0
-
-
-def _like_escape(text: str) -> str:
-    """Znakovi % i _ u unetom tekstu se traže doslovno."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

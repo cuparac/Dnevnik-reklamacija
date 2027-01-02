@@ -15,7 +15,7 @@ from reklamacije.core.complaints import lists
 
 HOLIDAYS_REVISION = 21
 VIDEO_REVISION = 23
-SERVER_REVISION = 30  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
+SERVER_REVISION = 31  # poslednja izmena koja traži i nadogradnju servera – povećati uz svaku takvu
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,8 @@ class ServerInfo:
     lists: lists.Lists = lists.OLD_SERVER
     trial_reset: bool = False  # može li administrator da obriše probne reklamacije (ADR-058)
     free_space: int | None = None  # slobodno na disku servera; javlja se samo administratoru (ADR-061)
+
+    backup_warning: str = ""  # rezervna kopija servera kasni ili nije ispravna; samo administratoru (ADR-068)
 
     def supports(self, service: str, method: str) -> bool:
         return self.actions is None or f"{service}.{method}" in self.actions
@@ -76,4 +78,5 @@ def parse(data: Any) -> ServerInfo:
                       revision=revision if isinstance(revision, int) else 0,
                       actions=frozenset(map(str, actions)) if isinstance(actions, list) else None,
                       lists=lists.from_json(data.get("liste")), trial_reset=data.get("reset_probe") is True,
-                      free_space=free if isinstance(free, int) else None)
+                      free_space=free if isinstance(free, int) else None,
+                      backup_warning=str(data.get("upozorenje_kopije") or "")[:300])

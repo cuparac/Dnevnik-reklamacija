@@ -1,0 +1,250 @@
+# pyright: reportMissingImports=false
+"""Istovremene izmene, prijave posle promene lozinke i završene reklamacije na pravoj bazi (ADR-068)."""
+
+from __future__ import annotations
+
+import threading
+import time
+import uuid
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from sqlalchemy import func, select, text
+
+from reklamacije.apps.server.cli import _unused_attachments
+from reklamacije.core.complaints.enums import ConsumerRequest
+from reklamacije.core.complaints.status import Status
+from reklamacije.core.errors import DeviceRevoked, SessionExpired, ValidationError
+from reklamacije.core.services.auth import AuthService
+from reklamacije.core.services.complaints import (
+    AttachmentInput, B2CInput, ComplaintService, ConsumerData, ItemInput, SearchFilter,
+)
+from reklamacije.infrastructure.database.models import Complaint, ComplaintDocument, User
+from reklamacije.infrastructure.server_db.models import ApiSession
+from reklamacije.infrastructure.server_db.store import request_context
+
+from .conftest import PASSWORD
+from .test_desktop_server_mode import b2c, live  # noqa: F401 – fixture
+from .test_offline_entry import firm  # noqa: F401 – fixture
+
+
+tzset = getattr(time, "tzset", lambda: None)  # nema je na Windows-u
+
+
+def together(*work):  # noqa: ANN002, ANN201
+    out: list = [None] * len(work)
+
+    def run(i, f):  # noqa: ANN001, ANN202
+        try:
+            out[i] = f()
+        except Exception as exc:  # noqa: BLE001
+            out[i] = exc
+
+    threads = [threading.Thread(target=run, args=(i, f)) for i, f in enumerate(work)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return out
+
+
+def slow(monkeypatch, name: str) -> None:  # noqa: ANN001
+    """Posle čitanja čeka, da oba zahteva budu u toku."""
+    real = getattr(ComplaintService, name)
+
+    def wait(self, *a, **k):  # noqa: ANN001, ANN002, ANN003, ANN202
+        r = real(self, *a, **k)
+        time.sleep(0.4)
+        return r
+
+    monkeypatch.setattr(ComplaintService, name, wait)
+
+
+def test_second_simultaneous_change_is_refused(live, server_db, firm, monkeypatch):  # noqa: F811
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store).complaint_id
+    svc = ComplaintService(server_db.data)
+    slow(monkeypatch, "_load")
+
+    def change(note: str):  # noqa: ANN202
+        def f() -> None:
+            with request_context(a.ctx.tenant_id, a.ctx.user_id):
+                svc.update_details(a.ctx, cid, expected_version=1, defect_description="Ne radi.", employee_note=note)
+        return f
+
+    out = together(change("prvi"), change("drugi"))
+    assert sorted(type(x).__name__ for x in out) == ["ConflictError", "NoneType"]
+    with server_db.system.session() as s:
+        c = s.get(Complaint, cid)
+        assert c is not None and c.version == 2
+
+
+def test_changes_do_not_block_recomputing_all_deadlines(live, server_db, firm):  # noqa: F811
+    """Podsetnik menja administrator dok drugi radi: upis rokova samo pokazuje na reklamaciju i ne sme da čeka njenu bravu."""
+    from reklamacije.core.services.deadlines import REMINDER_KEY
+
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store).complaint_id
+    svc = ComplaintService(server_db.data)
+    with request_context(a.ctx.tenant_id, a.ctx.user_id), server_db.data.session() as s, s.begin():
+        from reklamacije.core.security.permissions import Action
+
+        svc._load(s, a.ctx, cid, Action.EDIT)
+        done = threading.Event()
+        t = threading.Thread(target=lambda: (a.settings.set_int(a.ctx, REMINDER_KEY, 3), done.set()))
+        t.start()
+        free = done.wait(5)
+    t.join()
+    assert free
+
+
+def test_same_web_entry_sent_twice_at_once(live, server_db, firm, monkeypatch):  # noqa: F811
+    a = firm.admin
+    a.conn.assign_store_device(firm.store, None)
+    svc, own = ComplaintService(server_db.data), uuid.uuid4()
+    slow(monkeypatch, "_already")
+    d = B2CInput(store_id=firm.store, consumer=ConsumerData(name="Petar", phone="060"), received_at=datetime(2026, 12, 9, 10),
+                 purchase_date=date(2026, 11, 20), proof_of_purchase="1", consumer_request=ConsumerRequest.OPRAVKA,
+                 defect_description="Ne radi.", items=[ItemInput(name="Fen")])
+
+    def send():  # noqa: ANN202
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            return svc.create_from_web(a.ctx, d, own)
+
+    one, two = together(send, send)
+    assert one.number == two.number and one.complaint_id == two.complaint_id == own
+
+
+def test_closed_complaint_keeps_its_attachments(live, server_db, firm):  # noqa: F811
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store, data=b"%PDF-1.4 racun").complaint_id
+    with server_db.system.session() as s, s.begin():
+        c = s.get(Complaint, cid)
+        assert c is not None
+        c.status = Status.ZATVORENA
+    doc = a.complaints.get(a.ctx, cid)["documents"][0]
+    with pytest.raises(ValidationError, match="završena"):
+        a.complaints.remove_attachment(a.ctx, doc.id, "greška")
+    with pytest.raises(ValidationError, match="završena"):
+        a.complaints.add_attachment(a.ctx, cid, AttachmentInput(filename="x.pdf", data=b"%PDF-1.4 x"))
+    pdf = a.documents.prepare(a.ctx, cid, "potvrda_prijema")
+    a.documents.issue(a.ctx, cid, pdf, a.documents.render(pdf))  # štampa dokumenta i dalje radi
+    assert len(a.complaints.get(a.ctx, cid)["documents"]) == 2
+
+
+def test_attachments_are_added_all_or_none(live, server_db, firm, monkeypatch):  # noqa: F811
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store).complaint_id
+    svc = ComplaintService(server_db.data)
+    files = [AttachmentInput(filename=f"{i}.pdf", data=b"%PDF-1.4 " + bytes([i])) for i in range(2)]
+    from reklamacije.core.services import audit
+    real, calls = audit.record, []
+
+    def fail_second(*x, **k):  # noqa: ANN002, ANN003, ANN202
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError("prekid")
+        return real(*x, **k)
+
+    with request_context(a.ctx.tenant_id, a.ctx.user_id):
+        monkeypatch.setattr(audit, "record", fail_second)
+        with pytest.raises(OSError, match="prekid"):
+            svc.add_attachments(a.ctx, cid, files)
+        monkeypatch.setattr(audit, "record", real)
+        assert svc.get(a.ctx, cid)["documents"] == []
+        assert len(svc.add_attachments(a.ctx, cid, files)) == 2
+
+
+def test_new_password_signs_out_other_devices(live, server_db, firm):  # noqa: F811
+    ana = firm.shop.login("ana")
+    firm.admin.users.reset_password(firm.admin.ctx, firm.users["ana"], PASSWORD + "2")
+    with pytest.raises(SessionExpired):
+        ana.org.list_business_entities(ana.ctx)
+    # ko menja svoju lozinku ostaje prijavljen na svom uređaju, a ostali uređaji ne
+    from .test_desktop_server_mode import computer
+    from .test_offline_entry import pc
+
+    other = pc(live, firm.admin, firm.shop.root, "Drugi")
+    second = computer(live.url, firm.shop.root, other.token, "admin")
+    firm.admin.users.change_own_password(firm.admin.ctx, PASSWORD, PASSWORD + "3")
+    assert firm.admin.org.list_business_entities(firm.admin.ctx)
+    with pytest.raises(SessionExpired):
+        second.org.list_business_entities(second.ctx)
+
+
+def test_simultaneous_wrong_passwords_are_all_counted(live, server_db, firm):  # noqa: F811
+    auth = AuthService(server_db.system)
+    together(*[lambda: auth.login("bora", "pogresna")] * 4)
+    with server_db.system.session() as s:
+        assert s.scalar(select(User.failed_logins).where(User.username == "bora")) == 4
+
+
+def test_login_does_not_wait_for_records_about_the_user(live, server_db, firm):  # noqa: F811
+    """Evidencija drži svoju bravu i pokazuje na korisnika: prijava mora da prođe, inače se uzajamno čekaju."""
+    done = threading.Event()
+    with server_db.system.session() as s, s.begin():
+        s.execute(text("SELECT 1 FROM users WHERE username = 'bora' FOR KEY SHARE"))
+        t = threading.Thread(target=lambda: (AuthService(server_db.system).login("bora", PASSWORD), done.set()))
+        t.start()
+        free = done.wait(5)
+    t.join()
+    assert free
+
+
+def test_account_is_not_locked_without_a_device(live, server_db, firm):  # noqa: F811
+    """Ko u mreži nema odobren uređaj ne može da zaključa tuđ nalog, ni da vidi koji je nalog vlasnikov."""
+    from reklamacije.core.services.server_access import ServerAccessService
+
+    access = ServerAccessService(server_db.system)
+    told = set()
+    for name in ("bora", "vlasnik", "nema"):
+        for _ in range(6):
+            with pytest.raises(Exception) as e:  # noqa: PT011
+                access.login(name, "pogresna", "", owner_allowed=False)
+            told.add((type(e.value).__name__, str(e.value)))
+        with pytest.raises(DeviceRevoked):
+            access.login(name, "pogresna", "izmisljen", owner_allowed=False)
+    assert len(told) == 1
+    with server_db.system.session() as s:
+        assert set(s.scalars(select(User.failed_logins).where(User.username.in_(["bora", "vlasnik"])))) == {0}
+
+
+def test_old_sessions_are_removed(live, server_db, firm):  # noqa: F811
+    with server_db.system.session() as s, s.begin():
+        before = s.scalar(select(func.count()).select_from(ApiSession)) or 0
+        old = s.scalars(select(ApiSession)).first()
+        assert old is not None
+        old.expires_at = datetime.now(UTC) - timedelta(days=91)
+    firm.shop.login("ana")
+    with server_db.system.session() as s:
+        assert s.scalar(select(func.count()).select_from(ApiSession)) == before
+
+
+def test_unused_attachments_are_removed_after_a_week(live, server_db, firm):  # noqa: F811
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store, data=b"%PDF-1.4 racun").complaint_id
+    a.complaints.remove_attachment(a.ctx, a.complaints.get(a.ctx, cid)["documents"][0].id, "greška")  # uklonjen se čuva
+    store = server_db.system
+    lost, recent = store.attachments.put(b"izgubljen")[0], store.attachments.put(b"nov")[0]
+    with store.session() as s, s.begin():
+        s.execute(text("UPDATE blobs SET created_at = now() - interval '8 days' WHERE id <> :r"), {"r": recent})
+    assert _unused_attachments(store) == 1
+    with store.session() as s:
+        kept = set(s.scalars(select(ComplaintDocument.blob_id)))
+    assert lost not in store.attachments.ids() and store.attachments.ids() == kept | {recent}
+
+
+def test_after_midnight_and_literal_search(live, server_db, firm, monkeypatch):  # noqa: F811
+    a = firm.admin
+    cid = b2c(firm.shop.login("ana"), firm.store).complaint_id
+    monkeypatch.setenv("TZ", "Europe/Belgrade")
+    tzset()
+    try:
+        svc = ComplaintService(server_db.data, lambda: datetime(2027, 1, 10, 23, 30, tzinfo=UTC))
+        assert svc.today() == date(2027, 1, 11)
+        with request_context(a.ctx.tenant_id, a.ctx.user_id):
+            svc.send_to_inspection(a.ctx, cid, "Servis", date(2027, 1, 11))
+            assert [svc.search(a.ctx, SearchFilter(text=x))[1] for x in ("usis", "%", "_")] == [1, 0, 0]
+    finally:
+        monkeypatch.undo()
+        tzset()

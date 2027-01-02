@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy import exists, select
@@ -72,6 +73,13 @@ def normalize_sellers(names: list[str]) -> list[str]:
 
 
 class UserService(ServiceBase):
+    # server posle promene lozinke odjavljuje korisnika (ADR-068); lokalni rad nema prijave na serveru
+    password_changed: Callable[[AuthContext, uuid.UUID], None] | None = None
+
+    def _password_changed(self, ctx: AuthContext, user_id: uuid.UUID) -> None:
+        if self.password_changed is not None:
+            self.password_changed(ctx, user_id)
+
     def _admin(self, ctx: AuthContext) -> uuid.UUID:
         if ctx.tenant_id is None or not ctx.can(Action.MANAGE_USERS):
             raise PermissionDenied("Korisnicima upravlja administrator firme.")
@@ -252,6 +260,7 @@ class UserService(ServiceBase):
             u.updated_by = ctx.user_id
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=tid,
                          action="korisnik.lozinka_postavljena", object_type="user", object_id=user_id)
+        self._password_changed(ctx, user_id)
 
     def change_own_password(self, ctx: AuthContext, old_password: str, new_password: str) -> None:
         self.check_password(new_password)
@@ -266,3 +275,4 @@ class UserService(ServiceBase):
             u.password_hash, u.updated_by = hash_password(new_password), ctx.user_id
             audit.record(s, self.clock(), user_id=ctx.user_id, tenant_id=ctx.tenant_id,
                          action="korisnik.lozinka_promenjena", object_type="user", object_id=ctx.user_id)
+        self._password_changed(ctx, ctx.user_id)

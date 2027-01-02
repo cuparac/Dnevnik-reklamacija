@@ -48,6 +48,7 @@ CHECK_EVERY = timedelta(days=7)  # automatska provera svih kopija
 FORMAT = 2
 _MAGIC = b"DNEVNIK-PRILOG-1\n"
 DUE_MARGIN = timedelta(hours=2)  # dnevni zadatak ne kasni sat-dva – kopija je tada ipak na redu
+LATE_AFTER = timedelta(days=1)  # koliko kopija sme da kasni pre upozorenja administratoru
 
 
 class BackupError(Exception):
@@ -129,9 +130,15 @@ def _write_sha(path: Path) -> None:
     _sha_file(path).write_text(f"{_sha(path)}  {path.name}\n", encoding="ascii")
 
 
-def _check_sha(path: Path) -> None:
+def _check_sha(path: Path, sums: dict[Path, str] | None = None) -> None:
+    """``sums`` – već izračunati zbirovi, kada se proverava više kopija odjednom."""
     sf = _sha_file(path)
-    if sf.exists() and sf.read_text(encoding="ascii").split()[0] != _sha(path):
+    if not sf.exists():
+        return
+    sums = {} if sums is None else sums
+    if path not in sums:
+        sums[path] = _sha(path)
+    if sf.read_text(encoding="ascii").split()[0] != sums[path]:
         raise BackupError(f"Kopija je izmenjena ili oštećena (kontrolni zbir se ne poklapa): {path.name}")
 
 
@@ -334,13 +341,13 @@ def _list_dump(dump: Path) -> None:
         raise BackupError("Kopija ne sadrži očekivane podatke.")
 
 
-def verify(path: Path, *, deep: bool = True) -> None:
+def verify(path: Path, *, deep: bool = True, sums: dict[Path, str] | None = None) -> None:
     """Kontrolni zbir, čitljivost baze (izlista se bez vraćanja) i da su svi prilozi kopije dostupni.
 
     ``deep`` – i kontrolni zbirovi ranijih kopija koje sadrže njene priloge (pre vraćanja)."""
     if not path.is_file() or path.stat().st_size == 0:
         raise BackupError(f"Kopija ne postoji ili je prazna: {path}")
-    _check_sha(path)
+    _check_sha(path, sums)
     if path.suffix == OLD_SUFFIX:
         _list_dump(path)
         return
@@ -359,7 +366,7 @@ def verify(path: Path, *, deep: bool = True) -> None:
                           f"folderu ({path.parent}); na spoljni disk prenosite ceo folder kopija.")
     if deep:
         for f in {holders[b] for b in index["prilozi"]}:
-            _check_sha(f)
+            _check_sha(f, sums)
 
 
 # ---------------------------------------------------------------------- vraćanje
@@ -474,9 +481,10 @@ def check_all(folder: Path, now: datetime | None = None) -> CheckResult:
     Od ADR-034 vraćanje zavisi i od ranijih kopija, pa se povremeno proverava ceo niz, ne samo nova kopija."""
     problems: list[str] = []
     copies = list_backups(folder)
+    sums: dict[Path, str] = {}  # raniji fajlovi sadrže priloge više kopija – svaki se čita jednom
     for b in copies:
         try:
-            verify(b.path, deep=True)
+            verify(b.path, deep=True, sums=sums)
         except BackupError as exc:
             problems.append(f"{b.path.name}: {exc}")
     patterns = ("*.u-izradi", "*.spajanje", "*.baza-provera")
@@ -495,6 +503,20 @@ def last_check(folder: Path) -> CheckResult | None:
         return CheckResult(datetime.fromisoformat(data["vreme"]), int(data["kopija"]), list(data["greske"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def warning(folder: Path, now: datetime | None = None) -> str:
+    """Upozorenje administratoru (ADR-068): kopija kasni ili je provera našla grešku; prazno – sve je u redu."""
+    now = now or datetime.now(UTC)
+    copies, last = list_backups(folder), last_check(folder)
+    if not copies:
+        return "Server nema nijednu rezervnu kopiju. Proverite rezervne kopije na serveru."
+    if now - copies[0].created > timedelta(days=load_schedule(folder).days) + LATE_AFTER:
+        return (f"Poslednja rezervna kopija na serveru je od {copies[0].created.astimezone():%d.%m.%Y %H:%M}. "
+                "Nova nije napravljena na vreme. Proverite server.")
+    if last is not None and not last.ok:
+        return "Provera rezervnih kopija na serveru je našla grešku. Na serveru pokrenite proveru kopija (proveri-kopije)."
+    return ""
 
 
 def check_due(folder: Path, now: datetime | None = None) -> bool:

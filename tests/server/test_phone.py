@@ -609,3 +609,14 @@ def test_customer_message(env):
     assert after["istorija"][0]["napomena"] == "Poruka poslata kupcu: Roba je u servisu."
     assert after["status"] == before["status"] and after["odgovor"] == before["odgovor"]  # nije zakonski odgovor
     assert p.post(f"{T}/reklamacije/{cid}/poruka", json=send).status_code == 409  # zastareo prikaz
+
+
+def test_only_admin_is_warned_about_backups(env):
+    """ADR-068: upozorenje o rezervnim kopijama dobija administrator, u programu i u pregledaču."""
+    env.user("jug", Role.OPERATOR, env.other)
+    env.app = create_app(env.db.system, env.db.data, env.clock, backup_warning=lambda: "Kopija kasni.")
+    for user, text in (("admin", "Kopija kasni."), ("jug", "")):
+        p = env.signed_in(user)
+        assert p.get(f"{T}/ja").json()["upozorenje"] == text
+    pc = TestClient(env.app, client=("127.0.0.1", 50000))
+    assert pc.get(f"{API}/mogucnosti", headers={"Authorization": f"Bearer {env.token}"}).json()["upozorenje_kopije"] == "Kopija kasni."
