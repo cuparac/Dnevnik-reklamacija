@@ -246,7 +246,7 @@ class HttpTransport:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise _NotReached(UntrustedCertificate(untrusted)) from exc
             raise _NotReached(ConnectionLost("Server nije dostupan.")) from exc
-        except (TimeoutError, socket.timeout, ConnectionError, ssl.SSLError, http.client.HTTPException) as exc:
+        except (OSError, http.client.HTTPException) as exc:  # i „mreža je isključena“, što nije ConnectionError (ADR-087)
             # odgovor nije stigao posle poslatog zahteva – ne ponavlja se na drugoj adresi
             raise ConnectionLost("Server nije dostupan.") from exc
 

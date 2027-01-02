@@ -1,5 +1,14 @@
 # Dnevnik reklamacija – novosti
 
+## Izmena 51 – 02.01.2027. (verzija 0.9.0)
+
+Nadogradite računare; server može da ostane na izmeni 50. Ova izmena sadrži i sve iz ranijih izmena.
+
+- **Nestanak mreže tokom čuvanja:** reklamacija ostaje na računaru prodavnice i šalje se sama kada se veza vrati, kao i do sada, ali sada
+  za svaku vrstu prekida. Ranije je program nekad javio da radnja nije izvršena, pa je ponovnim unosom mogla da nastane ista
+  reklamacija dva puta.
+- **Pretraga bez veze sa serverom:** velika i mala slova č, ć, š, ž i đ se više ne razlikuju (npr. „šporet“ nalazi „Šporet“).
+
 ## Izmena 50 – 02.01.2027. (verzija 0.9.0)
 
 Dovoljno je nadograditi server; računari mogu da ostanu na izmeni 48. Ova izmena sadrži i sve iz izmene 49.

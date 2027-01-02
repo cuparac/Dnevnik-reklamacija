@@ -1350,3 +1350,10 @@ zaključavanja firme čita se uz sinhronizaciju i pamti na računaru (`ServerMod
 - Paket servera #58 je pao jer je `psql` iz `pgembed` 0.2.0 za Linux neispravan (ruši se i na `--version`). Testovi na Linux-u zato
   koriste `psql` iz sistema. Server koristi `postgresql-client-17` iz Debian-a; posao „server“ sada vraća kopiju u Docker-u.
 - Menja se samo server; `SERVER_REVISION` je 50.
+
+## ADR-087: Svaki prekid mreže i pretraga naših slova na računaru (02.01.2027, izmena 51)
+
+- Odobrio vlasnik 02.01.2027. posle osamnaestog pregleda.
+- Svaka mrežna greška dok se čeka odgovor servera je prekid veze (`ConnectionLost`). Zahtev se ne ponavlja na drugoj adresi.
+- Baza na računaru dobija Python-ov `lower()`, koji koristi `ilike`. Indeksi i podaci se ne menjaju.
+- Menja se samo program na računaru; `SERVER_REVISION` ostaje 50.

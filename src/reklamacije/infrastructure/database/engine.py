@@ -22,6 +22,8 @@ def connect_raw(db_file: Path, key: bytes) -> sqlcipher.Connection:
 def _apply_pragmas(dbapi_conn: sqlcipher.Connection, _record: object) -> None:
     # Transakcijama upravlja SQLAlchemy (događaj "begin"), ne drajver.
     dbapi_conn.isolation_level = None
+    # ugrađeni lower() zna samo engleska slova, pa pretraga (ilike) bez ovoga ne izjednačava Š i š (ADR-087)
+    dbapi_conn.create_function("lower", 1, lambda v: v.lower() if isinstance(v, str) else v, deterministic=True)
     cur = dbapi_conn.cursor()
     cur.execute("PRAGMA foreign_keys = ON")
     cur.execute("PRAGMA journal_mode = WAL")

@@ -4,6 +4,8 @@ izgubljen odgovor, ponovljeno slanje, zauzet broj, zamena računara, više koris
 
 from __future__ import annotations
 
+import errno
+import urllib.request
 import uuid
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -162,6 +164,27 @@ def test_lost_answer_does_not_make_a_second_complaint(live, server_db, firm):  #
     c.mode.sync()
     assert total(server_db, firm.store) == 1 and c.mode.unsent() == [] and c.replica_rows()[1] == 1
     assert b2c(c, firm.store).number == "P1-2/2026"
+
+
+def test_network_gone_while_waiting_for_answer(live, server_db, firm, monkeypatch):  # noqa: F811
+    """ADR-087: „mreža je isključena“ stiže kao običan OSError, a i to je prekid veze: reklamacija ostaje na računaru."""
+    c = firm.shop.login("ana")
+    c.mode.sync()
+    real = urllib.request.urlopen
+
+    def network_down(req, **k):  # noqa: ANN001, ANN003, ANN202
+        out = real(req, **k)
+        if req.full_url.endswith("/receive_b2c"):
+            out.close()
+            raise OSError(errno.ENETDOWN, "Network is down")
+        return out
+
+    monkeypatch.setattr(urllib.request, "urlopen", network_down)
+    assert b2c(c, firm.store).number == "P1-1/2026" and not c.mode.online
+    monkeypatch.setattr(urllib.request, "urlopen", real)
+    assert c.mode.try_reconnect()
+    c.mode.sync()
+    assert total(server_db, firm.store) == 1 and c.mode.unsent() == []
 
 
 def test_two_users_one_computer_and_restart(live, server_db, firm):  # noqa: F811

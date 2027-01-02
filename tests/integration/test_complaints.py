@@ -10,6 +10,7 @@ from reklamacije.core.complaints.enums import ConsumerRequest, Decision, GoodsCa
 from reklamacije.core.complaints.status import Status
 from reklamacije.core.errors import ConflictError, NotFound, ValidationError
 from reklamacije.core.services import numbering
+from reklamacije.core.services.catalog import PartnerData
 from reklamacije.core.services.audit import AuditService
 from reklamacije.core.services.complaints import (
     AttachmentInput, B2BInput, B2CInput, ComplaintSaveError, ConsumerData, ItemInput, SearchFilter,
@@ -396,6 +397,15 @@ def test_empty_attachment_rejected(world):
 
 
 # ------------------------------------------------------------ pretraga i pregled
+def test_search_ignores_case_of_our_letters(world):
+    """ADR-087: i u bazi na računaru, kao na serveru."""
+    a = b2c(world, items=[ItemInput(name="Šporet Čelik", code="Đ-1")])
+    for q in ("šporet", "ŠPORET", "čelik", "đ-1", "PETROVIĆ"):
+        assert [c.id for c in world.svc["complaints"].search(world.admin, SearchFilter(text=q))[0]] == [a.complaint_id], q
+    partner = world.svc["catalog"].create_partner(world.admin, PartnerData(name="Žica Šabac"))
+    assert [p.id for p in world.svc["catalog"].search_partners(world.admin, "žica šabac")] == [partner]
+
+
 def test_search_and_dashboard(world):
     svc = world.svc["complaints"]
     a = b2c(world)
